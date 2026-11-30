@@ -171,7 +171,7 @@ namespace EdgeOfPlain.Core.Net.Server
 						ReceiveStateHash(peer, reader);
 						break;
 					case TurnMessage.AssignTeam when Room.State == BattleRoomState.Lobby && IsAdministrator(peer):
-						ReceiveAssignTeam(peer, reader);
+						ReceiveAssignTeam(reader);
 						break;
 					case TurnMessage.AddAi when Room.State == BattleRoomState.Lobby && IsAdministrator(peer):
 						ReceiveAddAi(reader);
@@ -320,22 +320,27 @@ namespace EdgeOfPlain.Core.Net.Server
 			}
 		}
 
-		private void ReceiveAssignTeam(NetPeer peer, NetPacketReader reader)
+		private void ReceiveAssignTeam(NetPacketReader reader)
 		{
 			var (playerId, team) = TurnProtocol.ReadAssignTeam(reader);
-			TurnProtocol.Require(team < Room.Options.MaxPlayers);
+			if (team >= Room.Options.MaxPlayers) return;
+
 			var slot = _slots.Find(candidate => candidate.Active && candidate.Id == playerId);
-			TurnProtocol.Require(slot is not null);
-			slot!.Team = team;
+			if (slot is null) return;
+
+			slot.Team = team;
 			BroadcastRoster();
 		}
 
 		private void ReceiveAddAi(NetPacketReader reader)
 		{
 			var name = TurnProtocol.ReadAddAi(reader, Room.Options);
-			TurnProtocol.Require(!_slots.Any(slot => slot.Active &&
-			                                         string.Equals(slot.Name, name, StringComparison.Ordinal)));
-			TurnProtocol.Require(ActivePlayerCount < Room.Options.MaxPlayers);
+			if (_slots.Any(slot => slot.Active &&
+			                       string.Equals(slot.Name, name, StringComparison.Ordinal)))
+				return;
+
+			if (ActivePlayerCount >= Room.Options.MaxPlayers) return;
+
 			var slot = new Slot(NextSlotId(), name, NextTeam(), RoomPlayerKind.Ai);
 			_slots.Add(slot);
 			BroadcastRoster();

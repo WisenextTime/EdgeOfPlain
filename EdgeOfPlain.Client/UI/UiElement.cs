@@ -191,12 +191,12 @@ namespace EdgeOfPlain.Client.UI
 				parentBounds.X + parentBounds.Width * AnchorMax.X,
 				parentBounds.Y + parentBounds.Height * AnchorMax.Y);
 
-			var left = anchorMin.X + OffsetMin.X;
-			var top = anchorMin.Y + OffsetMin.Y;
-			var width = anchorMax.X + OffsetMax.X - left;
-			var height = anchorMax.Y + OffsetMax.Y - top;
+			var left = MathF.Round(anchorMin.X + OffsetMin.X);
+			var top = MathF.Round(anchorMin.Y + OffsetMin.Y);
+			var width = MathF.Round(MathF.Max(0f, anchorMax.X + OffsetMax.X - left));
+			var height = MathF.Round(MathF.Max(0f, anchorMax.Y + OffsetMax.Y - top));
 
-			return new RectangleF(left, top, MathF.Max(0f, width), MathF.Max(0f, height));
+			return new RectangleF(left, top, width, height);
 		}
 	}
 }

@@ -161,6 +161,22 @@ namespace EdgeOfPlain.Tests
 		}
 
 		[Fact]
+		public void DuplicateAddAiRequestsAreIgnoredInsteadOfKickingTheSender()
+		{
+			using var server = new ServerNetNode(0, 4, Checksum);
+			using var admin = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Alice");
+			PumpUntil(() => admin.PlayerId is not null && admin.Room.AdministratorId == admin.PlayerId, server, admin);
+
+			for (var i = 0; i < 6; i++) admin.RequestAddAi("Bot1");
+			PumpFor(TimeSpan.FromMilliseconds(100), server, admin);
+
+			Assert.Equal(ConnectionRejection.None, admin.Rejection);
+			Assert.Equal(ClientConnectionStatus.Connected, admin.Status);
+			var ai = Assert.Single(admin.Room.Players, player => player.Kind == RoomPlayerKind.Ai);
+			Assert.Equal("Bot1", ai.Name);
+		}
+
+		[Fact]
 		public void BadPacketsKickOnlyTheSenderAfterTheThreshold()
 		{
 			using var server = new ServerNetNode(0, 2, Checksum);

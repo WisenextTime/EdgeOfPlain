@@ -91,12 +91,15 @@ namespace EdgeOfPlain.Client.Rendering
 		}
 
 		public void DrawText(string text, int size, float x, float y, uint layer)
+			=> DrawText(text, size, x, y, layer, ColorF.White);
+
+		public void DrawText(string text, int size, float x, float y, uint layer, ColorF color)
 		{
 			ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
 
 			if (string.IsNullOrEmpty(text)) return;
 
-			_texts.Add(new TextEntry(text, (uint)size, x, y, layer, _texts.Count));
+			_texts.Add(new TextEntry(text, (uint)size, x, y, layer, color, _texts.Count));
 		}
 
 		public Vector2 MeasureText(string text, int size)
@@ -323,6 +326,7 @@ namespace EdgeOfPlain.Client.Rendering
 
 			text.DisplayedString = entry.Content;
 			text.Position = new Vector2f(entry.X, entry.Y);
+			text.FillColor = new SfColor(entry.Color.R, entry.Color.G, entry.Color.B, entry.Color.A);
 
 			if (_cameraBounds is { } view)
 			{
@@ -341,7 +345,7 @@ namespace EdgeOfPlain.Client.Rendering
 		{
 			if (_textCache.TryGetValue(size, out var cached)) return cached;
 
-			var text = new Text(GameContext.Fonts.Light, string.Empty, size);
+			var text = new Text(GameContext.Fonts.Pixel, string.Empty, size);
 			_textCache[size] = text;
 
 			return text;
@@ -428,6 +432,7 @@ namespace EdgeOfPlain.Client.Rendering
 			float X,
 			float Y,
 			uint Layer,
+			ColorF Color,
 			int Sequence);
 
 		private readonly record struct GroupKey(uint Layer, UPath? Texture, UPath? Shader);

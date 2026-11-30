@@ -44,6 +44,49 @@ namespace EdgeOfPlain.Tests
 			Assert.Equal(new ColorF(1, 2, 3, 4), new ColorF(1, 2, 3, 4));
 			Assert.NotEqual(new ColorF(1, 2, 3, 4), new ColorF(1, 2, 3, 5));
 		}
+
+		[Fact]
+		public void FromHsv_ProducesPrimaryColors()
+		{
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.FromHsv(0f, 1f, 1f));
+			Assert.Equal(new ColorF(0, 255, 0, 255), ColorF.FromHsv(120f, 1f, 1f));
+			Assert.Equal(new ColorF(0, 0, 255, 255), ColorF.FromHsv(240f, 1f, 1f));
+			Assert.Equal(new ColorF(255, 255, 255, 255), ColorF.FromHsv(0f, 0f, 1f));
+			Assert.Equal(new ColorF(0, 0, 0, 255), ColorF.FromHsv(0f, 0f, 0f));
+			Assert.Equal(new ColorF(255, 0, 0, 64), ColorF.FromHsv(0f, 1f, 1f, 64));
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.FromHsv(360f, 1f, 1f));
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.FromHsv(-360f, 1f, 1f));
+		}
+
+		[Fact]
+		public void FromRgbString_ParsesHexAndCssForms()
+		{
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.FromRgbString("#f00"));
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.FromRgbString("ff0000"));
+			Assert.Equal(new ColorF(26, 43, 60, 255), ColorF.FromRgbString("#1A2B3C"));
+			Assert.Equal(new ColorF(26, 43, 60, 200), ColorF.FromRgbString("#1A2B3CC8"));
+			Assert.Equal(new ColorF(255, 128, 0, 255), ColorF.FromRgbString("rgb(255, 128, 0)"));
+			Assert.Equal(new ColorF(255, 128, 0, 255), ColorF.FromRgbString("rgb(255 128 0)"));
+			Assert.Equal(new ColorF(255, 0, 0, 128), ColorF.FromRgbString("rgba(255, 0, 0, 0.5)"));
+			Assert.Equal(new ColorF(0, 0, 0, 51), ColorF.FromRgbString("rgba(0,0,0,20%)"));
+		}
+
+		[Fact]
+		public void FromArgbAndRgba_UseTheirComponentOrder()
+		{
+			Assert.Equal(new ColorF(0x11, 0x22, 0x33, 0x44), ColorF.FromArgb(0x44112233));
+			Assert.Equal(new ColorF(0x11, 0x22, 0x33, 0x44), ColorF.FromRgba(0x11223344));
+		}
+
+		[Fact]
+		public void PresetsIncludeCommonColors()
+		{
+			Assert.Equal(new ColorF(255, 0, 0, 255), ColorF.Red);
+			Assert.Equal(new ColorF(255, 165, 0, 255), ColorF.Orange);
+			Assert.Equal(new ColorF(0, 128, 0, 255), ColorF.Green);
+			Assert.Equal(new ColorF(0, 0, 255, 255), ColorF.Blue);
+			Assert.Equal(new ColorF(0, 0, 0, 0), ColorF.Transparent);
+		}
 	}
 
 	public sealed class GlobalsTests

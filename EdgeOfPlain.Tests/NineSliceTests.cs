@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
@@ -246,6 +246,10 @@ namespace EdgeOfPlain.Tests
 			}
 
 			public void DrawText(string text, int size, float x, float y, uint layer)
+			{
+			}
+
+			public void DrawText(string text, int size, float x, float y, uint layer, ColorF color)
 			{
 			}
 

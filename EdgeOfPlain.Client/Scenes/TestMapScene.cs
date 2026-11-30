@@ -7,6 +7,7 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
@@ -17,10 +18,8 @@ using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game;
-using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Waypoint;
 using EdgeOfPlain.Core.MathLib;
-using EdgeOfPlain.Core.Net;
 using FixedMathSharp;
 using SFML.Graphics;
 using SFML.System;
@@ -29,7 +28,7 @@ using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Scenes
 {
-	public sealed class TestMapScene(MatchSession session) : Scene
+	public sealed class TestMapScene : Scene
 	{
 		public const string MapPath = "/assets/base/Map/testMap.toml";
 
@@ -46,27 +45,30 @@ namespace EdgeOfPlain.Client.Scenes
 		private static readonly SfColor _disabledCollisionColor = new(150, 150, 150, 170);
 		private static readonly SfColor _pathColor = new(80, 205, 255, 220);
 		private static readonly SfColor _goalColor = new(255, 210, 70, 255);
-		private Vertex[] _debugVertices = new Vertex[1024];
-		private int _debugVertexCount;
+		private static readonly Fixed64 _stepDuration = GameLoop.DefaultFixedStep;
+
+		private readonly MatchSession _session;
+		private readonly MatchLoop _loop;
 
 		private MapRenderPipeline? _pipeline;
 		private SpriteBatch? _uiSprites;
 		private SpriteBatch? _unitSprites;
 		private UiRoot? _ui;
-		private GameCore? _core;
-		private GameWorld? _gameWorld;
-		private WorldKey _currentWorld = WorldKey.Invalid;
-		private readonly MatchSession _session = session ?? throw new ArgumentNullException(nameof(session));
-		private SceneContext? _context;
-		private readonly NetworkCommandInput _pendingInput = new();
-		private long _simulationTick;
-		private bool _waitingFrame;
-		private Fixed64 _stepTimer;
-		private static readonly Fixed64 _stepDuration = GameLoop.DefaultFixedStep;
 		private UnitDef? _unitDef;
 		private UPath? _unitTexture;
+		private SceneContext? _context;
 		private EventSubscription _resizeSubscription;
+		private Fixed64 _stepTimer;
 		private Vector2 _viewport;
+
+		private Vertex[] _debugVertices = new Vertex[1024];
+		private int _debugVertexCount;
+
+		public TestMapScene(MatchSession session)
+		{
+			_session = session ?? throw new ArgumentNullException(nameof(session));
+			_loop = new MatchLoop(_session);
+		}
 
 		public GameMap? GameMap { get; private set; }
 
@@ -81,27 +83,16 @@ namespace EdgeOfPlain.Client.Scenes
 			_unitTexture = _unitDef?.ResolveResourcePath(_unitDef.Texture);
 			_session.Client.Synchronized += OnSynchronized;
 
-			_core = _session.Core;
-			_gameWorld = null;
-			if (_core is not null && _session.MapKey is { } loadedKey && _core.TryGetWorld(loadedKey, out var loadedWorld))
-				_gameWorld = loadedWorld;
-			_simulationTick = _session.Client.AppliedTick;
-			_waitingFrame = _session.Client.HasPendingSubmission;
-			if (_gameWorld is not null && _session.GameMap is { } gameMap)
-			{
-				_currentWorld = _gameWorld.Key;
-				GameMap = gameMap;
-				_pipeline = new MapRenderPipeline(gameMap);
-				var center = new Vector2(gameMap.Bounds.Width / 2f, gameMap.Bounds.Height / 2f);
-				GameContext.WorldCamera.Reset(new Camera2D(center));
-			}
+			EnsureWorldResources();
+			if (_loop.World is not null && _session.GameMap is { } initialMap)
+				GameContext.WorldCamera.Reset(new Camera2D(new Vector2(initialMap.Bounds.Width / 2f, initialMap.Bounds.Height / 2f)));
 
-			_uiSprites = new SpriteBatch(GameContext.RenderTarget);
+			_uiSprites = new SpriteBatch(GameContext.Ui);
 			_unitSprites = new SpriteBatch(GameContext.RenderTarget);
 			_ui = new UiRoot();
 
 			CreateZoomButton("+", new Vector2(-16f, -16f), 1.25f);
-			CreateZoomButton("−", new Vector2(-76f, -16f), 0.8f);
+			CreateZoomButton("-", new Vector2(-76f, -16f), 0.8f);
 
 			var size = GameContext.Window.Size;
 			ResizeUi(new Vector2(size.Width, size.Height));
@@ -112,77 +103,47 @@ namespace EdgeOfPlain.Client.Scenes
 
 		public override bool HandleInput(IInputState input)
 		{
-			_ui?.Update(input);
+			if (_ui is not null)
+			{
+				var pointer = GameContext.Ui.WindowToUi(input.MousePosition);
+				_ui.UpdatePointer(new PointerInput(
+					pointer,
+					input.IsMouseButtonDown(MouseButton.Left),
+					input.WasMouseButtonPressed(MouseButton.Left),
+					input.WasMouseButtonReleased(MouseButton.Left)));
+			}
 
-			if (_gameWorld is null || _core is null) return false;
+			var world = _loop.World;
+			if (world is null) return false;
 
 			var overUi = _ui?.PointerOverUi ?? false;
 
-			if (!overUi && input.WasMouseButtonPressed(MouseButton.Left)) QueueSpawn(input);
-			if (input.WasMouseButtonPressed(MouseButton.Right)) QueueDelete(input);
+			if (!overUi && input.WasMouseButtonPressed(MouseButton.Left)) QueueSpawn(world, input);
+			if (input.WasMouseButtonPressed(MouseButton.Right)) QueueDelete(world, input);
 
 			return true;
 		}
 
 		public override void Update(LogicTime time, IInputState input)
 		{
-			_session.Poll();
+			_loop.Poll();
 
-			if (_session.Client.Status == ClientConnectionStatus.Disconnected)
+			if (_loop.IsDisconnected)
 			{
-				var reason = _session.Client.RejectionReason ?? "连接已断开";
+				var reason = _loop.DisconnectReason ?? "连接已断开";
 				_context?.Scenes.Replace(new TestMultiplayerScene($"对局连接已断开：{reason}"));
 				return;
 			}
 
-			_core ??= _session.Core;
-			if (_gameWorld is null && _core is not null && _session.MapKey is { } mapKey &&
-			    _core.TryGetWorld(mapKey, out var world))
-			{
-				_gameWorld = world;
-				_currentWorld = world.Key;
-				if (_session.GameMap is { } gameMap)
-				{
-					GameMap = gameMap;
-					_pipeline ??= new MapRenderPipeline(gameMap);
-				}
-			}
+			EnsureWorldResources();
 
-			if (!_session.IsStarted || _gameWorld is null || _core is null) return;
-
-			var advanced = false;
-			for (var steps = 0; steps < 4 && _session.TryStep(_simulationTick + 1, time.Delta); steps++)
-			{
-				_simulationTick++;
-				advanced = true;
-			}
-
-			if (advanced)
-			{
-				_waitingFrame = false;
-				_stepTimer = Fixed64.Zero;
-			}
-
-			if (_waitingFrame) return;
-
-			var tick = _simulationTick + 1;
-			_session.Client.Submit(tick, _pendingInput);
-			_session.SubmitAi(tick);
-			_waitingFrame = true;
-
-			_session.Poll();
-
-			if (_session.TryStep(tick, time.Delta))
-			{
-				_simulationTick = tick;
-				_waitingFrame = false;
-				_stepTimer = Fixed64.Zero;
-			}
+			if (!_loop.IsRunning) return;
+			if (_loop.Step(time) > 0) _stepTimer = Fixed64.Zero;
 		}
 
 		public override void Draw(RenderTime time)
 		{
-			_session.Poll();
+			_loop.Poll();
 
 			_stepTimer += time.FrameDelta;
 			var alpha = FixedMath.Clamp(_stepTimer / _stepDuration, Fixed64.Zero, Fixed64.One);
@@ -196,18 +157,18 @@ namespace EdgeOfPlain.Client.Scenes
 				_pipeline.End();
 			}
 
-			if (_gameWorld is not null) DrawUnits(camera, alpha);
+			if (_loop.World is { } world) DrawUnits(world, camera, alpha);
 
 			if (_ui is null || _uiSprites is null) return;
 
-			var size = GameContext.Window.Size;
-			var viewport = new Vector2(size.Width, size.Height);
-
-			if (viewport != _viewport) ResizeUi(viewport);
+			var windowSize = GameContext.Window.Size;
+			if (GameContext.Ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height)))
+				ResizeUi(new Vector2(windowSize.Width, windowSize.Height));
 
 			_uiSprites.Begin();
 			_ui.Draw(_uiSprites);
 			_uiSprites.End();
+			GameContext.Ui.Compose(GameContext.ScreenTarget);
 		}
 
 		public override void Exit()
@@ -223,15 +184,27 @@ namespace EdgeOfPlain.Client.Scenes
 			_debugVertices = [];
 			_debugVertexCount = 0;
 
-			_gameWorld = null;
-			_currentWorld = WorldKey.Invalid;
-			_core = null;
-			_context = null;
+			_loop.Dispose();
+
 			_session.Client.Synchronized -= OnSynchronized;
 			_session.Dispose();
 
 			_pipeline?.Dispose();
 			_pipeline = null;
+			_context = null;
+		}
+
+		private void EnsureWorldResources()
+		{
+			if (_loop.World is not { } world) return;
+
+			GameMap = world.Map;
+
+			if (_pipeline is null && _session.GameMap is { } map)
+			{
+				_pipeline = new MapRenderPipeline(map);
+				GameContext.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
+			}
 		}
 
 		private static UnitDef? FindUnitDefinition()
@@ -240,9 +213,9 @@ namespace EdgeOfPlain.Client.Scenes
 			return null;
 		}
 
-		private void QueueSpawn(IInputState input)
+		private void QueueSpawn(GameWorld world, IInputState input)
 		{
-			if (_gameWorld is null || _unitDef is null) return;
+			if (_unitDef is null) return;
 
 			var position = ToWorld(input.MousePosition);
 			var rotation = (Fixed64)(Random.Shared.NextSingle() * MathF.Tau);
@@ -254,13 +227,11 @@ namespace EdgeOfPlain.Client.Scenes
 				PreviousRotation = rotation,
 			};
 
-			_pendingInput.Add(new SpawnEntityCommand(_unitDef, transform, 0) { WorldKey = _gameWorld.Key });
+			_loop.Input.Add(new SpawnEntityCommand(_unitDef, transform, 0) { WorldKey = world.Key });
 		}
 
-		private void QueueDelete(IInputState input)
+		private void QueueDelete(GameWorld world, IInputState input)
 		{
-			if (_gameWorld is null) return;
-
 			var point = ToWorld(input.MousePosition);
 			var description = new QueryDescription().WithAll<TransformComponent>();
 
@@ -268,10 +239,10 @@ namespace EdgeOfPlain.Client.Scenes
 			var found = false;
 			var best = (Fixed64)(DeleteRadius * DeleteRadius);
 
-			_gameWorld.World.Query(description, (Entity entity, ref TransformComponent transform) =>
+			world.World.Query(description, (Entity entity, ref TransformComponent transform) =>
 			{
 				var distance = (transform.Position - point).MagnitudeSquared;
-				if (distance > best || !_gameWorld.Units.TryGet(entity, out var id)) return;
+				if (distance > best || !world.Units.TryGet(entity, out var id)) return;
 
 				best = distance;
 				target = id;
@@ -280,47 +251,39 @@ namespace EdgeOfPlain.Client.Scenes
 
 			if (found)
 			{
-				_pendingInput.Add(new DeleteEntityCommand(target) { WorldKey = _gameWorld.Key });
+				_loop.Input.Add(new DeleteEntityCommand(target) { WorldKey = world.Key });
 				return;
 			}
 
 			var handles = new EntityHandle[MaxUnitsPerOrder];
-			var count = _gameWorld.CollectEntities(description, handles);
+			var count = world.CollectEntities(description, handles);
 
 			var selected = Math.Min(count, handles.Length);
 			if (selected == 0) return;
-			_pendingInput.Add(new WaypointCommand(_gameWorld.Select([.. handles.AsSpan(0, selected)]),
-				WaypointType.Move, WaypointAddType.Replace, new GroundTarget(point)) { WorldKey = _gameWorld.Key, });
+			_loop.Input.Add(new WaypointCommand(world.Select([.. handles.AsSpan(0, selected)]),
+				WaypointType.Move, WaypointAddType.Replace, new GroundTarget(point)) { WorldKey = world.Key, });
 		}
 
 		private void OnSynchronized()
 		{
-			var core = _core!;
-			_gameWorld = _currentWorld.IsValid && core.TryGetWorld(_currentWorld, out var current)
-				? current
-				: core.Worlds.Count > 0 ? core.Worlds[0] : null;
-			if (_gameWorld is null) return;
-
-			_currentWorld = _gameWorld.Key;
-			GameMap = _gameWorld.Map;
 			_pipeline?.Dispose();
-			_pipeline = new MapRenderPipeline(GameMap);
-			_simulationTick = _session.Client.AppliedTick;
-			_waitingFrame = _session.Client.HasPendingSubmission;
+			_pipeline = null;
 			_stepTimer = Fixed64.Zero;
+			EnsureWorldResources();
 		}
 
-		private void DrawUnits(Camera2D camera, Fixed64 alpha)
+		private void DrawUnits(GameWorld world, Camera2D camera, Fixed64 alpha)
 		{
-			if (_unitSprites is null || _gameWorld is null) return;
+			if (_unitSprites is null) return;
 
 			var description = new QueryDescription().WithAll<TransformComponent>();
 			var sprites = _unitSprites;
 
 			sprites.Begin(camera);
+
 			if (_unitTexture is not null)
 			{
-				_gameWorld.World.Query(description, (ref TransformComponent transform) =>
+				world.World.Query(description, (ref TransformComponent transform) =>
 				{
 					var position = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
 					var rotation = AngleExtension.LerpAngle(transform.PreviousRotation, transform.Rotation, alpha);
@@ -337,17 +300,19 @@ namespace EdgeOfPlain.Client.Scenes
 						(float)position.Y);
 				});
 			}
+
 			sprites.End();
-			DrawUnitDebug(camera, alpha);
+			DrawUnitDebug(world, camera, alpha);
 		}
 
-		private void DrawUnitDebug(Camera2D camera, Fixed64 alpha)
+		private void DrawUnitDebug(GameWorld world, Camera2D camera, Fixed64 alpha)
 		{
 			_debugVertexCount = 0;
 			var size = GameContext.RenderTarget.Size;
 			var bounds = camera.CullingBounds(new Vector2(size.X, size.Y));
 			var description = new QueryDescription().WithAll<TransformComponent, CollisionComponent>();
-			_gameWorld!.World.Query(description, (ref TransformComponent transform, ref CollisionComponent collision) =>
+
+			world.World.Query(description, (ref TransformComponent transform, ref CollisionComponent collision) =>
 			{
 				if (collision.Radius <= 0) return;
 				var interpolated = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
@@ -361,7 +326,7 @@ namespace EdgeOfPlain.Client.Scenes
 						center + _radiusCircle[(i + 1) % _radiusCircle.Length] * radius, color);
 			});
 
-			foreach (var (handle, path) in _gameWorld.Pathfinding.Paths)
+			foreach (var (handle, path) in world.Pathfinding.Paths)
 			{
 				var entity = handle.Value;
 				if (!entity.IsAlive() || !entity.TryGet<TransformComponent>(out var transform) ||
@@ -378,6 +343,7 @@ namespace EdgeOfPlain.Client.Scenes
 					previous = next;
 				}
 			}
+
 			if (_debugVertexCount > 0)
 				GameContext.RenderTarget.Draw(_debugVertices, 0, (uint)_debugVertexCount, PrimitiveType.Lines, RenderStates.Default);
 		}
@@ -386,6 +352,7 @@ namespace EdgeOfPlain.Client.Scenes
 		{
 			if (_debugVertexCount + 2 > _debugVertices.Length)
 				Array.Resize(ref _debugVertices, Math.Max(256, _debugVertices.Length * 2));
+
 			_debugVertices[_debugVertexCount++] = new Vertex(new Vector2f(from.X, from.Y), color);
 			_debugVertices[_debugVertexCount++] = new Vertex(new Vector2f(to.X, to.Y), color);
 		}
@@ -404,6 +371,7 @@ namespace EdgeOfPlain.Client.Scenes
 				var angle = MathF.Tau * i / points.Length;
 				points[i] = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
 			}
+
 			return points;
 		}
 
@@ -416,11 +384,14 @@ namespace EdgeOfPlain.Client.Scenes
 
 		private void CreateZoomButton(string text, Vector2 offset, float factor)
 		{
-			var button = new UiButton
+			var button = new ColoredButton
 			{
 				Name = $"Zoom{text}",
-				Text = text,
-				TextSize = 22,
+				Text =
+				{
+					Text = text,
+					TextSize = 24,
+				},
 				Layer = UiLayer,
 			};
 
@@ -441,8 +412,9 @@ namespace EdgeOfPlain.Client.Scenes
 		{
 			if (viewport.X <= 0f || viewport.Y <= 0f) return;
 
-			_viewport = viewport;
-			_ui?.Resize(viewport);
+			GameContext.Ui.Sync(new Vector2u((uint)viewport.X, (uint)viewport.Y));
+			_viewport = GameContext.Ui.SizeF;
+			_ui?.Resize(_viewport);
 		}
 	}
 }
