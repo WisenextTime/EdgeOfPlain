@@ -11,6 +11,7 @@ using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
+using SFML.System;
 using Zio;
 
 namespace EdgeOfPlain.Client
@@ -34,14 +35,16 @@ namespace EdgeOfPlain.Client
 			LogUtils.Logger<Program>().LogInformation("Edge of Plain starting.");
 
 			var launcher = new Program();
-			using var window = new GameWindow(1280, 720, "Edge of Plain");
+			var preset = WindowPresets.All[0];
+			using var window = new GameWindow(preset.Width, preset.Height, "Edge of Plain");
 
 			SfmlInput.Attach(window, launcher.Input);
 
 			launcher.Init();
 
 			using var fonts = new UiFonts();
-			GameContext.Initialize(window, fonts, window.Target);
+			using var ui = new UiSurface(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
+			GameContext.Initialize(window, fonts, window.Target, ui, window.Target);
 
 			try
 			{
@@ -61,7 +64,7 @@ namespace EdgeOfPlain.Client
 				LoadContent,
 				static () => new TestMultiplayerScene(),
 				GameContext.Fonts,
-				GameContext.RenderTarget,
+				GameContext.Ui,
 				TimeSpan.FromSeconds(1));
 
 		protected override IFileSystem BaseAssetsSystem => CoreAssets.Content;

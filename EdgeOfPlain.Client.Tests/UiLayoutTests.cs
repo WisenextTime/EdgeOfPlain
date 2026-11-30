@@ -1,6 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Layouts;
+using EdgeOfPlain.Client.UI.Widgets;
+using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Input;
 using Xunit;
 
@@ -8,9 +11,9 @@ namespace EdgeOfPlain.Client.Tests
 {
 	public sealed class UiLayoutTests
 	{
-		private static UiButton AnchoredButton()
+		private static ColoredButton AnchoredButton()
 		{
-			var button = new UiButton { Text = "+" };
+			var button = new ColoredButton { Text = { Text = "+" } };
 			button.SetAnchored(new Vector2(1f, 1f), new Vector2(-16f, -16f), new Vector2(52f, 52f), new Vector2(1f, 1f));
 
 			return button;
@@ -177,6 +180,136 @@ namespace EdgeOfPlain.Client.Tests
 			root.Update(input);
 
 			Assert.Equal(1, clicks);
+		}
+
+		[Fact]
+		public void HorizontalLinearLayoutArrangesChildrenWithSpacingAndPadding()
+		{
+			var layout = new LinearLayout
+			{
+				Direction = LayoutDirection.Horizontal,
+				Spacing = 10f,
+				PaddingLeft = 5f,
+				PaddingTop = 7f,
+			};
+			layout.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(300f, 100f));
+
+			var first = FixedButton(new Vector2(40f, 20f));
+			var second = FixedButton(new Vector2(60f, 30f));
+			layout.Add(first);
+			layout.Add(second);
+
+			var root = new UiRoot();
+			root.Add(layout);
+			root.Resize(new Vector2(800f, 600f));
+
+			Assert.Equal(new RectangleF(5f, 7f, 40f, 20f), first.Bounds);
+			Assert.Equal(new RectangleF(55f, 7f, 60f, 30f), second.Bounds);
+		}
+
+		[Fact]
+		public void VerticalLinearLayoutCentersChildrenOnCrossAxis()
+		{
+			var layout = new LinearLayout
+			{
+				Direction = LayoutDirection.Vertical,
+				Spacing = 4f,
+				CrossAxisAlignment = CrossAxisAlignment.Center,
+			};
+			layout.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(200f, 120f));
+
+			var first = FixedButton(new Vector2(40f, 20f));
+			var second = FixedButton(new Vector2(80f, 20f));
+			layout.Add(first);
+			layout.Add(second);
+
+			var root = new UiRoot();
+			root.Add(layout);
+			root.Resize(new Vector2(800f, 600f));
+
+			Assert.Equal(new RectangleF(80f, 0f, 40f, 20f), first.Bounds);
+			Assert.Equal(new RectangleF(60f, 24f, 80f, 20f), second.Bounds);
+		}
+
+		[Fact]
+		public void SpaceBetweenLayoutPushesChildrenApart()
+		{
+			var layout = new LinearLayout
+			{
+				Direction = LayoutDirection.Horizontal,
+				MainAxisAlignment = MainAxisAlignment.SpaceBetween,
+			};
+			layout.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(200f, 50f));
+
+			var first = FixedButton(new Vector2(20f, 20f));
+			var second = FixedButton(new Vector2(20f, 20f));
+			layout.Add(first);
+			layout.Add(second);
+
+			var root = new UiRoot();
+			root.Add(layout);
+			root.Resize(new Vector2(800f, 600f));
+
+			Assert.Equal(new RectangleF(0f, 0f, 20f, 20f), first.Bounds);
+			Assert.Equal(new RectangleF(180f, 0f, 20f, 20f), second.Bounds);
+		}
+
+		[Fact]
+		public void StretchCrossAxisAlignmentFillsContentHeight()
+		{
+			var layout = new LinearLayout
+			{
+				Direction = LayoutDirection.Horizontal,
+				CrossAxisAlignment = CrossAxisAlignment.Stretch,
+				PaddingTop = 10f,
+				PaddingBottom = 10f,
+			};
+			layout.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(100f, 100f));
+
+			var button = FixedButton(new Vector2(20f, 20f));
+			layout.Add(button);
+
+			var root = new UiRoot();
+			root.Add(layout);
+			root.Resize(new Vector2(800f, 600f));
+
+			Assert.Equal(new RectangleF(0f, 10f, 20f, 80f), button.Bounds);
+		}
+
+		[Fact]
+		public void ButtonLaysOutItsTextToFillTheButton()
+		{
+			var root = new UiRoot();
+			var button = AnchoredButton();
+			root.Add(button);
+			root.Resize(new Vector2(800f, 600f));
+
+			Assert.Equal(button.Bounds, button.Text.Bounds);
+			Assert.Equal(button.Layer, button.Text.Layer);
+			Assert.Single(button.Children);
+		}
+
+		[Fact]
+		public void ReplacingButtonTextKeepsOneChild()
+		{
+			var button = new ColoredButton();
+			button.Text = new Label { Text = "ok" };
+			button.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(80f, 30f));
+
+			var root = new UiRoot();
+			root.Add(button);
+			root.Resize(new Vector2(400f, 300f));
+
+			Assert.Same(button.Text, Assert.Single(button.Children));
+			Assert.Equal(button.Bounds, button.Text.Bounds);
+		}
+
+		private static ColoredButton FixedButton(Vector2 size)
+		{
+			var button = new ColoredButton();
+			button.SetAnchored(Vector2.Zero, Vector2.Zero, size);
+
+			return button;
 		}
 
 		private static PointerInput Pointer(Vector2 position, bool down, bool pressed, bool released)

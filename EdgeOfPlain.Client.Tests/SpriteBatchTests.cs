@@ -151,6 +151,24 @@ namespace EdgeOfPlain.Client.Tests
 		}
 
 		[Fact]
+		public void DrawTextUsesCustomColor()
+		{
+			var target = new FakeRenderTarget();
+			using var batch = new SpriteBatch(target);
+
+			batch.Begin();
+			batch.DrawText("hello", 16, 10, 20, 1, new ColorF(255, 128, 0, 200));
+			batch.End();
+
+			var text = Assert.IsType<SFML.Graphics.Text>(Assert.Single(target.Drawables));
+
+			Assert.Equal(255, text.FillColor.R);
+			Assert.Equal(128, text.FillColor.G);
+			Assert.Equal(0, text.FillColor.B);
+			Assert.Equal(200, text.FillColor.A);
+		}
+
+		[Fact]
 		public void BeginResetsCounters()
 		{
 			var target = new FakeRenderTarget();

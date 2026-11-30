@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -17,7 +18,7 @@ namespace EdgeOfPlain.Client.Scenes
 		Action<Action<string>> load,
 		Func<IScene> next,
 		UiFonts fonts,
-		IRenderTarget target,
+		UiSurface ui,
 		TimeSpan? hold = null)
 		: Scene
 	{
@@ -26,7 +27,7 @@ namespace EdgeOfPlain.Client.Scenes
 		private readonly Action<Action<string>> _load = load ?? throw new ArgumentNullException(nameof(load));
 		private readonly Func<IScene> _next = next ?? throw new ArgumentNullException(nameof(next));
 		private readonly UiFonts _fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
-		private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
+		private readonly UiSurface _ui = ui ?? throw new ArgumentNullException(nameof(ui));
 
 		private SceneContext? _context;
 		private Text? _text;
@@ -44,7 +45,7 @@ namespace EdgeOfPlain.Client.Scenes
 		{
 			_context = context;
 
-			_text = new Text(_fonts.Bold, _message, 28)
+			_text = new Text(_fonts.Pixel, _message, 24)
 			{
 				FillColor = new SfColor(224, 226, 232),
 			};
@@ -84,18 +85,23 @@ namespace EdgeOfPlain.Client.Scenes
 			if (_context is null || _text is null) return;
 
 			var window = _context.Window;
+			var windowSize = new Vector2u((uint)window.Size.Width, (uint)window.Size.Height);
+			_ui.Sync(windowSize);
+
 			window.ResetCamera();
 			window.Clear(_background);
+			_ui.ClearTransparent();
 
 			_text.DisplayedString = _message;
 
 			var bounds = _text.GetLocalBounds();
-			var size = window.Size;
+			var size = _ui.SizeF;
 
 			_text.Origin = new Vector2f(bounds.Left + bounds.Width / 2f, bounds.Top + bounds.Height / 2f);
-			_text.Position = new Vector2f(size.Width / 2f, size.Height / 2f);
+			_text.Position = new Vector2f(MathF.Round(size.X / 2f), MathF.Round(size.Y / 2f));
 
-			_target.Draw(_text, RenderStates.Default);
+			_ui.Draw(_text, RenderStates.Default);
+			_ui.Compose(GameContext.ScreenTarget);
 		}
 
 		public override void Exit() => _text?.Dispose();

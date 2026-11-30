@@ -1,9 +1,11 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -11,6 +13,7 @@ using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Net;
+using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes;
 
@@ -28,6 +31,7 @@ public sealed class TestMultiplayerScene : Scene
 	private string _name = "Player";
 	private string _address = "127.0.0.1:27015";
 	private int _focus = NameFocus;
+	private int _nextAiIndex = 1;
 	private string _status = "输入名字，创建或加入房间。";
 	private Vector2 _viewport;
 
@@ -43,7 +47,7 @@ public sealed class TestMultiplayerScene : Scene
 	public override void Enter(SceneContext context)
 	{
 		_context = context;
-		_sprites = new SpriteBatch(GameContext.RenderTarget);
+		_sprites = new SpriteBatch(GameContext.Ui);
 		_ui = new UiRoot();
 
 		AddButton("创建房间", 40f, 160f, CreateRoom);
@@ -53,12 +57,21 @@ public sealed class TestMultiplayerScene : Scene
 		AddButton("离开房间", 220f, 272f, LeaveRoom);
 
 		var size = GameContext.Window.Size;
-		ResizeUi(new Vector2(size.Width, size.Height));
+		GameContext.Ui.Sync(new Vector2u((uint)size.Width, (uint)size.Height));
+		ResizeUi();
 	}
 
 	public override bool HandleInput(IInputState input)
 	{
-		_ui?.Update(input);
+		if (_ui is not null)
+		{
+			var pointer = GameContext.Ui.WindowToUi(input.MousePosition);
+			_ui.UpdatePointer(new PointerInput(
+				pointer,
+				input.IsMouseButtonDown(MouseButton.Left),
+				input.WasMouseButtonPressed(MouseButton.Left),
+				input.WasMouseButtonReleased(MouseButton.Left)));
+		}
 
 		if (_session is null)
 		{
@@ -93,23 +106,25 @@ public sealed class TestMultiplayerScene : Scene
 		window.ResetCamera();
 		window.Clear(_background);
 
+		var ui = GameContext.Ui;
+		ui.Sync(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
+		if (ui.SizeF != _viewport) ResizeUi();
+		ui.ClearTransparent();
+
 		if (_sprites is null) return;
 
-		var size = window.Size;
-		var viewport = new Vector2(size.Width, size.Height);
-		if (viewport != _viewport) ResizeUi(viewport);
-
 		_sprites.Begin();
-		_sprites.DrawText("Edge of Plain — 联机大厅", 30, 40f, 36f, UiLayer);
-		_sprites.DrawText("名字", 20, 40f, 96f, UiLayer);
+		_sprites.DrawText("Edge of Plain — 联机大厅", 36, 40f, 36f, UiLayer);
+		_sprites.DrawText("名字", 24, 40f, 96f, UiLayer);
 		DrawField(_sprites, _name, 140f, 88f, _focus == NameFocus);
-		_sprites.DrawText("房间地址（IP:端口）", 20, 40f, 128f, UiLayer);
+		_sprites.DrawText("房间地址（IP:端口）", 24, 40f, 128f, UiLayer);
 		DrawField(_sprites, _address, 250f, 120f, _focus == AddressFocus);
-		_sprites.DrawText("Tab 切换输入框", 16, 40f, 320f, UiLayer);
-		_sprites.DrawText(_status, 18, 40f, 350f, UiLayer);
+		_sprites.DrawText("Tab 切换输入框", 12, 40f, 320f, UiLayer);
+		_sprites.DrawText(_status, 24, 40f, 350f, UiLayer);
 		DrawRoster(_sprites);
 		_ui?.Draw(_sprites);
 		_sprites.End();
+		ui.Compose(GameContext.ScreenTarget);
 	}
 
 	public override void Exit()
@@ -123,40 +138,44 @@ public sealed class TestMultiplayerScene : Scene
 
 	private static void DrawField(ISpriteBatch batch, string value, float x, float y, bool focused)
 	{
-		var prefix = focused ? "▸ " : "  ";
-		batch.DrawText(prefix + value, 20, x, y, UiLayer + 1);
+		var prefix = focused ? "> " : "  ";
+		batch.DrawText(prefix + value, 24, x, y, UiLayer + 1);
 		if (!focused) return;
-		var measured = batch.MeasureText(prefix + value, 20);
-		batch.DrawText("_", 20, x + measured.X, y, UiLayer + 1);
+		var measured = batch.MeasureText(prefix + value, 24);
+		batch.DrawText("_", 24, x + measured.X, y, UiLayer + 1);
 	}
 
 	private void DrawRoster(ISpriteBatch batch)
 	{
 		if (_session is null)
 		{
-			batch.DrawText("尚未连接房间。", 18, 40f, 386f, UiLayer);
+			batch.DrawText("尚未连接房间。", 24, 40f, 386f, UiLayer);
 			return;
 		}
 
-		batch.DrawText($"房间状态：{_session.Client.Room.State}", 18, 40f, 380f, UiLayer);
-		var y = 408f;
+		batch.DrawText($"房间状态：{_session.Client.Room.State}", 24, 40f, 380f, UiLayer);
+		var y = 412f;
 		foreach (var player in _session.Client.Room.Players)
 		{
 			var admin = player.Id == _session.Client.Room.AdministratorId ? "（管理员）" : string.Empty;
 			var kind = player.Kind == RoomPlayerKind.Ai ? "AI" : "玩家";
-			batch.DrawText($"{player.Id}  {player.Name}  {kind}  队伍 {player.Team}{admin}", 18, 40f, y,
+			batch.DrawText($"{player.Id}  {player.Name}  {kind}  队伍 {player.Team}{admin}", 24, 40f, y,
 				UiLayer);
-			y += 24f;
+			y += 30f;
 		}
 	}
 
 	private void AddButton(string text, float x, float y, Action clicked)
 	{
-		var button = new UiButton
+		var button = new ColoredButton
 		{
 			Name = text,
-			Text = text,
-			TextSize = 18,
+			Text =
+			{
+				Text = text,
+				TextSize = 24,
+				TextColor = ColorF.White,
+			},
 			Layer = UiLayer,
 		};
 		button.SetAnchored(new Vector2(0f, 0f), new Vector2(x, y), new Vector2(160f, 42f));
@@ -211,11 +230,22 @@ public sealed class TestMultiplayerScene : Scene
 	private void AddAi()
 	{
 		if (_session is not { IsAdministrator: true }) return;
+
 		try
 		{
-			var index = 1;
-			foreach (var player in _session.Client.Room.Players)
-				if (player.Kind == RoomPlayerKind.Ai) index++;
+			var players = _session.Client.Room.Players;
+			if (players.Count >= _session.Client.Room.Options.MaxPlayers)
+			{
+				_status = "房间已满，无法再添加 AI。";
+
+				return;
+			}
+
+			var index = _nextAiIndex;
+			while (players.Any(player => string.Equals(player.Name, $"Bot{index}", StringComparison.Ordinal)))
+				index++;
+			_nextAiIndex = index + 1;
+
 			_session.AddAi($"Bot{index}");
 			_status = $"已添加 AI：Bot{index}。";
 		}
@@ -278,10 +308,12 @@ public sealed class TestMultiplayerScene : Scene
 		return '\0';
 	}
 
-	private void ResizeUi(Vector2 viewport)
+	private void ResizeUi()
 	{
-		if (viewport.X <= 0f || viewport.Y <= 0f) return;
-		_viewport = viewport;
-		_ui?.Resize(viewport);
+		var size = GameContext.Ui.SizeF;
+		if (size.X <= 0f || size.Y <= 0f) return;
+
+		_viewport = size;
+		_ui?.Resize(size);
 	}
 }

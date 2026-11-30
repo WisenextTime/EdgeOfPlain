@@ -8,6 +8,8 @@ namespace EdgeOfPlain.Core.Framework.Graphics
 
 		void DrawText(string text, int size, float x, float y, uint layer);
 
+		void DrawText(string text, int size, float x, float y, uint layer, ColorF color);
+
 		Vector2 MeasureText(string text, int size);
 	}
 }

@@ -31,7 +31,7 @@ namespace EdgeOfPlain.Client.Rendering
 			_window = new RenderWindow(
 				new VideoMode(new Vector2u(width, height)),
 				title,
-				Styles.Default,
+				Styles.Titlebar | Styles.Close,
 				State.Windowed,
 				contextSettings);
 			_window.SetFramerateLimit(60);
