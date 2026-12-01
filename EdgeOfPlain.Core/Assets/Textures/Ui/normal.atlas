@@ -1,0 +1,320 @@
+# Ochre UI | pixel units. Buttons/panels/inputs: 16px nine-slice.
+# Scroll track: 4px; vertical thumb: left/right 4px, top/bottom 10px.
+# Slider track and progress: 4px. Slider thumb and state indicators: fixed size.
+# Selection/target frames: 10px. Pressed checkbox/radio/switch means selected/on.
+
+[[sprite]]
+id = "button"
+x = 0
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonHover"
+x = 68
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonPressed"
+x = 136
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonDisable"
+x = 204
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "penal"
+x = 272
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "penalBox"
+x = 340
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "inputBox"
+x = 408
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "inputBoxFocus"
+x = 0
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "commandSlot"
+x = 68
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "commandSlotSelected"
+x = 136
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "tooltip"
+x = 204
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "checkbox"
+x = 272
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "checkboxHover"
+x = 300
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "checkboxDisabled"
+x = 328
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "checkboxPressed"
+x = 356
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "checkboxPressedHover"
+x = 384
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "checkboxPressedDisable"
+x = 412
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "radio"
+x = 440
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "radioHover"
+x = 468
+y = 68
+width = 24
+height = 24
+
+[[sprite]]
+id = "radioDisabled"
+x = 0
+y = 136
+width = 24
+height = 24
+
+[[sprite]]
+id = "radioPressed"
+x = 28
+y = 136
+width = 24
+height = 24
+
+[[sprite]]
+id = "radioPressedHover"
+x = 56
+y = 136
+width = 24
+height = 24
+
+[[sprite]]
+id = "radioPressedDisable"
+x = 84
+y = 136
+width = 24
+height = 24
+
+[[sprite]]
+id = "switch"
+x = 112
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "switchHover"
+x = 154
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "switchDisabled"
+x = 196
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "switchPressed"
+x = 238
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "switchPressedHover"
+x = 280
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "switchPressedDisable"
+x = 322
+y = 136
+width = 38
+height = 24
+
+[[sprite]]
+id = "scrollBackground"
+x = 364
+y = 136
+width = 16
+height = 32
+
+[[sprite]]
+id = "scrollKnob"
+x = 384
+y = 136
+width = 16
+height = 32
+
+[[sprite]]
+id = "sliderBackground"
+x = 404
+y = 136
+width = 32
+height = 10
+
+[[sprite]]
+id = "sliderKnob"
+x = 440
+y = 136
+width = 16
+height = 22
+
+[[sprite]]
+id = "progressBackground"
+x = 460
+y = 136
+width = 32
+height = 12
+
+[[sprite]]
+id = "progressFill"
+x = 0
+y = 172
+width = 32
+height = 12
+
+[[sprite]]
+id = "selection"
+x = 36
+y = 172
+width = 32
+height = 32
+
+[[sprite]]
+id = "buttton"
+x = 0
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "panel"
+x = 272
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "panelBox"
+x = 340
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonDisabled"
+x = 204
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "checkboxPressedDisabled"
+x = 412
+y = 68
+width = 24
+height = 24
+
+
+[[sprite]]
+id = "arrowUp"
+x = 0
+y = 212
+width = 16
+height = 16
+
+[[sprite]]
+id = "arrowDown"
+x = 20
+y = 212
+width = 16
+height = 16
+
+[[sprite]]
+id = "arrowLeft"
+x = 40
+y = 212
+width = 16
+height = 16
+
+[[sprite]]
+id = "arrowRight"
+x = 60
+y = 212
+width = 16
+height = 16

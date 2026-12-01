@@ -13,11 +13,12 @@ public class Label : UiElement
 	{
 		if (string.IsNullOrEmpty(Text)) return;
 		var text = batch.MeasureText(Text, TextSize);
+		var offset = batch.MeasureTextOffset(Text, TextSize);
 		batch.DrawText(
 			Text,
 			TextSize,
-			MathF.Round(Bounds.X + (Bounds.Width - text.X) / 2f),
-			MathF.Round(Bounds.Y + (Bounds.Height - text.Y) / 2f),
+			MathF.Round(Bounds.X + (Bounds.Width - text.X) / 2f - offset.X),
+			MathF.Round(Bounds.Y + (Bounds.Height - text.Y) / 2f - offset.Y),
 			(uint)(Layer + 1),
 			TextColor);
 	}

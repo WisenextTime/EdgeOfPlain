@@ -165,6 +165,7 @@ namespace EdgeOfPlain.Client.Scenes
 			if (GameContext.Ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height)))
 				ResizeUi(new Vector2(windowSize.Width, windowSize.Height));
 
+			GameContext.Ui.ClearTransparent();
 			_uiSprites.Begin();
 			_ui.Draw(_uiSprites);
 			_uiSprites.End();

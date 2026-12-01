@@ -18,8 +18,7 @@ namespace EdgeOfPlain.Tests
 		public void BootstrapFolderIsAvailableOutsideTheContentPipeline()
 		{
 			Assert.True(CoreAssets.Bootstrap.DirectoryExists(new UPath("/Misc/Fonts")));
-			Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/SourceHanSansSC-Bold.otf")));
-			Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/SourceHanSans-Light.otf")));
+			Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/zpix.ttf")));
 		}
 
 		[Fact]
@@ -32,7 +31,7 @@ namespace EdgeOfPlain.Tests
 		[Fact]
 		public void EngineImportSidecarsAreNotEmbedded()
 		{
-			Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/SourceHanSansSC-Bold.otf.import")));
+			Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/zpix.ttf.import")));
 		}
 	}
 }

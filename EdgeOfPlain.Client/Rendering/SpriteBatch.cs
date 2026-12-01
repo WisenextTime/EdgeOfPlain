@@ -74,7 +74,9 @@ namespace EdgeOfPlain.Client.Rendering
 
 			if (metadata.NineSlice is { } slice)
 			{
-				AppendNineSlice(bucket, metadata, slice, x, y);
+				var offset = texture?.Source.Location ?? Point.Empty;
+
+				AppendNineSlice(bucket, metadata, slice, x, y, offset.X, offset.Y);
 
 				return;
 			}
@@ -111,9 +113,23 @@ namespace EdgeOfPlain.Client.Rendering
 			var measure = ResolveText((uint)size);
 			measure.DisplayedString = text;
 
-			var bounds = measure.GetGlobalBounds();
+			var bounds = measure.GetLocalBounds();
 
 			return new Vector2(bounds.Width, bounds.Height);
+		}
+
+		public Vector2 MeasureTextOffset(string text, int size)
+		{
+			ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+
+			if (string.IsNullOrEmpty(text)) return Vector2.Zero;
+
+			var measure = ResolveText((uint)size);
+			measure.DisplayedString = text;
+
+			var bounds = measure.GetLocalBounds();
+
+			return new Vector2(bounds.Left, bounds.Top);
 		}
 
 		public void End()
@@ -181,7 +197,8 @@ namespace EdgeOfPlain.Client.Rendering
 			return bucket;
 		}
 
-		private void AppendNineSlice(Bucket bucket, RenderMetadata metadata, NineSlice slice, float x, float y)
+		private void AppendNineSlice(Bucket bucket, RenderMetadata metadata, NineSlice slice, float x, float y,
+			int sourceOffsetX, int sourceOffsetY)
 		{
 			var destination = new RectangleF(
 				0f,
@@ -216,7 +233,8 @@ namespace EdgeOfPlain.Client.Rendering
 					part.Destination.Right - metadata.Origin.X,
 					part.Destination.Bottom - metadata.Origin.Y,
 					x, y, cos, sin,
-					part.Source.Left, part.Source.Top, part.Source.Right, part.Source.Bottom);
+					part.Source.Left + sourceOffsetX, part.Source.Top + sourceOffsetY,
+					part.Source.Right + sourceOffsetX, part.Source.Bottom + sourceOffsetY);
 
 				SubmittedSprites++;
 
@@ -259,7 +277,7 @@ namespace EdgeOfPlain.Client.Rendering
 
 		private bool TryBuildQuad(RenderMetadata metadata, TextureData? texture, float x, float y, out Quad quad)
 		{
-			var source = metadata.Source ?? texture?.Source;
+			var source = ResolveSource(metadata, texture);
 			var natural = source is { } region
 				? new Vector2(region.Width, region.Height)
 				: metadata.Size ?? new Vector2(DefaultQuadSize);
@@ -287,6 +305,19 @@ namespace EdgeOfPlain.Client.Rendering
 				texLeft, texTop, texLeft + width, texTop + height);
 
 			return !IsOutside(quad);
+		}
+
+		private static Rectangle? ResolveSource(RenderMetadata metadata, TextureData? texture)
+		{
+			if (metadata.Source is not { } source) return texture?.Source;
+
+			if (texture is null) return source;
+
+			return new Rectangle(
+				source.X + texture.Source.X,
+				source.Y + texture.Source.Y,
+				source.Width,
+				source.Height);
 		}
 
 		private void ApplyCamera(Camera2D? source)

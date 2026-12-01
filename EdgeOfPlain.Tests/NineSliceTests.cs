@@ -255,6 +255,9 @@ namespace EdgeOfPlain.Tests
 
 			public Vector2 MeasureText(string text, int size)
 				=> new(text.Length * size * 0.5f, size);
+
+			public Vector2 MeasureTextOffset(string text, int size)
+				=> Vector2.Zero;
 		}
 
 		private readonly record struct RecordedDraw(

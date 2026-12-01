@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -51,10 +52,10 @@ public sealed class TestMultiplayerScene : Scene
 		_ui = new UiRoot();
 
 		AddButton("创建房间", 40f, 160f, CreateRoom);
-		AddButton("加入房间", 40f, 216f, JoinRoom);
+		AddButton("加入房间", 40f, 230f, JoinRoom);
 		AddButton("开始对局", 220f, 160f, StartMatch);
-		AddButton("添加 AI", 220f, 216f, AddAi);
-		AddButton("离开房间", 220f, 272f, LeaveRoom);
+		AddButton("添加 AI", 220f, 230f, AddAi);
+		AddButton("离开房间", 220f, 300f, LeaveRoom);
 
 		var size = GameContext.Window.Size;
 		GameContext.Ui.Sync(new Vector2u((uint)size.Width, (uint)size.Height));
@@ -119,8 +120,8 @@ public sealed class TestMultiplayerScene : Scene
 		DrawField(_sprites, _name, 140f, 88f, _focus == NameFocus);
 		_sprites.DrawText("房间地址（IP:端口）", 24, 40f, 128f, UiLayer);
 		DrawField(_sprites, _address, 250f, 120f, _focus == AddressFocus);
-		_sprites.DrawText("Tab 切换输入框", 12, 40f, 320f, UiLayer);
-		_sprites.DrawText(_status, 24, 40f, 350f, UiLayer);
+		_sprites.DrawText("Tab 切换输入框", 24, 40f, 370f, UiLayer);
+		_sprites.DrawText(_status, 24, 40f, 400f, UiLayer);
 		DrawRoster(_sprites);
 		_ui?.Draw(_sprites);
 		_sprites.End();
@@ -149,12 +150,12 @@ public sealed class TestMultiplayerScene : Scene
 	{
 		if (_session is null)
 		{
-			batch.DrawText("尚未连接房间。", 24, 40f, 386f, UiLayer);
+			batch.DrawText("尚未连接房间。", 24, 40f, 440f, UiLayer);
 			return;
 		}
 
-		batch.DrawText($"房间状态：{_session.Client.Room.State}", 24, 40f, 380f, UiLayer);
-		var y = 412f;
+		batch.DrawText($"房间状态：{_session.Client.Room.State}", 24, 40f, 440f, UiLayer);
+		var y = 470f;
 		foreach (var player in _session.Client.Room.Players)
 		{
 			var admin = player.Id == _session.Client.Room.AdministratorId ? "（管理员）" : string.Empty;
@@ -167,8 +168,13 @@ public sealed class TestMultiplayerScene : Scene
 
 	private void AddButton(string text, float x, float y, Action clicked)
 	{
-		var button = new ColoredButton
+		var button = new TextureButton
 		{
+			NormalTexture= "/assets/base/Textures/Ui/normal#button",
+			HoverTexture= "/assets/base/Textures/Ui/normal#buttonHover",
+			PressedTexture= "/assets/base/Textures/Ui/normal#buttonPressed",
+			DisableTexture= "/assets/base/Textures/Ui/normal#buttonDisable",
+			Background = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
 			Name = text,
 			Text =
 			{
@@ -178,7 +184,7 @@ public sealed class TestMultiplayerScene : Scene
 			},
 			Layer = UiLayer,
 		};
-		button.SetAnchored(new Vector2(0f, 0f), new Vector2(x, y), new Vector2(160f, 42f));
+		button.SetAnchored(new Vector2(0f, 0f), new Vector2(x, y), new Vector2(160f, 70f));
 		button.Clicked += _ => clicked();
 		_ui?.Add(button);
 	}
