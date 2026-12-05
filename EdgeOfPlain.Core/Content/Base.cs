@@ -6,40 +6,39 @@ using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Components;
 
-namespace EdgeOfPlain.Core.Content
+namespace EdgeOfPlain.Core.Content;
+
+public class Base : Mod
 {
-	public class Base : Mod
+	public override ModInfo ModInfo { get; } = new("base", new Version(1, 0, 0), "WisenextTime", "The base pack of game.");
+
+	public override Type[]? RegisterTypes { get; protected set; } =
+	[
+		typeof(TerrainDef),
+		typeof(TilesetDef),
+		typeof(TileRendererDef),
+		typeof(UnitDef),
+		typeof(BuildingDef),
+	];
+
+	public override void InitMod(ModContext context)
 	{
-		public override ModInfo ModInfo { get; } = new("base", new Version(1, 0, 0), "WisenextTime", "The base pack of game.");
+		context.AddComponent(HealthComponent.CreateComponent);
+		context.AddComponent(TransformComponent.CreateComponent);
+		context.AddComponent(TeamComponent.CreateComponent);
+		context.AddComponent(MoveTypeComponent.CreateComponent);
+		context.AddComponent(CollisionComponent.CreateComponent);
+		context.AddComponent(VelocityComponent.CreateComponent, ComponentScope<UnitDef>.ForDefType());
 
-		public override Type[]? RegisterTypes { get; protected set; } =
-		[
-			typeof(TerrainDef),
-			typeof(TilesetDef),
-			typeof(TileRendererDef),
-			typeof(UnitDef),
-			typeof(BuildingDef),
-		];
+		context.AddQueue(new EntityDeathQueueSystem());
 
-		public override void InitMod(ModContext context)
-		{
-			context.AddComponent(HealthComponent.CreateComponent);
-			context.AddComponent(TransformComponent.CreateComponent);
-			context.AddComponent(TeamComponent.CreateComponent);
-			context.AddComponent(MoveTypeComponent.CreateComponent);
-			context.AddComponent(CollisionComponent.CreateComponent);
-			context.AddComponent(VelocityComponent.CreateComponent, ComponentScope<UnitDef>.ForDefType());
+		context.AddApplier(new SpawnEntityApplier());
+		context.AddApplier(new DeleteEntityApplier());
+		var pathfinding = new PathfindingSystem();
+		context.AddApplier(pathfinding);
 
-			context.AddQueue(new EntityDeathQueueSystem());
-
-			context.AddApplier(new SpawnEntityApplier());
-			context.AddApplier(new DeleteEntityApplier());
-			var pathfinding = new PathfindingSystem();
-			context.AddApplier(pathfinding);
-
-			context.AddFrameSystem(new PreviousTransformFrameSystem());
-			var movement = new MovementSystem(pathfinding);
-			context.AddFrameSystem(movement);
-		}
+		context.AddFrameSystem(new PreviousTransformFrameSystem());
+		var movement = new MovementSystem(pathfinding);
+		context.AddFrameSystem(movement);
 	}
 }

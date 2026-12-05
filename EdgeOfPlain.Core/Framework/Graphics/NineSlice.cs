@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
+using EdgeOfPlain.Core.Framework.Graphics;
+using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Framework.Graphics
 {
@@ -283,4 +286,112 @@ namespace EdgeOfPlain.Core.Framework.Graphics
 	}
 
 	public readonly record struct NineSlicePart(Rectangle Source, RectangleF Destination);
+}
+
+[SuppressMessage("ReSharper", "CompareOfFloatsByEqualityOperator")]
+public sealed class NineSliceSerializer : TomlConverter<NineSlice>
+{
+	private const int ValueCount = 8;
+	private const int MaxValueCount = 9;
+
+	public override NineSlice Read(TomlReader reader)
+	{
+		if (reader.TokenType != TomlTokenType.StartArray)
+			throw reader.CreateException("Expected a TOML array.");
+
+		var values = new List<double>(MaxValueCount);
+		reader.Read();
+
+		while (reader.TokenType != TomlTokenType.EndArray)
+		{
+			values.Add(ReadNumber(reader));
+			reader.Read();
+		}
+		reader.Read();
+
+		if (values.Count is not (ValueCount or MaxValueCount))
+			throw reader.CreateException(
+				$"Expected a TOML array with {ValueCount} or {MaxValueCount} numbers.");
+
+		var source = new Rectangle(
+			ToSourceInt(reader, values[0], "source.x"),
+			ToSourceInt(reader, values[1], "source.y"),
+			ToSourceInt(reader, values[2], "source.width"),
+			ToSourceInt(reader, values[3], "source.height"));
+
+		if (source.X < 0 || source.Y < 0)
+			throw reader.CreateException("Nine-slice source origin must be non-negative.");
+
+		if (source.Width <= 0 || source.Height <= 0)
+			throw reader.CreateException("Nine-slice source width and height must be positive.");
+
+		if ((long)source.X + source.Width > int.MaxValue ||
+		    (long)source.Y + source.Height > int.MaxValue)
+			throw reader.CreateException("Nine-slice source rectangle exceeds the supported range.");
+
+		var left = ToMargin(reader, values[4], "left");
+		var top = ToMargin(reader, values[5], "top");
+		var right = ToMargin(reader, values[6], "right");
+		var bottom = ToMargin(reader, values[7], "bottom");
+
+		var mode = NineSliceMode.Stretch;
+		if (values.Count == MaxValueCount)
+		{
+			var modeValue = values[8];
+			if (!double.IsFinite(modeValue) ||
+			    Math.Truncate(modeValue) != modeValue ||
+			    modeValue is < 0 or > 1)
+				throw reader.CreateException("Nine-slice mode must be 0 (stretch) or 1 (tile).");
+
+			mode = modeValue == 1 ? NineSliceMode.Tile : NineSliceMode.Stretch;
+		}
+
+		return new NineSlice(source, left, top, right, bottom, mode);
+	}
+
+	public override void Write(TomlWriter writer, NineSlice value)
+	{
+		writer.WriteStartArray();
+		writer.WriteIntegerValue(value.Source.X);
+		writer.WriteIntegerValue(value.Source.Y);
+		writer.WriteIntegerValue(value.Source.Width);
+		writer.WriteIntegerValue(value.Source.Height);
+		writer.WriteFloatValue(value.Left);
+		writer.WriteFloatValue(value.Top);
+		writer.WriteFloatValue(value.Right);
+		writer.WriteFloatValue(value.Bottom);
+		writer.WriteIntegerValue(value.Mode == NineSliceMode.Tile ? 1 : 0);
+		writer.WriteEndArray();
+	}
+
+	private static double ReadNumber(TomlReader reader)
+	{
+		return reader.TokenType switch
+		{
+			TomlTokenType.Integer => reader.GetInt64(),
+			TomlTokenType.Float => reader.GetDouble(),
+			_ => throw reader.CreateException("Expected a number.")
+		};
+	}
+
+	private static int ToSourceInt(TomlReader reader, double value, string name)
+	{
+		if (!double.IsFinite(value) ||
+		    Math.Truncate(value) != value ||
+		    value < int.MinValue ||
+		    value > int.MaxValue)
+			throw reader.CreateException($"{name} must be an integer in the Int32 range.");
+
+		return (int)value;
+	}
+
+	private static float ToMargin(TomlReader reader, double value, string name)
+	{
+		if (!double.IsFinite(value) ||
+		    value < float.MinValue ||
+		    value > float.MaxValue)
+			throw reader.CreateException($"{name} must be a finite number.");
+
+		return (float)value;
+	}
 }

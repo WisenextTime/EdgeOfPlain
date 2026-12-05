@@ -1,8 +1,7 @@
-namespace EdgeOfPlain.Core.Game.Waypoint
+namespace EdgeOfPlain.Core.Game.Waypoint;
+
+public enum WaypointAddType
 {
-	public enum WaypointAddType
-	{
-		Pending,
-		Replace,
-	}
+	Pending,
+	Replace,
 }

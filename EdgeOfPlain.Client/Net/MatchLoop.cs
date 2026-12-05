@@ -4,87 +4,86 @@ using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Net;
 
-namespace EdgeOfPlain.Client.Net
+namespace EdgeOfPlain.Client.Net;
+
+public sealed class MatchLoop : IDisposable
 {
-	public sealed class MatchLoop : IDisposable
+	private const int MaxCatchUpFrames = 256;
+
+	private readonly MatchSession _session;
+	private readonly NetworkCommandInput _input = new();
+
+	private long _tick;
+	private bool _waitingForFrame;
+
+	public MatchLoop(MatchSession session)
 	{
-		private const int MaxCatchUpFrames = 256;
+		_session = session ?? throw new ArgumentNullException(nameof(session));
+		ResetProgress();
+		session.Client.Synchronized += OnSynchronized;
+	}
 
-		private readonly MatchSession _session;
-		private readonly NetworkCommandInput _input = new();
+	public MatchSession Session => _session;
 
-		private long _tick;
-		private bool _waitingForFrame;
+	public GameCore? Core => _session.Core;
 
-		public MatchLoop(MatchSession session)
+	public GameWorld? World =>
+		_session is { Core: { } core, MapKey: { } key } && core.TryGetWorld(key, out var world)
+			? world
+			: null;
+
+	public NetworkCommandInput Input => _input;
+
+	public long Tick => _tick;
+
+	public bool IsWaitingForFrame => _waitingForFrame;
+
+	public bool IsRunning => _session.IsStarted && World is not null;
+
+	public bool IsDisconnected => _session.Client.Status == ClientConnectionStatus.Disconnected;
+
+	public string? DisconnectReason => _session.Client.RejectionReason;
+
+	public void Poll() => _session.Poll();
+
+	public int Step(LogicTime time)
+	{
+		if (!IsRunning || IsDisconnected) return 0;
+
+		var advanced = 0;
+		while (advanced < MaxCatchUpFrames && _session.TryStep(_tick + 1, time.Delta))
 		{
-			_session = session ?? throw new ArgumentNullException(nameof(session));
-			ResetProgress();
-			session.Client.Synchronized += OnSynchronized;
+			_tick++;
+			advanced++;
 		}
 
-		public MatchSession Session => _session;
+		if (advanced > 0) _waitingForFrame = false;
 
-		public GameCore? Core => _session.Core;
+		if (_waitingForFrame) return advanced;
 
-		public GameWorld? World =>
-			_session is { Core: { } core, MapKey: { } key } && core.TryGetWorld(key, out var world)
-				? world
-				: null;
+		var next = _tick + 1;
+		_session.Client.Submit(next, _input);
+		_session.SubmitAi(next);
+		_waitingForFrame = true;
 
-		public NetworkCommandInput Input => _input;
-
-		public long Tick => _tick;
-
-		public bool IsWaitingForFrame => _waitingForFrame;
-
-		public bool IsRunning => _session.IsStarted && World is not null;
-
-		public bool IsDisconnected => _session.Client.Status == ClientConnectionStatus.Disconnected;
-
-		public string? DisconnectReason => _session.Client.RejectionReason;
-
-		public void Poll() => _session.Poll();
-
-		public int Step(LogicTime time)
+		_session.Poll();
+		if (_session.TryStep(next, time.Delta))
 		{
-			if (!IsRunning || IsDisconnected) return 0;
-
-			var advanced = 0;
-			while (advanced < MaxCatchUpFrames && _session.TryStep(_tick + 1, time.Delta))
-			{
-				_tick++;
-				advanced++;
-			}
-
-			if (advanced > 0) _waitingForFrame = false;
-
-			if (_waitingForFrame) return advanced;
-
-			var next = _tick + 1;
-			_session.Client.Submit(next, _input);
-			_session.SubmitAi(next);
-			_waitingForFrame = true;
-
-			_session.Poll();
-			if (_session.TryStep(next, time.Delta))
-			{
-				_tick = next;
-				_waitingForFrame = false;
-				advanced++;
-			}
-
-			return advanced;
+			_tick = next;
+			_waitingForFrame = false;
+			advanced++;
 		}
 
-		public void Dispose() => _session.Client.Synchronized -= OnSynchronized;
+		return advanced;
+	}
 
-		private void OnSynchronized() => ResetProgress();
+	public void Dispose() => _session.Client.Synchronized -= OnSynchronized;
 
-		private void ResetProgress()
-		{
-			_tick = _session.Client.AppliedTick;
-			_waitingForFrame = _session.Client.HasPendingSubmission;
-		}
+	private void OnSynchronized() => ResetProgress();
+
+	private void ResetProgress()
+	{
+		_tick = _session.Client.AppliedTick;
+		_waitingForFrame = _session.Client.HasPendingSubmission;
 	}
 }

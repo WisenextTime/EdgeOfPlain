@@ -4,51 +4,50 @@ using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Resource;
 using Zio;
 
-namespace EdgeOfPlain.Client.Resource
+namespace EdgeOfPlain.Client.Resource;
+
+public static class ClientAssetsManager
 {
-	public static class ClientAssetsManager
+	private static readonly ClientAssetStore _store = new();
+
+	public static IReadOnlyDictionary<UPath, TextureData> Textures => _store.All<TextureData>();
+
+	public static T Get<T>(UPath key) where T : class
 	{
-		private static readonly ClientAssetStore _store = new();
+		if (key.IsNull || key.IsEmpty)
+			throw new ArgumentException("An asset key is required.", nameof(key));
 
-		public static IReadOnlyDictionary<UPath, TextureData> Textures => _store.All<TextureData>();
+		if (_store.TryGet<T>(key, out var value)) return value;
 
-		public static T Get<T>(UPath key) where T : class
-		{
-			if (key.IsNull || key.IsEmpty)
-				throw new ArgumentException("An asset key is required.", nameof(key));
+		if (!AssetsManager.IsRegistered<T>())
+			throw new KeyNotFoundException($"Asset '{key}' of type '{typeof(T).Name}' is not loaded.");
 
-			if (_store.TryGet<T>(key, out var value)) return value;
+		value = AssetsManager.LoadResource<T>(key);
+		if (value is null)
+			throw new InvalidOperationException($"Resource operator of '{typeof(T).Name}' returned null for '{key}'.");
 
-			if (!AssetsManager.IsRegistered<T>())
-				throw new KeyNotFoundException($"Asset '{key}' of type '{typeof(T).Name}' is not loaded.");
+		_store.Set(key, value);
 
-			value = AssetsManager.LoadResource<T>(key);
-			if (value is null)
-				throw new InvalidOperationException($"Resource operator of '{typeof(T).Name}' returned null for '{key}'.");
+		return value;
+	}
 
-			_store.Set(key, value);
+	public static bool TryGet<T>(UPath key, out T value) where T : class
+	{
+		if (key.IsNull || key.IsEmpty)
+			throw new ArgumentException("An asset key is required.", nameof(key));
 
-			return value;
-		}
+		return _store.TryGet(key, out value);
+	}
 
-		public static bool TryGet<T>(UPath key, out T value) where T : class
-		{
-			if (key.IsNull || key.IsEmpty)
-				throw new ArgumentException("An asset key is required.", nameof(key));
+	public static IReadOnlyDictionary<UPath, T> GetAll<T>() where T : class => _store.All<T>();
 
-			return _store.TryGet(key, out value);
-		}
+	internal static void Add<T>(UPath key, T value) where T : class => _store.Set(key, value);
 
-		public static IReadOnlyDictionary<UPath, T> GetAll<T>() where T : class => _store.All<T>();
+	public static void Dispose()
+	{
+		foreach (var resource in _store.Values())
+			(resource as IDisposable)?.Dispose();
 
-		internal static void Add<T>(UPath key, T value) where T : class => _store.Set(key, value);
-
-		public static void Dispose()
-		{
-			foreach (var resource in _store.Values())
-				(resource as IDisposable)?.Dispose();
-
-			_store.Clear();
-		}
+		_store.Clear();
 	}
 }

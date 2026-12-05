@@ -1,0 +1,57 @@
+basePath = "/assets/base/Textures/Ui/normal"
+
+# Textures
+buttonNormal = "#button"
+buttonHover = "#buttonHover"
+buttonPressed = "#buttonPressed"
+buttonDisable = "#buttonDisable"
+panel = "#panel"
+panelBox = "#panelBox"
+inputBox = "#inputBox"
+inputBoxFocus = "#inputBoxFocus"
+tooltip = "#tooltip"
+checkbox = "#checkbox"
+checkboxHover = "#checkboxHover"
+checkboxPressed = "#checkboxPressed"
+checkboxDisabled = "#checkboxDisabled"
+checkboxPressedHover = "#checkboxPressedHover"
+checkboxPressedDisable = "#checkboxPressedDisable"
+radio = "#radio"
+radioHover = "#radioHover"
+radioPressed = "#radioPressed"
+radioDisabled = "#radioDisabled"
+radioPressedHover = "#radioPressedHover"
+radioPressedDisable = "#radioPressedDisable"
+switch = "#switch"
+switchHover = "#switchHover"
+switchPressed = "#switchPressed"
+switchDisabled = "#switchDisabled"
+switchPressedHover = "#switchPressedHover"
+switchPressedDisable = "#switchPressedDisable"
+scrollBackground = "#scrollBackground"
+scrollKnob = "#scrollKnob"
+sliderBackground = "#sliderBackground"
+sliderKnob = "#sliderKnob"
+progressBackground = "#progressBackground"
+progressFill = "#progressFill"
+selection = "#selection"
+arrowUp = "#arrowUp"
+arrowDown = "#arrowDown"
+arrowLeft = "#arrowLeft"
+arrowRight = "#arrowRight"
+
+# Colors
+
+# Nine slices (source x, y, width, height, left, top, right, bottom, mode)
+buttonNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+coloredButtonNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+panelNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+inputBoxNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+tooltipNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+scrollBoxNineSlice = [0, 0, 16, 32, 4.0, 4.0, 4.0, 4.0, 0]
+scrollKnobNineSlice = [0, 0, 16, 32, 4.0, 10.0, 4.0, 10.0, 0]
+sliderNineSlice = [0, 0, 32, 10, 4.0, 4.0, 4.0, 4.0, 0]
+sliderKnobNineSlice = [0, 0, 16, 22, 4.0, 4.0, 4.0, 4.0, 0]
+progressNineSlice = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
+progressFillNineSlice = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
+selectionNineSlice = [0, 0, 32, 31, 10.0, 10.0, 10.0, 10.0, 0]

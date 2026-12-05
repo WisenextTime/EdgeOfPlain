@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -168,13 +167,8 @@ public sealed class TestMultiplayerScene : Scene
 
 	private void AddButton(string text, float x, float y, Action clicked)
 	{
-		var button = new TextureButton
+		var button = new TextureButton(UiTheme.Themes["Default"])
 		{
-			NormalTexture= "/assets/base/Textures/Ui/normal#button",
-			HoverTexture= "/assets/base/Textures/Ui/normal#buttonHover",
-			PressedTexture= "/assets/base/Textures/Ui/normal#buttonPressed",
-			DisableTexture= "/assets/base/Textures/Ui/normal#buttonDisable",
-			Background = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
 			Name = text,
 			Text =
 			{

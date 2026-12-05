@@ -9,128 +9,127 @@ using Xunit;
 using Zio;
 using Zio.FileSystems;
 
-namespace EdgeOfPlain.Client.Tests
+namespace EdgeOfPlain.Client.Tests;
+
+public sealed class ClientAssetsManagerTests : IDisposable
 {
-	public sealed class ClientAssetsManagerTests : IDisposable
+	private readonly TempDirectory _root = new();
+	private int _loadCount;
+
+	private sealed record ProbeAsset(string Text);
+
+	private sealed class DisposableAsset : IDisposable
 	{
-		private readonly TempDirectory _root = new();
-		private int _loadCount;
+		public bool IsDisposed { get; private set; }
 
-		private sealed record ProbeAsset(string Text);
+		public void Dispose() => IsDisposed = true;
+	}
 
-		private sealed class DisposableAsset : IDisposable
+	public sealed record NullAsset;
+
+	public ClientAssetsManagerTests()
+	{
+		ClientAssetsManager.Dispose();
+		AssetsManager.Clear();
+		FileIO.Reset();
+		FileIO.Initialize(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
+		FileIO.Mount(FileIO.Assets, Mount(_root.Path));
+	}
+
+	public void Dispose()
+	{
+		ClientAssetsManager.Dispose();
+		AssetsManager.Clear();
+		FileIO.Reset();
+		_root.Dispose();
+	}
+
+	[Fact]
+	public void GetLoadsOnceAndCachesTheResult()
+	{
+		_root.Write("probe.txt", "hello");
+		AssetsManager.RegisterResourceOperator(new ResourceOperator<ProbeAsset>(stream =>
 		{
-			public bool IsDisposed { get; private set; }
+			_loadCount++;
+			using var reader = new StreamReader(stream);
+			return new ProbeAsset(reader.ReadToEnd());
+		}));
 
-			public void Dispose() => IsDisposed = true;
-		}
+		var first = ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
+		var second = ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
 
-		public sealed record NullAsset;
+		Assert.Same(first, second);
+		Assert.Equal("hello", first.Text);
+		Assert.Equal(1, _loadCount);
+	}
 
-		public ClientAssetsManagerTests()
-		{
-			ClientAssetsManager.Dispose();
-			AssetsManager.Clear();
-			FileIO.Reset();
-			FileIO.Initialize(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
-			FileIO.Mount(FileIO.Assets, Mount(_root.Path));
-		}
+	[Fact]
+	public void TryGetReportsWhetherAnAssetIsLoaded()
+	{
+		_root.Write("probe.txt", "hello");
+		AssetsManager.RegisterResourceOperator(
+			new ResourceOperator<ProbeAsset>(stream => new ProbeAsset(new StreamReader(stream).ReadToEnd())));
 
-		public void Dispose()
-		{
-			ClientAssetsManager.Dispose();
-			AssetsManager.Clear();
-			FileIO.Reset();
-			_root.Dispose();
-		}
+		Assert.False(ClientAssetsManager.TryGet<ProbeAsset>("/assets/probe.txt", out _));
 
-		[Fact]
-		public void GetLoadsOnceAndCachesTheResult()
-		{
-			_root.Write("probe.txt", "hello");
-			AssetsManager.RegisterResourceOperator(new ResourceOperator<ProbeAsset>(stream =>
-			{
-				_loadCount++;
-				using var reader = new StreamReader(stream);
-				return new ProbeAsset(reader.ReadToEnd());
-			}));
+		ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
 
-			var first = ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
-			var second = ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
+		Assert.True(ClientAssetsManager.TryGet<ProbeAsset>("/assets/probe.txt", out var asset));
+		Assert.Equal("hello", asset.Text);
+	}
 
-			Assert.Same(first, second);
-			Assert.Equal("hello", first.Text);
-			Assert.Equal(1, _loadCount);
-		}
+	[Fact]
+	public void GetAllReturnsOnlyTheRequestedType()
+	{
+		AssetsManager.RegisterResourceOperator(new ResourceOperator<ProbeAsset>(_ => new ProbeAsset("default")));
+		_root.Write("a.txt", "a");
+		_root.Write("b.txt", "b");
 
-		[Fact]
-		public void TryGetReportsWhetherAnAssetIsLoaded()
-		{
-			_root.Write("probe.txt", "hello");
-			AssetsManager.RegisterResourceOperator(
-				new ResourceOperator<ProbeAsset>(stream => new ProbeAsset(new StreamReader(stream).ReadToEnd())));
+		ClientAssetsManager.Get<ProbeAsset>("/assets/a.txt");
+		ClientAssetsManager.Get<ProbeAsset>("/assets/b.txt");
 
-			Assert.False(ClientAssetsManager.TryGet<ProbeAsset>("/assets/probe.txt", out _));
+		Assert.Equal(2, ClientAssetsManager.GetAll<ProbeAsset>().Count);
+	}
 
-			ClientAssetsManager.Get<ProbeAsset>("/assets/probe.txt");
+	[Fact]
+	public void GetThrowsWhenNoOperatorIsRegistered()
+	{
+		Assert.Throws<KeyNotFoundException>(() => ClientAssetsManager.Get<TextureData>("/assets/missing#main"));
+	}
 
-			Assert.True(ClientAssetsManager.TryGet<ProbeAsset>("/assets/probe.txt", out var asset));
-			Assert.Equal("hello", asset.Text);
-		}
+	[Fact]
+	public void GetRejectsBlankKeys()
+	{
+		Assert.Throws<ArgumentException>(() => ClientAssetsManager.Get<ProbeAsset>(""));
+		Assert.Throws<ArgumentException>(() => ClientAssetsManager.TryGet<ProbeAsset>("", out _));
+	}
 
-		[Fact]
-		public void GetAllReturnsOnlyTheRequestedType()
-		{
-			AssetsManager.RegisterResourceOperator(new ResourceOperator<ProbeAsset>(_ => new ProbeAsset("default")));
-			_root.Write("a.txt", "a");
-			_root.Write("b.txt", "b");
+	[Fact]
+	public void GetRejectsNullLoadedAssets()
+	{
+		_root.Write("null.txt", "x");
+		AssetsManager.RegisterResourceOperator(new ResourceOperator<NullAsset>(_ => null!));
 
-			ClientAssetsManager.Get<ProbeAsset>("/assets/a.txt");
-			ClientAssetsManager.Get<ProbeAsset>("/assets/b.txt");
+		Assert.Throws<InvalidOperationException>(() => ClientAssetsManager.Get<NullAsset>("/assets/null.txt"));
+	}
 
-			Assert.Equal(2, ClientAssetsManager.GetAll<ProbeAsset>().Count);
-		}
+	[Fact]
+	public void DisposeDisposesStoredResourcesAndClearsTheStore()
+	{
+		_root.Write("disposable.txt", "x");
+		AssetsManager.RegisterResourceOperator(new ResourceOperator<DisposableAsset>(_ => new DisposableAsset()));
 
-		[Fact]
-		public void GetThrowsWhenNoOperatorIsRegistered()
-		{
-			Assert.Throws<KeyNotFoundException>(() => ClientAssetsManager.Get<TextureData>("/assets/missing#main"));
-		}
+		var asset = ClientAssetsManager.Get<DisposableAsset>("/assets/disposable.txt");
 
-		[Fact]
-		public void GetRejectsBlankKeys()
-		{
-			Assert.Throws<ArgumentException>(() => ClientAssetsManager.Get<ProbeAsset>(""));
-			Assert.Throws<ArgumentException>(() => ClientAssetsManager.TryGet<ProbeAsset>("", out _));
-		}
+		ClientAssetsManager.Dispose();
 
-		[Fact]
-		public void GetRejectsNullLoadedAssets()
-		{
-			_root.Write("null.txt", "x");
-			AssetsManager.RegisterResourceOperator(new ResourceOperator<NullAsset>(_ => null!));
+		Assert.True(asset.IsDisposed);
+		Assert.Empty(ClientAssetsManager.GetAll<DisposableAsset>());
+	}
 
-			Assert.Throws<InvalidOperationException>(() => ClientAssetsManager.Get<NullAsset>("/assets/null.txt"));
-		}
-
-		[Fact]
-		public void DisposeDisposesStoredResourcesAndClearsTheStore()
-		{
-			_root.Write("disposable.txt", "x");
-			AssetsManager.RegisterResourceOperator(new ResourceOperator<DisposableAsset>(_ => new DisposableAsset()));
-
-			var asset = ClientAssetsManager.Get<DisposableAsset>("/assets/disposable.txt");
-
-			ClientAssetsManager.Dispose();
-
-			Assert.True(asset.IsDisposed);
-			Assert.Empty(ClientAssetsManager.GetAll<DisposableAsset>());
-		}
-
-		private static IFileSystem Mount(string directory)
-		{
-			var physical = new PhysicalFileSystem();
-			return physical.GetOrCreateSubFileSystem(physical.ConvertPathFromInternal(Path.GetFullPath(directory)));
-		}
+	private static IFileSystem Mount(string directory)
+	{
+		var physical = new PhysicalFileSystem();
+		return physical.GetOrCreateSubFileSystem(physical.ConvertPathFromInternal(Path.GetFullPath(directory)));
 	}
 }

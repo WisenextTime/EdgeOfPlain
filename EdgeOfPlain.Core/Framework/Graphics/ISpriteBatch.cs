@@ -1,17 +1,21 @@
+using System.Drawing;
 using System.Numerics;
 
-namespace EdgeOfPlain.Core.Framework.Graphics
+namespace EdgeOfPlain.Core.Framework.Graphics;
+
+public interface ISpriteBatch : IRenderPipeline
 {
-	public interface ISpriteBatch : IRenderPipeline
-	{
-		void Draw(RenderMetadata metadata, float x, float y);
+	void Draw(RenderMetadata metadata, float x, float y);
 
-		void DrawText(string text, int size, float x, float y, uint layer);
+	void PushClip(RectangleF rect);
 
-		void DrawText(string text, int size, float x, float y, uint layer, ColorF color);
+	void PopClip();
 
-		Vector2 MeasureText(string text, int size);
+	void DrawText(string text, int size, float x, float y, uint layer);
 
-		Vector2 MeasureTextOffset(string text, int size);
-	}
+	void DrawText(string text, int size, float x, float y, uint layer, ColorF color);
+
+	Vector2 MeasureText(string text, int size);
+
+	Vector2 MeasureTextOffset(string text, int size);
 }

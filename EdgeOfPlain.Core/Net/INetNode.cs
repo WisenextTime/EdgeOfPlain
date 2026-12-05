@@ -1,9 +1,8 @@
 using System;
 
-namespace EdgeOfPlain.Core.Net
+namespace EdgeOfPlain.Core.Net;
+
+public interface INetNode : IDisposable
 {
-	public interface INetNode : IDisposable
-	{
-		void PollEvents();
-	}
+	void PollEvents();
 }

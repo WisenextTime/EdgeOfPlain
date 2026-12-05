@@ -1,58 +1,65 @@
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Widgets.Buttons
+namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
+
+public sealed class TextureButton() : UiButtonBase
 {
-	public sealed class TextureButton : UiButtonBase
+	public TextureButton(UiTheme theme) : this()
 	{
-		public UPath NormalTexture { get; set; }
+		NormalTexture = theme.ResolvePath(theme.ButtonNormal);
+		HoverTexture = theme.ResolvePath(theme.ButtonHover);
+		PressedTexture = theme.ResolvePath(theme.ButtonPressed);
+		DisableTexture = theme.ResolvePath(theme.ButtonDisable);
+		Background = theme.ButtonNineSlice;
+	}
+	public UPath NormalTexture { get; set; }
 
-		public UPath HoverTexture { get; set; }
+	public UPath HoverTexture { get; set; }
 
-		public UPath PressedTexture { get; set; }
-		public UPath DisableTexture { get; set; }
-		public NineSlice? Background { get; set; }
+	public UPath PressedTexture { get; set; }
+	public UPath DisableTexture { get; set; }
+	public NineSlice? Background { get; set; }
 
-		public ColorF Tint { get; set; } = ColorF.White;
+	public ColorF Tint { get; set; } = ColorF.White;
 
-		protected override void DrawButton(ISpriteBatch batch)
+	protected override void DrawButton(ISpriteBatch batch)
+	{
+		var texture = ResolveTexture();
+
+		if (texture is not { IsEmpty: false } path) return;
+
+		if (Background is { } slice)
 		{
-			var texture = ResolveTexture();
+			batch.DrawNineSlice(path, slice, Bounds, (uint)Layer, Tint);
 
-			if (texture is not { IsEmpty: false } path) return;
+			return;
+		}
 
-			if (Background is { } slice)
+		batch.Draw(
+			new RenderMetadata
 			{
-				batch.DrawNineSlice(path, slice, Bounds, (uint)Layer, Tint);
+				Texture = path,
+				Layer = (uint)Layer,
+				Color = Tint,
+				Size = Size,
+			},
+			Bounds.X,
+			Bounds.Y);
+	}
 
-				return;
-			}
-
-			batch.Draw(
-				new RenderMetadata
+	private UPath? ResolveTexture()
+	{
+		return Enabled switch
+		{
+			false => DisableTexture,
+			_ => IsPressed
+				? PressedTexture
+				: IsHovered switch
 				{
-					Texture = path,
-					Layer = (uint)Layer,
-					Color = Tint,
-					Size = Size,
+					true => HoverTexture,
+					_ => NormalTexture,
 				},
-				Bounds.X,
-				Bounds.Y);
-		}
-
-		private UPath? ResolveTexture()
-		{
-			return Enabled switch
-			{
-				false => DisableTexture,
-				_ => IsPressed
-					? PressedTexture
-					: IsHovered switch
-					{
-						true => HoverTexture,
-						_ => NormalTexture,
-					},
-			};
-		}
+		};
 	}
 }

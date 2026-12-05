@@ -1,10 +1,9 @@
-namespace EdgeOfPlain.Core.Game.Waypoint
+namespace EdgeOfPlain.Core.Game.Waypoint;
+
+public enum WaypointType
 {
-	public enum WaypointType
-	{
-		Move,
-		Attack,
-		Guard,
-		Patrol,
-	}
+	Move,
+	Attack,
+	Guard,
+	Patrol,
 }

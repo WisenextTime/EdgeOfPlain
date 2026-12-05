@@ -2,36 +2,36 @@ using EdgeOfPlain.Core.Framework.Resource;
 using Xunit;
 using Zio;
 
-namespace EdgeOfPlain.Tests
+namespace EdgeOfPlain.Tests;
+
+public sealed class CoreAssetsTests
 {
-	public sealed class CoreAssetsTests
+	[Fact]
+	public void BootstrapFolderIsHiddenFromTheContentPipeline()
 	{
-		[Fact]
-		public void BootstrapFolderIsHiddenFromTheContentPipeline()
-		{
-			Assert.False(CoreAssets.Content.DirectoryExists(new UPath("/Misc")));
-			Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSansSC-Bold.otf")));
-			Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSans-Light.otf")));
-		}
+		Assert.False(CoreAssets.Content.DirectoryExists(new UPath("/Misc")));
+		Assert.False(CoreAssets.Content.DirectoryExists(new UPath("/Preload")));
+		Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSansSC-Bold.otf")));
+		Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSans-Light.otf")));
+	}
 
-		[Fact]
-		public void BootstrapFolderIsAvailableOutsideTheContentPipeline()
-		{
-			Assert.True(CoreAssets.Bootstrap.DirectoryExists(new UPath("/Misc/Fonts")));
-			Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/zpix.ttf")));
-		}
+	[Fact]
+	public void BootstrapFolderIsAvailableOutsideTheContentPipeline()
+	{
+		Assert.True(CoreAssets.Bootstrap.DirectoryExists(new UPath("/Preload/Fonts")));
+		Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Preload/Fonts/zpix.ttf")));
+	}
 
-		[Fact]
-		public void ContentAssetsAreUnaffected()
-		{
-			Assert.True(CoreAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
-			Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
-		}
+	[Fact]
+	public void ContentAssetsAreUnaffected()
+	{
+		Assert.True(CoreAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+		Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+	}
 
-		[Fact]
-		public void EngineImportSidecarsAreNotEmbedded()
-		{
-			Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Misc/Fonts/zpix.ttf.import")));
-		}
+	[Fact]
+	public void EngineImportSidecarsAreNotEmbedded()
+	{
+		Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Preload/Fonts/zpix.ttf.import")));
 	}
 }

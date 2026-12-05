@@ -1,17 +1,16 @@
 using System.Diagnostics;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Framework.Time
+namespace EdgeOfPlain.Core.Framework.Time;
+
+public interface ITimeSource
 {
-	public interface ITimeSource
-	{
-		Fixed64 ElapsedSeconds { get; }
-	}
+	Fixed64 ElapsedSeconds { get; }
+}
 
-	public sealed class StopwatchTimeSource : ITimeSource
-	{
-		private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+public sealed class StopwatchTimeSource : ITimeSource
+{
+	private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
 
-		public Fixed64 ElapsedSeconds => (Fixed64)_stopwatch.Elapsed.TotalSeconds;
-	}
+	public Fixed64 ElapsedSeconds => (Fixed64)_stopwatch.Elapsed.TotalSeconds;
 }

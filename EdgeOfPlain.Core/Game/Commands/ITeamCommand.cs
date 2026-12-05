@@ -1,7 +1,6 @@
-namespace EdgeOfPlain.Core.Game.Commands
+namespace EdgeOfPlain.Core.Game.Commands;
+
+public interface ITeamCommand : ICommand
 {
-	public interface ITeamCommand : ICommand
-	{
-		int Team { get; set; }
-	}
+	int Team { get; set; }
 }

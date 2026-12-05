@@ -2,69 +2,68 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.UI.Widgets.Buttons
+namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
+
+public abstract class UiButtonBase : UiElement
 {
-	public abstract class UiButtonBase : UiElement
+	private Label _text = new();
+
+	protected UiButtonBase() => AddTextChild(_text);
+
+	public Label Text
 	{
-		private Label _text = new();
-
-		protected UiButtonBase() => AddTextChild(_text);
-
-		public Label Text
+		get => _text;
+		set
 		{
-			get => _text;
-			set
-			{
-				ArgumentNullException.ThrowIfNull(value);
+			ArgumentNullException.ThrowIfNull(value);
 
-				if (ReferenceEquals(_text, value)) return;
+			if (ReferenceEquals(_text, value)) return;
 
-				Remove(_text);
-				_text = value;
+			Remove(_text);
+			_text = value;
 
-				AddTextChild(_text);
-			}
+			AddTextChild(_text);
+		}
+	}
+
+	public event Action<UiButtonBase>? Clicked;
+
+	public bool IsPressed { get; private set; }
+
+	protected override bool CapturesPointer => IsPressed;
+
+	protected override bool OnPointer(in PointerInput pointer)
+	{
+		if (pointer.Pressed)
+		{
+			IsPressed = true;
+
+			return true;
 		}
 
-		public event Action<UiButtonBase>? Clicked;
-
-		public bool IsPressed { get; private set; }
-
-		protected override bool CapturesPointer => IsPressed;
-
-		protected override bool OnPointer(in PointerInput pointer)
+		if (pointer.Released && IsPressed)
 		{
-			if (pointer.Pressed)
-			{
-				IsPressed = true;
+			IsPressed = false;
 
-				return true;
-			}
+			if (IsHovered) Clicked?.Invoke(this);
 
-			if (pointer.Released && IsPressed)
-			{
-				IsPressed = false;
-
-				if (IsHovered) Clicked?.Invoke(this);
-
-				return true;
-			}
-
-			return IsHovered || IsPressed;
+			return true;
 		}
 
-		protected override void OnLayout() => _text.Layer = Layer;
+		return IsHovered || IsPressed;
+	}
 
-		protected override void OnDraw(ISpriteBatch batch) => DrawButton(batch);
+	protected override void OnLayout() => _text.Layer = Layer;
 
-		protected abstract void DrawButton(ISpriteBatch batch);
+	protected override void OnDraw(ISpriteBatch batch) => DrawButton(batch);
 
-		private void AddTextChild(Label label)
-		{
-			label.SetStretch(Vector2.Zero);
-			label.Layer = Layer;
+	protected abstract void DrawButton(ISpriteBatch batch);
 
-			Add(label);
-		}
+	private void AddTextChild(Label label)
+	{
+		label.SetStretch(Vector2.Zero);
+		label.Layer = Layer;
+
+		Add(label);
 	}
 }

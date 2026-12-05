@@ -1,7 +1,8 @@
-# Ochre UI | pixel units. Buttons/panels/inputs: 16px nine-slice.
+# Ochre UI | pixel units. 
+# Buttons/panels/inputs: 16px nine-slice.
 # Scroll track: 4px; vertical thumb: left/right 4px, top/bottom 10px.
 # Slider track and progress: 4px. Slider thumb and state indicators: fixed size.
-# Selection/target frames: 10px. Pressed checkbox/radio/switch means selected/on.
+# Selection frames: 10px. Pressed checkbox/radio/switch means selected/on.
 
 [[sprite]]
 id = "button"
@@ -32,14 +33,14 @@ width = 64
 height = 64
 
 [[sprite]]
-id = "penal"
+id = "panel"
 x = 272
 y = 0
 width = 64
 height = 64
 
 [[sprite]]
-id = "penalBox"
+id = "panelBox"
 x = 340
 y = 0
 width = 64
