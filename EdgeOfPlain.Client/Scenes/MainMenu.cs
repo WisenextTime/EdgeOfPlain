@@ -6,6 +6,7 @@ using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
+using EdgeOfPlain.Core.Localizations;
 using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes;
@@ -23,10 +24,11 @@ public class MainMenu : Scene
 		var ui = new UiRoot();
 		_ui = ui;
 
-		var title = new Label("Edge of Plain")
+		var title = new Label(BundlersManager.GetMessage("game-title"))
 		{
 			TextSize = 96,
-			Outline = new TextOutline(10, ColorF.Cyan),
+			TextColor = ColorF.Black,
+			Outline = new TextOutline(10, ColorF.White),
 		};
 
 		ui.Add(title);
