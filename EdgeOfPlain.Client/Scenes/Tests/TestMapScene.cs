@@ -26,7 +26,7 @@ using SFML.System;
 using Zio;
 using SfColor = SFML.Graphics.Color;
 
-namespace EdgeOfPlain.Client.Scenes;
+namespace EdgeOfPlain.Client.Scenes.Tests;
 
 public sealed class TestMapScene : Scene
 {

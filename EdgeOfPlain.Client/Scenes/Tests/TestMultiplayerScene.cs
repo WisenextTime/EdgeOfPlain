@@ -15,7 +15,7 @@ using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Net;
 using SFML.System;
 
-namespace EdgeOfPlain.Client.Scenes;
+namespace EdgeOfPlain.Client.Scenes.Tests;
 
 public sealed class TestMultiplayerScene : Scene
 {

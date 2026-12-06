@@ -9,7 +9,7 @@ using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
-namespace EdgeOfPlain.Client.Scenes;
+namespace EdgeOfPlain.Client.Scenes.Tests;
 
 public class TestScene : Scene
 {
