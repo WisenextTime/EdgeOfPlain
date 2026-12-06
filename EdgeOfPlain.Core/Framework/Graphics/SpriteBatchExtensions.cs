@@ -43,6 +43,23 @@ public static class SpriteBatchExtensions
 		return DrawNineSliceParts(batch, metadata, slice, destination);
 	}
 
+	public static void DrawTextOutlined(
+		this ISpriteBatch batch,
+		string text,
+		int size,
+		float x,
+		float y,
+		uint layer,
+		ColorF color,
+		ColorF outlineColor,
+		float thickness = 1f)
+	{
+		ArgumentNullException.ThrowIfNull(batch);
+		ArgumentOutOfRangeException.ThrowIfNegative(thickness, nameof(thickness));
+
+		batch.DrawText(text, size, x, y, layer, color, new TextOutline(thickness, outlineColor));
+	}
+
 	private static int DrawNineSliceParts(ISpriteBatch batch, RenderMetadata metadata, NineSlice slice, RectangleF destination)
 	{
 		if (slice.Mode == NineSliceMode.Tile && slice.TiledPartCount(destination) > NineSlice.MaxTiledParts)

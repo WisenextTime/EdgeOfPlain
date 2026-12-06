@@ -169,6 +169,83 @@ public sealed class SpriteBatchTests : IDisposable
 	}
 
 	[Fact]
+	public void DrawTextAppliesOutlineToTheGlyph()
+	{
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target);
+
+		batch.Begin();
+		batch.DrawText("hello", 16, 10, 20, 1, ColorF.White, new TextOutline(2f, ColorF.Black));
+		batch.End();
+
+		var text = Assert.IsType<SFML.Graphics.Text>(Assert.Single(target.Drawables));
+
+		Assert.Equal(2f, text.OutlineThickness);
+		Assert.Equal(0, text.OutlineColor.R);
+		Assert.Equal(0, text.OutlineColor.G);
+		Assert.Equal(0, text.OutlineColor.B);
+		Assert.Equal(255, text.OutlineColor.A);
+	}
+
+	[Fact]
+	public void DrawTextWithoutOutlineResetsTheCachedGlyphOutline()
+	{
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target);
+
+		batch.Begin();
+		batch.DrawText("hello", 16, 0, 0, 1, ColorF.White, new TextOutline(2f, ColorF.Black));
+		batch.DrawText("world", 16, 0, 20, 1);
+		batch.End();
+
+		var text = Assert.IsType<SFML.Graphics.Text>(target.Drawables[^1]);
+
+		Assert.Equal(0f, text.OutlineThickness);
+	}
+
+	[Fact]
+	public void DrawTextOutlineDoesNotLeakIntoMeasurements()
+	{
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target);
+		var plain = batch.MeasureText("hello", 16);
+
+		batch.Begin();
+		batch.DrawText("hello", 16, 10, 20, 1, ColorF.White, new TextOutline(2f, ColorF.Black));
+		batch.End();
+
+		Assert.Equal(plain, batch.MeasureText("hello", 16));
+	}
+
+	[Fact]
+	public void DrawTextOutlinedExtensionUsesAOnePixelOutline()
+	{
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target);
+
+		batch.Begin();
+		batch.DrawTextOutlined("hello", 16, 10, 20, 1, ColorF.White, ColorF.Black);
+		batch.End();
+
+		var text = Assert.IsType<SFML.Graphics.Text>(Assert.Single(target.Drawables));
+
+		Assert.Equal(1f, text.OutlineThickness);
+		Assert.Equal(255, text.OutlineColor.A);
+	}
+
+	[Fact]
+	public void NegativeOutlineThicknessIsRejected()
+	{
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target);
+
+		batch.Begin();
+
+		Assert.Throws<ArgumentOutOfRangeException>(() =>
+			batch.DrawText("hello", 16, 0, 0, 1, ColorF.White, new TextOutline(-1f, ColorF.Black)));
+	}
+
+	[Fact]
 	public void BeginResetsCounters()
 	{
 		var target = new FakeRenderTarget();

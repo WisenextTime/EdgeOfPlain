@@ -129,14 +129,18 @@ public sealed class SpriteBatch(IRenderTarget target)
 		=> DrawText(text, size, x, y, layer, ColorF.White);
 
 	public void DrawText(string text, int size, float x, float y, uint layer, ColorF color)
+		=> DrawText(text, size, x, y, layer, color, TextOutline.None);
+
+	public void DrawText(string text, int size, float x, float y, uint layer, ColorF color, TextOutline outline)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+		ArgumentOutOfRangeException.ThrowIfNegative(outline.Thickness, nameof(outline));
 
 		if (string.IsNullOrEmpty(text)) return;
 
 		if (_clipEmpty) return;
 
-		_texts.Add(new TextEntry(text, (uint)size, x, y, layer, color, _texts.Count));
+		_texts.Add(new TextEntry(text, (uint)size, x, y, layer, color, _texts.Count, outline));
 	}
 
 	public Vector2 MeasureText(string text, int size)
@@ -147,6 +151,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 		var measure = ResolveText((uint)size);
 		measure.DisplayedString = text;
+		measure.OutlineThickness = 0f;
 
 		var bounds = measure.GetLocalBounds();
 
@@ -161,6 +166,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 		var measure = ResolveText((uint)size);
 		measure.DisplayedString = text;
+		measure.OutlineThickness = 0f;
 
 		var bounds = measure.GetLocalBounds();
 
@@ -428,6 +434,14 @@ public sealed class SpriteBatch(IRenderTarget target)
 		text.Position = new Vector2f(entry.X, entry.Y);
 		text.FillColor = new SfColor(entry.Color.R, entry.Color.G, entry.Color.B, entry.Color.A);
 
+		if (entry.Outline.IsVisible)
+		{
+			var outline = entry.Outline.Color;
+			text.OutlineColor = new SfColor(outline.R, outline.G, outline.B, outline.A);
+		}
+
+		text.OutlineThickness = entry.Outline.IsVisible ? entry.Outline.Thickness : 0f;
+
 		if (_cameraBounds is { } view)
 		{
 			var bounds = text.GetGlobalBounds();
@@ -533,7 +547,8 @@ public sealed class SpriteBatch(IRenderTarget target)
 		float Y,
 		uint Layer,
 		ColorF Color,
-		int Sequence);
+		int Sequence,
+		TextOutline Outline);
 
 	private readonly record struct GroupKey(uint Layer, UPath? Texture, UPath? Shader);
 }
