@@ -64,7 +64,7 @@ public class Program : Launcher
 	protected override IScene CreateInitialScene()
 		=> new LoadingScene(
 			LoadContent,
-			static () => new TestMultiplayerScene(),
+			static () => new MainMenu(),
 			GameContext.Fonts,
 			GameContext.Ui,
 			TimeSpan.FromSeconds(1));
