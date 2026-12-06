@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using EdgeOfPlain.Core.Net;
 
 namespace EdgeOfPlain.Core;
@@ -6,6 +7,8 @@ namespace EdgeOfPlain.Core;
 public static class Globals
 {
 	public static Version GameVersion => new(1, 0, 0);
+
+	public static string Language { get; internal set; } = "en";
 
 	public static string PlayerName
 	{

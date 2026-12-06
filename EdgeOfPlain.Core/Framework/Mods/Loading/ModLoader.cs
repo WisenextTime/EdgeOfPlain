@@ -6,6 +6,7 @@ using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 using Zio;
@@ -110,7 +111,9 @@ public static class ModLoader
 		var order = ModLoadOrder.Resolve(ModRegistry.RegisteredMods);
 		LoadedMods = ModInitializer.Initialize(order);
 		ContentSerializer.ResetOptions();
+		BundlersLoader.Register();
 		ModResourceLoader.LoadAll(LoadedMods);
+		BundlersManager.LoadAll();
 		ContentStore.Seal();
 		ComponentManager.Seal();
 		CommandRegistry.Seal();

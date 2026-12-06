@@ -11,6 +11,7 @@ using EdgeOfPlain.Core.Framework.Mods.Loading;
 using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Localizations;
 using Xunit;
 using Zio;
 
@@ -127,6 +128,17 @@ public sealed class ModPipelineTests
 		Assert.True(CommandRegistry.IsSealed);
 	}
 
+	[Fact]
+	public void LocalizationFilesInBundlersFolderAreMerged()
+	{
+		var pipeline = Run();
+
+		Assert.Null(pipeline.Error);
+		Assert.True(BundlersManager.TryGetBundle("en", out var bundle));
+		Assert.True(bundle.HasMessage("hello"));
+		Assert.True(bundle.HasMessage("bye"));
+	}
+
 	private static Pipeline Execute()
 	{
 		var root = new TempDirectory();
@@ -145,6 +157,10 @@ public sealed class ModPipelineTests
 		Directory.CreateDirectory(Path.Combine(baseDirectory, "Probe", "Tiles"));
 		File.WriteAllText(Path.Combine(baseDirectory, "Probe", "Tiles", "a.txt"), "a");
 		File.WriteAllText(Path.Combine(baseDirectory, "Probe", "Tiles", "b.txt"), "b");
+		Directory.CreateDirectory(Path.Combine(baseDirectory, "Bundlers"));
+		File.WriteAllText(Path.Combine(baseDirectory, "Bundlers", "en.ftl"), "hello = Hello from base");
+		Directory.CreateDirectory(Path.Combine(libDirectory, "Bundlers"));
+		File.WriteAllText(Path.Combine(libDirectory, "Bundlers", "en.ftl"), "bye = Goodbye from lib");
 
 		ContentStore.Reset();
 		ContentTypeRegistry.Reset();
