@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.UI;
@@ -70,6 +71,111 @@ public sealed class UiLayoutTests
 		root.Resize(new Vector2(800f, 600f));
 
 		Assert.Equal(new RectangleF(10f, 20f, 780f, 560f), element.Bounds);
+	}
+
+	[Fact]
+	public void AlignedElementsSitOnTheRequestedCornerWithInwardMargin()
+	{
+		var topLeft = new UiElement();
+		topLeft.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Top, new Vector2(100f, 40f),
+			new Vector2(12f, 20f));
+
+		var bottomRight = new UiElement();
+		bottomRight.SetAligned(HorizontalAlignment.Right, VerticalAlignment.Bottom, new Vector2(52f, 52f),
+			new Vector2(16f, 16f));
+
+		var root = new UiRoot();
+		root.Add(topLeft);
+		root.Add(bottomRight);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(12f, 20f, 100f, 40f), topLeft.Bounds);
+		Assert.Equal(new RectangleF(732f, 532f, 52f, 52f), bottomRight.Bounds);
+	}
+
+	[Fact]
+	public void CenterAlignmentPlacesElementInTheMiddleOfItsParent()
+	{
+		var element = new UiElement();
+		element.SetAligned(HorizontalAlignment.Center, VerticalAlignment.Center, new Vector2(200f, 80f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(300f, 260f, 200f, 80f), element.Bounds);
+	}
+
+	[Fact]
+	public void CenterAlignmentCanBeNudgedWithMargin()
+	{
+		var element = new UiElement();
+		element.SetAligned(HorizontalAlignment.Center, VerticalAlignment.Center, new Vector2(200f, 80f),
+			new Vector2(10f, -20f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(310f, 240f, 200f, 80f), element.Bounds);
+	}
+
+	[Fact]
+	public void AlignmentIsRelativeToParentBounds()
+	{
+		var panel = new UiElement();
+		panel.SetAnchored(Vector2.Zero, new Vector2(100f, 100f), new Vector2(200f, 120f));
+
+		var child = new UiElement();
+		child.SetAligned(HorizontalAlignment.Center, VerticalAlignment.Center, new Vector2(40f, 30f));
+		panel.Add(child);
+
+		var root = new UiRoot();
+		root.Add(panel);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(180f, 145f, 40f, 30f), child.Bounds);
+	}
+
+	[Fact]
+	public void CenterAlignmentFollowsViewportResize()
+	{
+		var element = new UiElement();
+		element.SetAligned(HorizontalAlignment.Center, VerticalAlignment.Center, new Vector2(200f, 80f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+		Assert.Equal(new RectangleF(300f, 260f, 200f, 80f), element.Bounds);
+
+		root.Resize(new Vector2(1024f, 768f));
+		Assert.Equal(new RectangleF(412f, 344f, 200f, 80f), element.Bounds);
+	}
+
+	[Fact]
+	public void InvalidAlignmentIsRejected()
+	{
+		var element = new UiElement();
+
+		Assert.Throws<ArgumentOutOfRangeException>(() =>
+			element.SetAligned((HorizontalAlignment)7, VerticalAlignment.Top, Vector2.Zero));
+		Assert.Throws<ArgumentOutOfRangeException>(() =>
+			element.SetAligned(HorizontalAlignment.Left, (VerticalAlignment)7, Vector2.Zero));
+	}
+
+	[Fact]
+	public void AlignedElementWithoutContentSizeKeepsItsCurrentSize()
+	{
+		var element = new UiElement();
+		element.SetAnchored(Vector2.Zero, new Vector2(100f, 40f), new Vector2(50f, 30f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		element.SetAligned(HorizontalAlignment.Right, VerticalAlignment.Center, margin: new Vector2(10f, 0f));
+
+		Assert.Equal(new RectangleF(740f, 285f, 50f, 30f), element.Bounds);
 	}
 
 	[Fact]

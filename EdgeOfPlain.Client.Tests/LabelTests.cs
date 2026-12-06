@@ -1,0 +1,90 @@
+using System;
+using System.Numerics;
+using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Resource;
+using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Widgets;
+using Xunit;
+
+namespace EdgeOfPlain.Client.Tests;
+
+public sealed class LabelTests : IDisposable
+{
+	private readonly UiFonts _fonts = new();
+	private readonly FakeRenderTarget _contextTarget = new();
+	private readonly FakeGameWindow _window = new();
+	private readonly SpriteBatch _batch;
+
+	public LabelTests()
+	{
+		GameContext.Initialize(_window, _fonts, _contextTarget);
+		_batch = new SpriteBatch(new FakeRenderTarget());
+	}
+
+	public void Dispose()
+	{
+		_batch.Dispose();
+		ClientAssetsManager.Dispose();
+		_fonts.Dispose();
+	}
+
+	[Fact]
+	public void TopLeftAnchorPlacesLabelTextAtViewportOffset()
+	{
+		var root = new UiRoot();
+		var label = new Label("Edge of Plain") { TextSize = 48 };
+
+		root.Add(label);
+
+		var textSize = _batch.MeasureText(label.Text, label.TextSize);
+		label.SetAnchored(Vector2.Zero, new Vector2(24f, 16f), textSize);
+
+		root.Resize(new Vector2(1280f, 720f));
+
+		Assert.Equal(24f, label.Bounds.X);
+		Assert.Equal(16f, label.Bounds.Y);
+		Assert.Equal(MathF.Round(textSize.X), label.Bounds.Width);
+		Assert.Equal(MathF.Round(textSize.Y), label.Bounds.Height);
+	}
+
+	[Fact]
+	public void AlignedLabelMeasuresItsOwnTextSize()
+	{
+		var root = new UiRoot();
+		var label = new Label("Edge of Plain") { TextSize = 48 };
+
+		root.Add(label);
+		label.SetAligned(_batch, HorizontalAlignment.Center, VerticalAlignment.Bottom, new Vector2(0f, 32f));
+
+		root.Resize(new Vector2(1280f, 720f));
+
+		var textSize = _batch.MeasureText(label.Text, label.TextSize);
+		Assert.Equal(640f - textSize.X / 2f, label.Bounds.X, 3);
+		Assert.Equal(688f - textSize.Y, label.Bounds.Y, 3);
+		Assert.Equal(textSize.X, label.Bounds.Width, 3);
+		Assert.Equal(textSize.Y, label.Bounds.Height, 3);
+	}
+
+	[Fact]
+	public void AlignedLabelFollowsTextChangesWhenDrawn()
+	{
+		var root = new UiRoot();
+		var label = new Label("A") { TextSize = 48 };
+
+		root.Add(label);
+		label.SetAligned(_batch, HorizontalAlignment.Center, VerticalAlignment.Center);
+		root.Resize(new Vector2(1280f, 720f));
+
+		var narrowWidth = label.Bounds.Width;
+
+		label.Text = "多语言本地化 A longer sentence";
+		label.Draw(_batch);
+
+		var measured = _batch.MeasureText(label.Text, label.TextSize);
+
+		Assert.True(label.Bounds.Width > narrowWidth);
+		Assert.InRange(label.Bounds.Width, measured.X - 1f, measured.X + 1f);
+		Assert.InRange(label.Bounds.X + label.Bounds.Width / 2f, 639f, 641f);
+		Assert.InRange(label.Bounds.Y + label.Bounds.Height / 2f, 359f, 361f);
+	}
+}

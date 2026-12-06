@@ -44,6 +44,11 @@ public class UiElement
 
 	public Vector2 Size => new(Bounds.Width, Bounds.Height);
 
+	private HorizontalAlignment? _horizontalAlignment;
+	private VerticalAlignment? _verticalAlignment;
+	private Vector2 _alignmentMargin;
+	private Vector2? _alignmentSize;
+
 	protected virtual bool CapturesPointer => false;
 
 	public void Add(UiElement child)
@@ -105,6 +110,109 @@ public class UiElement
 		SetOffsets(margin, -margin);
 	}
 
+	public void SetAligned(
+		HorizontalAlignment horizontal,
+		VerticalAlignment vertical,
+		Vector2? size = null,
+		Vector2? margin = null)
+	{
+		if (!Enum.IsDefined(horizontal))
+		{
+			throw new ArgumentOutOfRangeException(
+				nameof(horizontal), horizontal, "Unknown horizontal alignment.");
+		}
+
+		if (!Enum.IsDefined(vertical))
+		{
+			throw new ArgumentOutOfRangeException(nameof(vertical), vertical, "Unknown vertical alignment.");
+		}
+
+		_horizontalAlignment = horizontal;
+		_verticalAlignment = vertical;
+		_alignmentSize = size;
+		_alignmentMargin = margin ?? Vector2.Zero;
+
+		ResolveAlignment(size ?? KnownContentSize());
+	}
+	protected virtual Vector2? GetContentSize(ISpriteBatch batch) => Size;
+
+	protected void ResolveAlignment(Vector2 contentSize)
+	{
+		ApplyAlignment(contentSize);
+
+		if (Parent is { } parent) Bounds = ResolveBounds(parent.Bounds);
+	}
+
+	private void UpdateAutoAlignment(ISpriteBatch batch)
+	{
+		if (_horizontalAlignment is null || _alignmentSize is not null) return;
+
+		if (GetContentSize(batch) is { } contentSize) ResolveAlignment(contentSize);
+	}
+
+	private Vector2 KnownContentSize()
+	{
+		if (Size.X > 0f || Size.Y > 0f) return Size;
+
+		if (AnchorMin == AnchorMax) return OffsetMax - OffsetMin;
+
+		return Size;
+	}
+
+	private void ApplyAlignment(Vector2 size)
+	{
+		var horizontal = _horizontalAlignment!.Value;
+		var vertical = _verticalAlignment!.Value;
+		var anchor = new Vector2(AnchorFactor(horizontal), AnchorFactor(vertical));
+		var offset = new Vector2(
+			EdgeOffset(horizontal, _alignmentMargin.X, size.X),
+			EdgeOffset(vertical, _alignmentMargin.Y, size.Y));
+
+		AnchorMin = anchor;
+		AnchorMax = anchor;
+		Pivot = anchor;
+		OffsetMin = offset;
+		OffsetMax = offset + size;
+	}
+
+	private static float AnchorFactor(HorizontalAlignment alignment) => alignment switch
+	{
+		HorizontalAlignment.Left => 0f,
+		HorizontalAlignment.Center => 0.5f,
+		HorizontalAlignment.Right => 1f,
+		_ => throw new ArgumentOutOfRangeException(
+			nameof(alignment), alignment, "Unknown horizontal alignment."),
+	};
+
+	private static float AnchorFactor(VerticalAlignment alignment) => alignment switch
+	{
+		VerticalAlignment.Top => 0f,
+		VerticalAlignment.Center => 0.5f,
+		VerticalAlignment.Bottom => 1f,
+		_ => throw new ArgumentOutOfRangeException(
+			nameof(alignment), alignment, "Unknown vertical alignment."),
+	};
+
+	private static float EdgeOffset(HorizontalAlignment alignment, float margin, float size) =>
+		alignment switch
+		{
+			HorizontalAlignment.Left => margin,
+			HorizontalAlignment.Center => margin - size / 2f,
+			HorizontalAlignment.Right => -margin - size,
+			_ => throw new ArgumentOutOfRangeException(
+				nameof(alignment), alignment, "Unknown horizontal alignment."),
+		};
+
+	private static float EdgeOffset(VerticalAlignment alignment, float margin, float size) =>
+		alignment switch
+		{
+			VerticalAlignment.Top => margin,
+			VerticalAlignment.Center => margin - size / 2f,
+			VerticalAlignment.Bottom => -margin - size,
+			_ => throw new ArgumentOutOfRangeException(
+				nameof(alignment), alignment, "Unknown vertical alignment."),
+		};
+
 	public void Layout(Vector2 viewport) => Layout(new RectangleF(0f, 0f, viewport.X, viewport.Y));
 
 	public UiElement? Find(string name)
@@ -145,6 +253,8 @@ public class UiElement
 		ArgumentNullException.ThrowIfNull(batch);
 
 		if (!Visible) return;
+
+		UpdateAutoAlignment(batch);
 
 		OnDraw(batch);
 
