@@ -100,6 +100,9 @@ public readonly record struct ColorF(byte R, byte G, byte B, byte A)
 
 	public static ColorF SlateGray => new(112, 128, 144, 255);
 
+	public static ColorF TianyiBlue => new(102, 204, 255, 255);
+	public static ColorF AlinRed => new(238, 0, 0, 255);
+
 	public static ColorF FromRgb(uint rgb) => new(
 		(byte)(rgb >> 16 & 0xFF),
 		(byte)(rgb >> 8 & 0xFF),
