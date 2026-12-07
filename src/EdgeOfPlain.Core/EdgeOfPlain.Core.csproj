@@ -7,13 +7,13 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Arch" Version="2.1.0" />
-		<PackageReference Include="FixedMathSharp" Version="7.1.0" />
+		<PackageReference Include="Arch" Version="3.2.0" />
+		<PackageReference Include="FixedMathSharp" Version="9.1.1" />
 		<PackageReference Include="Linguini.Bundle" Version="0.11.0" />
 		<PackageReference Include="LiteNetLib" Version="2.1.5" />
-		<PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.14" />
-		<PackageReference Include="Tomlyn" Version="2.10.1" />
+		<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
+		<PackageReference Include="Tomlyn" Version="2.11.1" />
 		<PackageReference Include="Zio" Version="0.25.0" />
 	</ItemGroup>
 	<ItemGroup>
