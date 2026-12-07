@@ -7,3 +7,4 @@ EdgeOfPlain.Tools.RenderCheck/
 nuget.Config
 .mcp-coverage/
 /TestResults/
+.export/
