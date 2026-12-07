@@ -167,7 +167,7 @@ public sealed class TestMultiplayerScene : Scene
 
 	private void AddButton(string text, float x, float y, Action clicked)
 	{
-		var button = new TextureButton(UiTheme.Themes["Default"])
+		var button = new TextureButton(UiTheme.Default)
 		{
 			Name = text,
 			Text =

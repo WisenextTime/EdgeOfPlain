@@ -25,8 +25,12 @@ public enum CrossAxisAlignment
 	Stretch,
 }
 
-public sealed class LinearLayout : UiElement
+public sealed class LinearLayout() : UiElement
 {
+	public LinearLayout(LayoutDirection direction) : this()
+	{
+		Direction = direction;
+	}
 	public LayoutDirection Direction { get; set; } = LayoutDirection.Horizontal;
 
 	public float Spacing { get; set; } = 8f;
