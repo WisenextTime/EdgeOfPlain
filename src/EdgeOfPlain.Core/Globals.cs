@@ -8,7 +8,7 @@ public static class Globals
 {
 	public static Version GameVersion => new(1, 0, 0);
 
-	public static string Language { get; internal set; } = "en";
+	public static CultureInfo Language { get; internal set; } = CultureInfo.CurrentCulture;
 
 	public static string PlayerName
 	{

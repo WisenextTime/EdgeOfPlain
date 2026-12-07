@@ -6,6 +6,7 @@ using System.Threading;
 using EdgeOfPlain.Core.Utils;
 using Linguini.Bundle;
 using Linguini.Bundle.Builder;
+using Linguini.Shared.Types.Bundle;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Localizations;
@@ -93,15 +94,41 @@ public static class BundlersManager
 		}
 	}
 
+	public static bool TryGetBundle(CultureInfo? culture, out IReadBundle bundle)
+	{
+		lock (_gate)
+		{
+			var found = _bundles.Count > 0 ? FindBundle(culture) : null;
+
+			bundle = found!;
+			return found is not null;
+		}
+	}
+
 	private static IReadBundle? FindBundle(string language)
 	{
+		return _bundles.TryGetValue(language, out var candidate) ? candidate : FindBundle(TryResolveCulture(language));
 
-		if (_bundles.TryGetValue(language, out var candidate)) return candidate;
+	}
 
-		var separator = language.IndexOf('-');
-		if (separator > 0 && _bundles.TryGetValue(language[..separator], out candidate)) return candidate;
+	private static IReadBundle? FindBundle(CultureInfo? culture)
+	{
+		if (TryMatchCulture(culture, out var language)) return _bundles[language];
 
-		return _bundles.TryGetValue(DefaultLanguage, out candidate) ? candidate : null;
+		return _bundles.GetValueOrDefault(DefaultLanguage);
+	}
+
+	private static bool TryMatchCulture(CultureInfo? culture, out string language)
+	{
+		// Walks en-US -> en, zh-Hans-CN -> zh-Hans -> zh, then stops at the invariant culture.
+		for (var current = culture; current is { Name.Length: > 0 }; current = current.Parent)
+		{
+			language = NormalizeLanguage(current.Name);
+			if (_bundles.ContainsKey(language)) return true;
+		}
+
+		language = string.Empty;
+		return false;
 	}
 
 	public static IReadBundle GetBundle(string lang)
@@ -109,9 +136,64 @@ public static class BundlersManager
 			? bundle
 			: throw new KeyNotFoundException($"No localization bundle was loaded for '{lang}'.");
 
+	public static IReadBundle GetBundle(CultureInfo? culture)
+		=> TryGetBundle(culture, out var bundle)
+			? bundle
+			: throw new KeyNotFoundException($"No localization bundle was loaded for '{culture?.Name}'.");
+
 	public static IReadBundle GetBundle() => GetBundle(Globals.Language);
 
-	public static string GetMessage(string id)
+	public static string ResolveLanguage(string culture)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(culture);
+
+		return ResolveLanguage(TryResolveCulture(culture));
+	}
+
+	public static string ResolveLanguage(CultureInfo? culture)
+	{
+		lock (_gate)
+		{
+			return _bundles.Count > 0 && TryMatchCulture(culture, out var language)
+				? language
+				: DefaultLanguage;
+		}
+	}
+
+	public static void SetLanguage(string culture)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(culture);
+
+		Globals.Language = TryResolveCulture(culture) ?? CultureInfo.GetCultureInfo(DefaultLanguage);
+	}
+
+	public static void SetLanguage(CultureInfo? culture)
+	{
+		Globals.Language = culture is null or { Name.Length: 0 }
+			? CultureInfo.GetCultureInfo(DefaultLanguage)
+			: culture;
+	}
+
+	public static string GetMessage(string id) => FormatMessage(id, null);
+
+	public static string GetMessage(string id, IDictionary<string, object?>? arguments)
+	{
+		var fluentArguments = arguments is null or { Count: 0 } ? null : ToArguments(arguments);
+
+		return FormatMessage(id, fluentArguments);
+	}
+
+	public static string GetMessage(string id, params (string Name, object? Value)[] arguments)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(id);
+		ArgumentNullException.ThrowIfNull(arguments);
+
+		return arguments.Length == 0
+			? FormatMessage(id, null)
+			: FormatMessage(id, ToArguments(arguments));
+	}
+
+	private static string FormatMessage(string id, IDictionary<string, IFluentType>? arguments)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
@@ -122,14 +204,59 @@ public static class BundlersManager
 			return id;
 		}
 
-		var message = bundle.TryGetMessage(id, null, out _, out var text) ? text : null;
+		var message = bundle.TryGetMessage(id, arguments, out _, out var text) ? text : null;
 		if (message is not null) return message;
 
 		LogUtils.Logger(typeof(BundlersManager)).LogWarning(
 			"Localization message '{Id}' is missing in language '{Language}'; using the id as text.",
-			id, Globals.Language);
+			id, Globals.Language.Name);
 
 		return id;
+	}
+
+	private static Dictionary<string, IFluentType> ToArguments((string Name, object? Value)[] arguments)
+	{
+		var result = new Dictionary<string, IFluentType>(arguments.Length, StringComparer.Ordinal);
+
+		foreach (var (name, value) in arguments)
+		{
+			ArgumentException.ThrowIfNullOrWhiteSpace(name);
+			ArgumentNullException.ThrowIfNull(value, name);
+
+			result[name] = ToFluentType(value);
+		}
+
+		return result;
+	}
+
+	private static Dictionary<string, IFluentType> ToArguments(IDictionary<string, object?> arguments)
+	{
+		var result = new Dictionary<string, IFluentType>(arguments.Count, StringComparer.Ordinal);
+
+		foreach (var (name, value) in arguments)
+		{
+			ArgumentException.ThrowIfNullOrWhiteSpace(name);
+			ArgumentNullException.ThrowIfNull(value, name);
+
+			result[name] = ToFluentType(value);
+		}
+
+		return result;
+	}
+
+	private static IFluentType ToFluentType(object? value)
+	{
+		ArgumentNullException.ThrowIfNull(value);
+
+		return value switch
+		{
+			IFluentType fluent => fluent,
+			string text => (FluentString)text,
+			bool flag => (FluentString)(flag ? "true" : "false"),
+			sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal
+				=> (FluentNumber)Convert.ToDouble(value, CultureInfo.InvariantCulture),
+			_ => (FluentString)(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty)
+		};
 	}
 
 	public static string NormalizeLanguage(string language)
@@ -150,17 +277,27 @@ public static class BundlersManager
 	}
 
 	private static CultureInfo ResolveCulture(string language)
+		=> TryResolveCulture(language) is { } culture
+			? culture
+			: LogUnknownCulture(language);
+
+	private static CultureInfo LogUnknownCulture(string language)
+	{
+		LogUtils.Logger(typeof(BundlersManager)).LogWarning(
+			"'{Language}' is not a known culture; plural rules fall back to the invariant culture.", language);
+
+		return CultureInfo.InvariantCulture;
+	}
+
+	private static CultureInfo? TryResolveCulture(string language)
 	{
 		try
 		{
-			return new CultureInfo(language);
+			return CultureInfo.GetCultureInfo(NormalizeLanguage(language));
 		}
 		catch(CultureNotFoundException)
 		{
-			LogUtils.Logger(typeof(BundlersManager)).LogWarning(
-				"'{Language}' is not a known culture; plural rules fall back to the invariant culture.", language);
-
-			return CultureInfo.InvariantCulture;
+			return null;
 		}
 	}
 }
