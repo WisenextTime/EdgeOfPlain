@@ -1,6 +1,5 @@
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
-using Zio;
 
 namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
 
@@ -15,8 +14,9 @@ public sealed class ColoredButton() : UiButtonBase
 		Border = theme.ColoredButtonBorderColor;
 		DisabledBorder = theme.ColoredButtonDisableBorderColor;
 		BackgroundTexture = theme.ResolvePath(theme.ColoredButtonBackground);
-		Background = theme.ColoredButtonNineSlice;
+		BackgroundNineSlice = theme.ColoredButtonNineSlice;
 	}
+
 	public ColorF Fill { get; set; } = new(58, 64, 76, 235);
 
 	public ColorF HoverFill { get; set; } = new(80, 88, 104, 245);
@@ -31,36 +31,38 @@ public sealed class ColoredButton() : UiButtonBase
 
 	public float BorderThickness { get; set; } = 1f;
 
-	public UPath? BackgroundTexture { get; set; }
-
-	public NineSlice? Background { get; set; }
-
-	protected override void DrawButton(ISpriteBatch batch)
+	protected override void DrawBackground(ISpriteBatch batch)
 	{
-		var fill = !Enabled
-			? DisabledFill
-			: IsPressed && IsHovered
-				? PressedFill
-				: IsHovered
-					? HoverFill
-					: Fill;
+		var fill = ResolveFill();
 
-		if (Background is { } slice && BackgroundTexture is { IsEmpty: false } texture)
+		if (BackgroundNineSlice is { } slice && !BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
 		{
-			batch.DrawNineSlice(texture, slice, Bounds, (uint)Layer, fill);
+			batch.DrawNineSlice(BackgroundTexture, slice, Bounds, (uint)Layer, fill);
 
 			return;
 		}
 
-		var quad = new RenderMetadata
+		if (!BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
 		{
-			Layer = (uint)Layer,
-			Color = fill,
-			Size = Size,
-		};
+			BackgroundTint = fill;
+			base.DrawBackground(batch);
 
-		batch.Draw(quad, Bounds.X, Bounds.Y);
+			return;
+		}
 
+		batch.Draw(
+			new RenderMetadata
+			{
+				Layer = (uint)Layer,
+				Color = fill,
+				Size = Size,
+			},
+			Bounds.X,
+			Bounds.Y);
+	}
+
+	protected override void DrawButton(ISpriteBatch batch)
+	{
 		var borderColor = Enabled ? Border : DisabledBorder;
 
 		if (BorderThickness <= 0f || borderColor.A == 0) return;
@@ -77,6 +79,14 @@ public sealed class ColoredButton() : UiButtonBase
 		DrawBar(batch, border, Bounds.X, Bounds.Y + thickness, thickness, Bounds.Height - thickness * 2f);
 		DrawBar(batch, border, Bounds.Right - thickness, Bounds.Y + thickness, thickness, Bounds.Height - thickness * 2f);
 	}
+
+	private ColorF ResolveFill() => !Enabled
+		? DisabledFill
+		: IsPressed && IsHovered
+			? PressedFill
+			: IsHovered
+				? HoverFill
+				: Fill;
 
 	private static void DrawBar(ISpriteBatch batch, RenderMetadata metadata, float x, float y, float width, float height)
 	{

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
+using Zio;
 
 namespace EdgeOfPlain.Client.UI;
 
@@ -18,15 +19,55 @@ public class UiElement
 
 	public IReadOnlyList<UiElement> Children => _children;
 
-	public Vector2 AnchorMin { get; set; }
+	public Vector2 AnchorMin
+	{
+		get => _anchorMin;
+		set
+		{
+			_anchorMin = value;
+			RefreshBounds();
+		}
+	}
 
-	public Vector2 AnchorMax { get; set; }
+	public Vector2 AnchorMax
+	{
+		get => _anchorMax;
+		set
+		{
+			_anchorMax = value;
+			RefreshBounds();
+		}
+	}
 
-	public Vector2 OffsetMin { get; set; }
+	public Vector2 OffsetMin
+	{
+		get => _offsetMin;
+		set
+		{
+			_offsetMin = value;
+			RefreshBounds();
+		}
+	}
 
-	public Vector2 OffsetMax { get; set; }
+	public Vector2 OffsetMax
+	{
+		get => _offsetMax;
+		set
+		{
+			_offsetMax = value;
+			RefreshBounds();
+		}
+	}
 
-	public Vector2 Pivot { get; set; }
+	public Vector2 Pivot
+	{
+		get => _pivot;
+		set
+		{
+			_pivot = value;
+			RefreshBounds();
+		}
+	}
 
 	public RectangleF Bounds { get; private set; }
 
@@ -40,14 +81,46 @@ public class UiElement
 
 	public bool ClipChildren { get; set; }
 
+	public UPath BackgroundTexture { get; set; }
+
+	public NineSlice? BackgroundNineSlice { get; set; }
+
+	public ColorF BackgroundTint { get; set; } = ColorF.White;
+
 	public Vector2 Position => new(Bounds.X, Bounds.Y);
 
-	public Vector2 Size => new(Bounds.Width, Bounds.Height);
+	public Vector2 Size
+	{
+		get => new(Bounds.Width, Bounds.Height);
+		set => SetSize(value);
+	}
 
 	private HorizontalAlignment? _horizontalAlignment;
 	private VerticalAlignment? _verticalAlignment;
 	private Vector2 _alignmentMargin;
 	private Vector2? _alignmentSize;
+
+	private Vector2 _anchorMin;
+	private Vector2 _anchorMax;
+	private Vector2 _offsetMin;
+	private Vector2 _offsetMax;
+	private Vector2 _pivot;
+	private bool _refreshSuspended;
+
+	private void RefreshBounds()
+	{
+		if (_refreshSuspended) return;
+
+		if (Parent is { } parent) Bounds = ResolveBounds(parent.Bounds);
+	}
+
+	private void SuspendRefresh() => _refreshSuspended = true;
+
+	private void ResumeRefresh()
+	{
+		_refreshSuspended = false;
+		RefreshBounds();
+	}
 
 	protected virtual bool CapturesPointer => false;
 
@@ -61,6 +134,8 @@ public class UiElement
 		child.Parent?._children.Remove(child);
 		child.Parent = this;
 		_children.Add(child);
+
+		if (Bounds.Width > 0f || Bounds.Height > 0f) child.Layout(Bounds);
 	}
 
 	public bool Remove(UiElement child)
@@ -83,31 +158,87 @@ public class UiElement
 
 	public void SetAnchors(Vector2 min, Vector2 max)
 	{
-		AnchorMin = min;
-		AnchorMax = max;
+		SuspendRefresh();
+
+		try
+		{
+			AnchorMin = min;
+			AnchorMax = max;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	public void SetOffsets(Vector2 min, Vector2 max)
 	{
-		OffsetMin = min;
-		OffsetMax = max;
+		SuspendRefresh();
+
+		try
+		{
+			OffsetMin = min;
+			OffsetMax = max;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	public void SetAnchored(Vector2 anchor, Vector2 position, Vector2 size, Vector2? pivot = null)
 	{
 		var resolvedPivot = pivot ?? Vector2.Zero;
 
-		AnchorMin = anchor;
-		AnchorMax = anchor;
-		Pivot = resolvedPivot;
-		OffsetMin = position - size * resolvedPivot;
-		OffsetMax = OffsetMin + size;
+		SuspendRefresh();
+
+		try
+		{
+			AnchorMin = anchor;
+			AnchorMax = anchor;
+			Pivot = resolvedPivot;
+			OffsetMin = position - size * resolvedPivot;
+			OffsetMax = OffsetMin + size;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	public void SetStretch(Vector2 margin)
 	{
 		SetAnchors(Vector2.Zero, Vector2.One);
 		SetOffsets(margin, -margin);
+	}
+
+	public void SetSize(Vector2 size)
+	{
+		if (!float.IsFinite(size.X) || !float.IsFinite(size.Y))
+		{
+			throw new ArgumentOutOfRangeException(nameof(size), size, "Size must be finite.");
+		}
+
+		if (size.X < 0f || size.Y < 0f)
+		{
+			throw new ArgumentOutOfRangeException(nameof(size), size, "Size must be non-negative.");
+		}
+
+		var currentSize = AnchorMin == AnchorMax ? OffsetMax - OffsetMin : Size;
+
+		SuspendRefresh();
+
+		try
+		{
+			if (AnchorMin != AnchorMax) SetAnchors(AnchorMin, AnchorMin);
+
+			OffsetMin += (currentSize - size) * Pivot;
+			OffsetMax = OffsetMin + size;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	public void SetAligned(
@@ -168,11 +299,20 @@ public class UiElement
 			EdgeOffset(horizontal, _alignmentMargin.X, size.X),
 			EdgeOffset(vertical, _alignmentMargin.Y, size.Y));
 
-		AnchorMin = anchor;
-		AnchorMax = anchor;
-		Pivot = anchor;
-		OffsetMin = offset;
-		OffsetMax = offset + size;
+		SuspendRefresh();
+
+		try
+		{
+			AnchorMin = anchor;
+			AnchorMax = anchor;
+			Pivot = anchor;
+			OffsetMin = offset;
+			OffsetMax = offset + size;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	private static float AnchorFactor(HorizontalAlignment alignment) => alignment switch
@@ -256,6 +396,8 @@ public class UiElement
 
 		UpdateAutoAlignment(batch);
 
+		DrawBackground(batch);
+
 		OnDraw(batch);
 
 		if (_children.Count == 0) return;
@@ -274,6 +416,29 @@ public class UiElement
 
 	protected virtual void OnLayout()
 	{
+	}
+
+	protected virtual void DrawBackground(ISpriteBatch batch)
+	{
+		if (BackgroundTexture.IsNull || BackgroundTexture.IsEmpty) return;
+
+		if (BackgroundNineSlice is { } slice)
+		{
+			batch.DrawNineSlice(BackgroundTexture, slice, Bounds, (uint)Layer, BackgroundTint);
+
+			return;
+		}
+
+		batch.Draw(
+			new RenderMetadata
+			{
+				Texture = BackgroundTexture,
+				Layer = (uint)Layer,
+				Color = BackgroundTint,
+				Size = Size,
+			},
+			Bounds.X,
+			Bounds.Y);
 	}
 
 	protected virtual void OnDraw(ISpriteBatch batch)
@@ -314,11 +479,15 @@ public class UiElement
 			parentBounds.X + parentBounds.Width * AnchorMax.X,
 			parentBounds.Y + parentBounds.Height * AnchorMax.Y);
 
-		var left = MathF.Round(anchorMin.X + OffsetMin.X);
-		var top = MathF.Round(anchorMin.Y + OffsetMin.Y);
-		var width = MathF.Round(MathF.Max(0f, anchorMax.X + OffsetMax.X - left));
-		var height = MathF.Round(MathF.Max(0f, anchorMax.Y + OffsetMax.Y - top));
+		var leftEdge = MathF.Round(anchorMin.X + OffsetMin.X);
+		var topEdge = MathF.Round(anchorMin.Y + OffsetMin.Y);
+		var rightEdge = MathF.Round(anchorMax.X + OffsetMax.X);
+		var bottomEdge = MathF.Round(anchorMax.Y + OffsetMax.Y);
 
-		return new RectangleF(left, top, width, height);
+		return new RectangleF(
+			leftEdge,
+			topEdge,
+			MathF.Max(0f, rightEdge - leftEdge),
+			MathF.Max(0f, bottomEdge - topEdge));
 	}
 }

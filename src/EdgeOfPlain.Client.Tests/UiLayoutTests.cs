@@ -410,6 +410,121 @@ public sealed class UiLayoutTests
 		Assert.Equal(button.Bounds, button.Text.Bounds);
 	}
 
+	[Fact]
+	public void SetSizeResizesAnchoredElementInPlace()
+	{
+		var element = new UiElement();
+		element.SetAnchored(new Vector2(0.5f, 0.5f), Vector2.Zero, new Vector2(200f, 80f), new Vector2(0.5f, 0.5f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		element.Size = new Vector2(120f, 50f);
+
+		Assert.Equal(new RectangleF(340f, 275f, 120f, 50f), element.Bounds);
+	}
+
+	[Fact]
+	public void SetSizeKeepsCenterAlignment()
+	{
+		var element = new UiElement();
+		element.SetAligned(HorizontalAlignment.Center, VerticalAlignment.Center, new Vector2(200f, 80f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(300f, 260f, 200f, 80f), element.Bounds);
+
+		element.SetSize(new Vector2(100f, 40f));
+
+		Assert.Equal(new RectangleF(350f, 280f, 100f, 40f), element.Bounds);
+	}
+
+	[Fact]
+	public void SetSizeStopsStretchedElementFromStretching()
+	{
+		var element = new UiElement();
+		element.SetStretch(new Vector2(10f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(10f, 10f, 780f, 580f), element.Bounds);
+
+		element.SetSize(new Vector2(100f, 50f));
+
+		Assert.Equal(new RectangleF(10f, 10f, 100f, 50f), element.Bounds);
+
+		root.Resize(new Vector2(1024f, 768f));
+
+		Assert.Equal(new RectangleF(10f, 10f, 100f, 50f), element.Bounds);
+	}
+
+	[Fact]
+	public void NegativeSizeIsRejected()
+	{
+		var element = new UiElement();
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => element.SetSize(new Vector2(-1f, 10f)));
+		Assert.Throws<ArgumentOutOfRangeException>(() => element.SetSize(new Vector2(10f, -1f)));
+	}
+
+	[Fact]
+	public void AnchorAndOffsetChangesRefreshBoundsImmediately()
+	{
+		var element = new UiElement();
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(800f, 600f));
+
+		Assert.Equal(new RectangleF(0f, 0f, 0f, 0f), element.Bounds);
+
+		element.AnchorMax = Vector2.One;
+
+		Assert.Equal(new RectangleF(0f, 0f, 800f, 600f), element.Bounds);
+
+		element.OffsetMin = new Vector2(10f, 20f);
+
+		Assert.Equal(new RectangleF(10f, 20f, 790f, 580f), element.Bounds);
+
+		element.SetOffsets(Vector2.Zero, new Vector2(-10f, -20f));
+
+		Assert.Equal(new RectangleF(0f, 0f, 790f, 580f), element.Bounds);
+	}
+
+	[Fact]
+	public void AddingChildToLaidOutElementLaysItOutImmediately()
+	{
+		var root = new UiRoot();
+		root.Resize(new Vector2(800f, 600f));
+
+		var element = new UiElement();
+		element.SetStretch(Vector2.Zero);
+		root.Add(element);
+
+		Assert.Equal(new RectangleF(0f, 0f, 800f, 600f), element.Bounds);
+	}
+
+	[Fact]
+	public void SetStretchFillsParentAfterTheElementWasSized()
+	{
+		var element = new UiElement();
+		element.SetSize(new Vector2(400f, 300f));
+
+		var root = new UiRoot();
+		root.Add(element);
+		root.Resize(new Vector2(1280f, 720f));
+
+		element.SetAnchors(Vector2.Zero, Vector2.One);
+		element.SetStretch(Vector2.Zero);
+
+		Assert.Equal(new RectangleF(0f, 0f, 1280f, 720f), element.Bounds);
+	}
+
 	private static ColoredButton FixedButton(Vector2 size)
 	{
 		var button = new ColoredButton();

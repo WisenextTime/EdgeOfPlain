@@ -7,6 +7,7 @@ namespace EdgeOfPlain.Client.UI;
 
 public class UiTheme
 {
+	public static UiTheme Default => Themes["default"];
 	public static IReadOnlyDictionary<string, UiTheme> Themes => _themes.AsReadOnly();
 	public static void AddTheme(string name, UiTheme theme) => _themes.Add(name, theme);
 	private static Dictionary<string, UiTheme> _themes = new(StringComparer.OrdinalIgnoreCase);
