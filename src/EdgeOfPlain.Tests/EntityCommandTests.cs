@@ -21,8 +21,7 @@ public sealed class EntityCommandTests
 {
 	public EntityCommandTests()
 	{
-		if (ComponentManager.IsSealed) return;
-
+		ComponentManager.Reset();
 		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TeamComponent.CreateComponent, "test");

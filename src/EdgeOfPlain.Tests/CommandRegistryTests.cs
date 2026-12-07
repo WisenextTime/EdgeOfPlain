@@ -37,8 +37,6 @@ public sealed class CommandRegistryTests : IDisposable
 	{
 		CommandRegistry.Reset();
 
-		if (ComponentManager.IsSealed) return;
-
 		ComponentManager.Reset();
 		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
