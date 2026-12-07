@@ -21,8 +21,11 @@
 		<InternalsVisibleTo Include="EdgeOfPlain.Client.Tests" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Remove="Assets\**" />
-		<EmbeddedResource Include="Assets\**" Exclude="Assets\**\*.import" LogicalName="$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))" />
+		<!-- Game assets live in the shared repo-level res/ folder; embedding keeps the
+		     logical names the runtime expects: EdgeOfPlain.Core.Assets/<path>. -->
+		<EmbeddedResource Include="..\..\res\**" Exclude="..\..\res\**\*.import"
+		                  LogicalName="$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))"
+		                  Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 	<ItemGroup>
 		<Folder Include="Net\Server\" />
