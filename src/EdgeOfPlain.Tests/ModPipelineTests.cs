@@ -165,6 +165,7 @@ public sealed class ModPipelineTests
 		ContentStore.Reset();
 		ContentTypeRegistry.Reset();
 		ContentSerializer.ResetOptions();
+		BundlersManager.Reset();
 		CommandRegistry.Reset();
 		ComponentManager.Reset();
 		AssetsManager.Clear();

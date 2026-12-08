@@ -78,8 +78,12 @@ public sealed class TerrainTests
 	}
 }
 
-public sealed class ContentTypeRegistryTests
+public sealed class ContentTypeRegistryTests : IDisposable
 {
+	public ContentTypeRegistryTests() => ContentTypeRegistry.Reset();
+
+	public void Dispose() => ContentTypeRegistry.Reset();
+
 	[Fact]
 	public void RegisterType_RejectsDuplicateType()
 	{

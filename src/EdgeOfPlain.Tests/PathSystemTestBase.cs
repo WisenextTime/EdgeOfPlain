@@ -23,6 +23,7 @@ public abstract class PathSystemTestBase : IDisposable
 	public PathSystemTestBase()
 	{
 		Movement = new MovementSystem(Pathfinding);
+		CommandRegistry.Reset();
 		ContentStore.Reset();
 		ComponentManager.Reset();
 
