@@ -8,3 +8,7 @@ nuget.Config
 .mcp-coverage/
 /TestResults/
 .export/
+# 本机 IDE 配置（Rider / ReSharper），不参与协作
+.idea/
+*.sln.DotSettings.user
+_ReSharper*/
