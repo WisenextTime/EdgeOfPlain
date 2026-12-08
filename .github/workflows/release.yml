@@ -57,14 +57,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: powershell
         run: |
+          # The runner prefixes PowerShell steps with $ErrorActionPreference =
+          # 'stop', which turns any stderr write from a native command into a
+          # terminating error. `gh` reports a missing release on stderr, so
+          # relax it here and silence every stream of the probe.
+          $ErrorActionPreference = 'Continue'
+
           $tag = "${{ github.ref_name }}"
           $zip = "${{ env.ZIP_PATH }}"
 
-          # Re-running the same tag: the release already exists, so overwrite
-          # the asset instead of failing. `gh` writes to stderr when the release
-          # is missing, so keep $ErrorActionPreference at its default here and
-          # decide from $LASTEXITCODE instead.
-          gh release view $tag 2>$null | Out-Null
+          gh release view $tag *> $null
 
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $zip --clobber
