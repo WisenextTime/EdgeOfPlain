@@ -57,16 +57,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Stop'
           $tag = "${{ github.ref_name }}"
           $zip = "${{ env.ZIP_PATH }}"
 
           # Re-running the same tag: the release already exists, so overwrite
-          # the asset instead of failing.
+          # the asset instead of failing. `gh` writes to stderr when the release
+          # is missing, so keep $ErrorActionPreference at its default here and
+          # decide from $LASTEXITCODE instead.
           gh release view $tag 2>$null | Out-Null
 
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $zip --clobber
           } else {
             gh release create $tag $zip --title $tag --generate-notes
+          }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh exited with code $LASTEXITCODE"
           }
