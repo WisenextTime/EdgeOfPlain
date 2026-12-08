@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
@@ -33,11 +34,18 @@ public static class ModLoader
 
 	public static bool IsLoaded { get; private set; }
 
-	public static void Discover()
+	public static void Discover(bool loadPackages = true, IReadOnlyCollection<string>? skippedMods = null)
 	{
 		if (_discoveryStarted) throw new InvalidOperationException("Mod discovery has already run.");
 		Globals.ModChecksum = null;
 		_discoveryStarted = true;
+
+		if (!loadPackages)
+		{
+			LogUtils.Logger(typeof(ModLoader)).LogWarning(
+				"Mod package loading is disabled; only the core content will be loaded.");
+			return;
+		}
 
 		var fileSystem = FileIO.Root;
 		if (!fileSystem.DirectoryExists(FileIO.Mods))
@@ -45,6 +53,10 @@ public static class ModLoader
 			LogUtils.Logger(typeof(ModLoader)).LogWarning("Mod directory does not exist, no mod was loaded.");
 			return;
 		}
+
+		var skipped = skippedMods is null
+			? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			: new HashSet<string>(skippedMods, StringComparer.OrdinalIgnoreCase);
 
 		var archives = fileSystem.EnumerateFiles(FileIO.Mods, "*", SearchOption.TopDirectoryOnly)
 			.Where(path => string.Equals(path.GetExtensionWithDot(), ".zip", StringComparison.OrdinalIgnoreCase))
@@ -55,15 +67,29 @@ public static class ModLoader
 
 		foreach (var archive in archives)
 		{
+			(ModPackage Package, ModInfo Info) entry;
 			try
 			{
-				discovered.Add(OpenPackage(archive));
+				entry = OpenPackage(archive);
 			}
-			catch(Exception e)
+			catch(Exception e) when (e is not ModLoadException)
 			{
-				LogUtils.Logger(typeof(ModLoader)).LogError("Failed to load mod package '{ArchivePath}': {EMessage}",
-					archive.FullName, e.Message);
+				LogUtils.Logger(typeof(ModLoader)).LogError(
+					"Failed to open mod package '{ArchivePath}': {Exception}", archive.FullName, e.ToString());
+
+				throw new ModLoadException(null, ModLoadPhase.Discovery, archive.FullName,
+					$"Failed to open mod package '{archive.FullName}': {e.Message}", e);
 			}
+
+			if (skipped.Contains(entry.Info.Id))
+			{
+				LogUtils.Logger(typeof(ModLoader)).LogInformation(
+					"Mod package '{PackageModId}' is skipped by the command line.", entry.Info.Id);
+				entry.Package.Dispose();
+				continue;
+			}
+
+			discovered.Add(entry);
 		}
 
 		foreach (var entry in ModLoadOrder.OrderInfos(discovered, static entry => entry.Info))
@@ -72,10 +98,15 @@ public static class ModLoader
 			{
 				LoadPackage(entry.Package, entry.Info);
 			}
-			catch(Exception e)
+			catch(Exception e) when (e is not ModLoadException)
 			{
-				LogUtils.Logger(typeof(ModLoader)).LogError("Failed to load mod package '{ArchivePath}': {EMessage}",
-					entry.Package.ZipPath, e.Message);
+				LogUtils.Logger(typeof(ModLoader)).LogError(
+					"Failed to load mod package '{ArchivePath}': {Exception}",
+					entry.Package.ZipPath, e.ToString());
+
+				throw new ModLoadException(entry.Info.Id, ModLoadPhase.Discovery, entry.Package.ZipPath,
+					$"Failed to load mod package '{Path.GetFileName(entry.Package.ZipPath)}' as '{entry.Info.Id}': {e.Message}",
+					e);
 			}
 		}
 
@@ -91,15 +122,14 @@ public static class ModLoader
 		_committed = true;
 
 		var rejected = ModAssetMounter.MountAll(assets, _packages);
-		DiscardRejectedPackages(rejected);
+		if (rejected.Count > 0)
+			throw new ModLoadException(rejected.Count == 1 ? rejected[0] : null, ModLoadPhase.Commit, null,
+				$"Failed to mount the assets of {rejected.Count} mod(s): {string.Join(", ", rejected)}.");
 
 		LoadRegistered();
 
-		DropUnloadedAssetLayers(assets);
 		ModAssetMounter.Seal(assets);
-		var activePackages = _packages.Where(package => _discovered.Any(entry =>
-			ReferenceEquals(entry.Package, package) && LoadedMods.Contains(entry.Mod))).ToArray();
-		Globals.ModChecksum = ModChecksum.Compute(assets, LoadedMods, activePackages);
+		Globals.ModChecksum = ModChecksum.Compute(assets, LoadedMods, _packages);
 	}
 
 	internal static void LoadRegistered()
@@ -117,13 +147,13 @@ public static class ModLoader
 		ContentStore.Seal();
 		ComponentManager.Seal();
 		CommandRegistry.Seal();
+		IconManager.Seal();
 		if (FileIO.TryGetMounted(FileIO.Assets, out var mounted) && mounted is ModFileSystem assets)
 			Globals.ModChecksum = ModChecksum.Compute(assets, LoadedMods, []);
 
 		LogUtils.Logger(typeof(ModLoader)).LogInformation(
-			"All mods finished loading: {Loaded} of {Registered} registered mods succeeded; load order: {Order}.",
-			LoadedMods.Count, ModRegistry.RegisteredMods.Count,
-			string.Join(" → ", order.Select(mod => mod.ModInfo.Id)));
+			"All mods finished loading: {Loaded} mod(s) loaded; load order: {Order}.",
+			LoadedMods.Count, string.Join(" → ", order.Select(mod => mod.ModInfo.Id)));
 	}
 
 	private static (ModPackage Package, ModInfo Info) OpenPackage(UPath sourcePath)
@@ -220,40 +250,6 @@ public static class ModLoader
 		}
 
 		foreach (var mod in registered) _discovered.Add((mod, package));
-	}
-
-	private static void DiscardRejectedPackages(IReadOnlyList<string> rejected)
-	{
-		if (rejected.Count == 0) return;
-
-		LogUtils.Logger(typeof(ModLoader)).LogError(
-			"These mods will not be loaded because their assets could not be mounted: {Join}", string.Join(", ", rejected));
-
-		foreach (var package in _packages.Where(package => rejected.Contains(package.ModId)).ToArray())
-		{
-			foreach (var entry in _discovered.Where(entry => ReferenceEquals(entry.Package, package)).ToArray())
-			{
-				ModRegistry.Unregister(entry.Mod);
-				_discovered.Remove(entry);
-			}
-
-			_packages.Remove(package);
-		}
-	}
-
-	private static void DropUnloadedAssetLayers(ModFileSystem assets)
-	{
-		foreach (var package in _packages)
-		{
-			var finished = _discovered.Any(entry =>
-				ReferenceEquals(entry.Package, package) && LoadedMods.Contains(entry.Mod));
-			if (finished) continue;
-
-			assets.RemoveOverrideLayers(package.ModId);
-			assets.UnregisterNamespace(package.ModId);
-			LogUtils.Logger(typeof(ModLoader)).LogWarning(
-				"Resources of mod '{PackageModId}' were dropped: the mod did not finish loading.", package.ModId);
-		}
 	}
 
 	private static void DiscardContexts(int keepCount)

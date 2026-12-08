@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -59,7 +60,7 @@ public abstract class Launcher
 		progress?.Invoke("Loading…");
 		LogUtils.Logger<Launcher>().LogInformation("Content loading started.");
 
-		ModLoader.Discover();
+		ModLoader.Discover(LoadModPackages, SkippedModIds);
 		progress?.Invoke($"Loading all {ModLoader.Packages.Count} modpacks…");
 		ModLoader.Commit(AssetFileSystem);
 
@@ -87,6 +88,10 @@ public abstract class Launcher
 	protected virtual ColorF ClearColor => ColorF.Black;
 
 	protected virtual bool PumpsEventsInLoop => true;
+
+	protected virtual bool LoadModPackages => true;
+
+	protected virtual IReadOnlyCollection<string> SkippedModIds => [];
 
 	protected abstract IScene CreateInitialScene();
 

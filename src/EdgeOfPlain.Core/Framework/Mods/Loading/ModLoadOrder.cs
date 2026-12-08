@@ -22,13 +22,12 @@ internal static class ModLoadOrder
 
 		var ordered = new List<Mod>(registered.Count + 1) { coreMod };
 		var placed = new HashSet<string>(StringComparer.Ordinal) { coreMod.ModInfo.Id };
-		var skipped = new HashSet<string>(StringComparer.Ordinal);
 		var pending = registered.Where(mod => !ReferenceEquals(mod, coreMod)).ToList();
 		pending.Sort(CompareIds);
 
 		while (pending.Count > 0)
 		{
-			var ready = FindReady(pending, placed, skipped, byId);
+			var ready = FindReady(pending, placed, byId);
 			if (ready >= 0)
 			{
 				var mod = pending[ready];
@@ -38,22 +37,23 @@ internal static class ModLoadOrder
 				continue;
 			}
 
-			var broken = FindBroken(pending, placed, skipped, byId, out var problem);
+			var broken = FindBroken(pending, placed, byId, out var problem);
 			if (broken >= 0)
 			{
 				var mod = pending[broken];
 				LogUtils.Logger(typeof(ModLoadOrder)).LogError(
-					"Mod '{ModInfoId}' will not be loaded: {Problem}.", mod.ModInfo.Id, problem);
-				skipped.Add(mod.ModInfo.Id);
-				pending.RemoveAt(broken);
-				continue;
+					"Mod '{ModInfoId}' cannot be loaded: {Problem}.", mod.ModInfo.Id, problem);
+
+				throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
+					$"Mod '{mod.ModInfo.Id}' cannot be loaded: {problem}.");
 			}
 
+			var cycle = string.Join(", ", pending.Select(mod => mod.ModInfo.Id));
 			LogUtils.Logger(typeof(ModLoadOrder)).LogError(
-				"Cyclic mod dependency detected among: {Join}; these mods will not be loaded.",
-				string.Join(", ", pending.Select(mod => mod.ModInfo.Id)));
-			foreach (var mod in pending) skipped.Add(mod.ModInfo.Id);
-			break;
+				"Cyclic mod dependency detected among: {Join}.", cycle);
+
+			throw new ModLoadException(null, ModLoadPhase.Initialization, null,
+				$"Cyclic mod dependency detected among: {cycle}.");
 		}
 
 		LogUtils.Logger(typeof(ModLoadOrder)).LogInformation(
@@ -75,12 +75,11 @@ internal static class ModLoadOrder
 	private static int FindReady(
 		List<Mod> pending,
 		HashSet<string> placed,
-		HashSet<string> skipped,
 		Dictionary<string, Mod> byId)
 	{
 		for (var i = 0; i < pending.Count; i++)
 		{
-			if (GetState(pending[i], placed, skipped, byId, out _) == DependencyState.Satisfied)
+			if (GetState(pending[i], placed, byId, out _) == DependencyState.Satisfied)
 				return i;
 		}
 
@@ -90,13 +89,12 @@ internal static class ModLoadOrder
 	private static int FindBroken(
 		List<Mod> pending,
 		HashSet<string> placed,
-		HashSet<string> skipped,
 		Dictionary<string, Mod> byId,
 		out string? problem)
 	{
 		for (var i = 0; i < pending.Count; i++)
 		{
-			if (GetState(pending[i], placed, skipped, byId, out problem) == DependencyState.Broken)
+			if (GetState(pending[i], placed, byId, out problem) == DependencyState.Broken)
 				return i;
 		}
 
@@ -107,7 +105,6 @@ internal static class ModLoadOrder
 	private static DependencyState GetState(
 		Mod mod,
 		HashSet<string> placed,
-		HashSet<string> skipped,
 		Dictionary<string, Mod> byId,
 		out string? problem)
 	{
@@ -127,12 +124,6 @@ internal static class ModLoadOrder
 			if (!byId.TryGetValue(required.Id, out var provider))
 			{
 				problem = $"it depends on '{required.Id}', which is not registered";
-				return DependencyState.Broken;
-			}
-
-			if (skipped.Contains(required.Id))
-			{
-				problem = $"it depends on '{required.Id}', which will not be loaded";
 				return DependencyState.Broken;
 			}
 

@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
+using Zio;
 
 namespace EdgeOfPlain.Core.Framework.Mods;
 
@@ -82,6 +85,13 @@ public class ModContext : IDisposable
 
 		CommandRegistry.RegisterQueue(queue);
 		_registeredQueues.Add(queue);
+	}
+
+	public void AddIcon(string iconPath)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		var solvedPath = new UPath($"{FileIO.Assets.FullName}/{SourceMod.ModInfo.Id}/{iconPath}");
+		IconManager.Register(solvedPath);
 	}
 
 	internal void Return()

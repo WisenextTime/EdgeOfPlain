@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Framework.Resource;
 using Zio;
 using Zio.FileSystems;
 
@@ -97,6 +98,28 @@ internal static class ZioTestExtensions
 		var physical = new PhysicalFileSystem();
 		return physical.GetOrCreateSubFileSystem(physical.ConvertPathFromInternal(Path.GetFullPath(directory)));
 	}
+}
+
+internal static class TestIcons
+{
+	public const string AtlasText = """
+		[[sprite]]
+		id = "heart"
+		x = 0
+		y = 0
+		width = 12
+		height = 12
+
+		[[sprite]]
+		id = "smile"
+		x = 12
+		y = 0
+		width = 12
+		height = 12
+		""";
+
+	public static void RegisterResourceOperator()
+		=> AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
 }
 
 internal static class TestPath

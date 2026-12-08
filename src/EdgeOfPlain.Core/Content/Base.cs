@@ -40,5 +40,7 @@ public class Base : Mod
 		context.AddFrameSystem(new PreviousTransformFrameSystem());
 		var movement = new MovementSystem(pathfinding);
 		context.AddFrameSystem(movement);
+		
+		context.AddIcon("Textures/Icons/emoji");
 	}
 }

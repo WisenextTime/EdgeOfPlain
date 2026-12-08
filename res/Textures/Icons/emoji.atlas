@@ -1,0 +1,13 @@
+[[sprite]]
+id = "heart"
+x = 0
+y = 0
+width = 12
+height = 12
+
+[[sprite]]
+id = "smile"
+x = 12
+y = 0
+width = 12
+height = 12

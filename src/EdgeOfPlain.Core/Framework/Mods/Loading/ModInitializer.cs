@@ -16,25 +16,20 @@ internal static class ModInitializer
 		{
 			var missingDependency = FindMissingDependency(mod, loaded);
 			if (missingDependency is not null)
-			{
-				LogUtils.Logger(typeof(ModInitializer)).LogWarning(
-					"Mod '{ModInfoId}' will not be loaded: it depends on '{MissingDependency}', which was not loaded.",
-					mod.ModInfo.Id, missingDependency);
-				continue;
-			}
+				throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
+					$"Mod '{mod.ModInfo.Id}' depends on '{missingDependency}', which was not loaded.");
 
-			if (TryInitialize(mod))
-			{
-				LogUtils.Logger(typeof(ModInitializer)).LogInformation(
-					"Mod '{ModInfoId}' initialized.", mod.ModInfo.Id);
-				loaded.Add(mod);
-			}
+			InitializeCore(mod);
+
+			LogUtils.Logger(typeof(ModInitializer)).LogInformation(
+				"Mod '{ModInfoId}' initialized.", mod.ModInfo.Id);
+			loaded.Add(mod);
 		}
 
 		return loaded.AsReadOnly();
 	}
 
-	private static bool TryInitialize(Mod mod)
+	private static void InitializeCore(Mod mod)
 	{
 		var context = new ModContext(mod);
 		var registerTypes = mod.RegisterTypes ?? [];
@@ -44,15 +39,13 @@ internal static class ModInitializer
 			foreach (var registerType in registerTypes) ContentTypeRegistry.RegisterType(registerType);
 			mod.Preload();
 			mod.InitMod(context);
-			return true;
 		}
 		catch(Exception e)
 		{
 			LogUtils.Logger(typeof(ModInitializer))
-				.LogError("Mod '{ModInfoId}' failed to load: {EMessage}", mod.ModInfo.Id, e.Message);
-			foreach (var registerType in registerTypes) ContentTypeRegistry.TryUnRegisterType(registerType);
-			context.Return();
-			return false;
+				.LogError("Mod '{ModInfoId}' failed to initialize: {Exception}", mod.ModInfo.Id, e.ToString());
+			throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
+				$"Mod '{mod.ModInfo.Id}' failed to initialize: {e.Message}", e);
 		}
 		finally
 		{

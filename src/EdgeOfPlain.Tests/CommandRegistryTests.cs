@@ -4,7 +4,9 @@ using Arch.Core;
 using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
 using LiteNetLib.Utils;
@@ -105,6 +107,12 @@ public sealed class CommandRegistryTests : IDisposable
 	[Fact]
 	public void BaseModRegistersItsQueuesAndAppliers()
 	{
+		using var io = new GameIoScope();
+		io.Assets.AddText("/base/Textures/Icons/emoji.atlas", TestIcons.AtlasText);
+		AssetsManager.Clear();
+		TestIcons.RegisterResourceOperator();
+		IconManager.Reset();
+
 		ComponentManager.Reset();
 		CommandRegistry.Reset();
 
@@ -115,6 +123,9 @@ public sealed class CommandRegistryTests : IDisposable
 		Assert.Equal(3, CommandRegistry.ApplierCount);
 		Assert.NotNull(CommandRegistry.FindApplier(typeof(SpawnEntityCommand)));
 		Assert.NotNull(CommandRegistry.FindApplier(typeof(DeleteEntityCommand)));
+
+		IconManager.Seal();
+		IconManager.Reset();
 	}
 
 	[Fact]

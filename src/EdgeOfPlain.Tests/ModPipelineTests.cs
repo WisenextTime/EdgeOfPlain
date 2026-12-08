@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Mods.Loading;
@@ -58,14 +59,6 @@ public sealed class ModPipelineTests
 	}
 
 	[Fact]
-	public void ContentOfFailedModIsRolledBack()
-	{
-		var pipeline = Run();
-
-		Assert.False(pipeline.HasBadOre);
-	}
-
-	[Fact]
 	public void TomlContentInContentsFolderIsLoaded()
 	{
 		var pipeline = Run();
@@ -87,26 +80,6 @@ public sealed class ModPipelineTests
 		var pipeline = Run();
 
 		Assert.True(pipeline.RejectsLateRegistration);
-	}
-
-	[Fact]
-	public void DependencyOnFailedModIsSkipped()
-	{
-		var pipeline = Run();
-
-		Assert.DoesNotContain("needsbad", pipeline.LoadedIds);
-		Assert.DoesNotContain("bad", pipeline.LoadedIds);
-	}
-
-	[Fact]
-	public void DependencyCycleAndMissingDependencyAreNotLoaded()
-	{
-		var pipeline = Run();
-
-		Assert.DoesNotContain("cyc1", pipeline.LoadedIds);
-		Assert.DoesNotContain("cyc2", pipeline.LoadedIds);
-		Assert.DoesNotContain("ghost", pipeline.LoadedIds);
-		Assert.DoesNotContain("oldapp", pipeline.LoadedIds);
 	}
 
 	[Fact]
@@ -139,6 +112,57 @@ public sealed class ModPipelineTests
 		Assert.True(bundle.HasMessage("bye"));
 	}
 
+	[Fact]
+	public void MissingDependencyIsFatal()
+	{
+		var error = Assert.Throws<ModLoadException>(() =>
+			ModLoadOrder.Resolve([new TestMod(Info("ghost", ("missing", "1.0.0")))]));
+
+		Assert.Equal("ghost", error.ModId);
+		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
+		Assert.Contains("missing", error.Message);
+	}
+
+	[Fact]
+	public void DependencyCycleIsFatal()
+	{
+		var error = Assert.Throws<ModLoadException>(() => ModLoadOrder.Resolve(
+		[
+			new TestMod(Info("cyc1", ("cyc2", "1.0.0"))),
+			new TestMod(Info("cyc2", ("cyc1", "1.0.0"))),
+		]));
+
+		Assert.Null(error.ModId);
+		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
+		Assert.Contains("Cyclic", error.Message);
+	}
+
+	[Fact]
+	public void VersionMismatchIsFatal()
+	{
+		var error = Assert.Throws<ModLoadException>(() => ModLoadOrder.Resolve(
+		[
+			new TestMod(Info("lib")),
+			new TestMod(Info("oldapp", ("lib", "2.0.0"))),
+		]));
+
+		Assert.Equal("oldapp", error.ModId);
+		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
+		Assert.Contains("2.0.0", error.Message);
+	}
+
+	[Fact]
+	public void ModInitializationFailureIsFatal()
+	{
+		var bad = new TestMod(Info("bad"), init: _ => throw new InvalidOperationException("boom"));
+
+		var error = Assert.Throws<ModLoadException>(() => ModInitializer.Initialize([bad]));
+
+		Assert.Equal("bad", error.ModId);
+		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
+		Assert.IsType<InvalidOperationException>(error.InnerException);
+	}
+
 	private static Pipeline Execute()
 	{
 		var root = new TempDirectory();
@@ -161,6 +185,8 @@ public sealed class ModPipelineTests
 		File.WriteAllText(Path.Combine(baseDirectory, "Bundlers", "en.ftl"), "hello = Hello from base");
 		Directory.CreateDirectory(Path.Combine(libDirectory, "Bundlers"));
 		File.WriteAllText(Path.Combine(libDirectory, "Bundlers", "en.ftl"), "bye = Goodbye from lib");
+		Directory.CreateDirectory(Path.Combine(baseDirectory, "Textures", "Icons"));
+		File.WriteAllText(Path.Combine(baseDirectory, "Textures", "Icons", "emoji.atlas"), TestIcons.AtlasText);
 
 		ContentStore.Reset();
 		ContentTypeRegistry.Reset();
@@ -170,6 +196,8 @@ public sealed class ModPipelineTests
 		ComponentManager.Reset();
 		AssetsManager.Clear();
 		AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
+		AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
+		IconManager.Reset();
 
 		FileIO.Reset();
 		FileIO.Initialize(Path.Combine(root.Path, "data"), Path.Combine(root.Path, "mods"));
@@ -186,16 +214,6 @@ public sealed class ModPipelineTests
 		Register(new TestMod(Info("lib"), init: context => context.AddContent(new TerrainDef("libsand"))));
 		Register(new TestMod(Info("app", ("lib", "1.0.0")),
 			init: context => context.AddContent(new TerrainDef("appstone"))));
-		Register(new TestMod(Info("bad"), init: context =>
-		{
-			context.AddContent(new TerrainDef("badore"));
-			throw new InvalidOperationException("boom");
-		}));
-		Register(new TestMod(Info("needsbad", ("bad", "1.0.0"))));
-		Register(new TestMod(Info("oldapp", ("lib", "2.0.0"))));
-		Register(new TestMod(Info("ghost", ("missing", "1.0.0"))));
-		Register(new TestMod(Info("cyc1", ("cyc2", "1.0.0"))));
-		Register(new TestMod(Info("cyc2", ("cyc1", "1.0.0"))));
 
 		var probeCalls = 0;
 		UPath? probePath = null;
@@ -234,7 +252,6 @@ public sealed class ModPipelineTests
 			error,
 			ContentStore.Get("libsand") is not null,
 			ContentStore.Get("appstone") is not null,
-			ContentStore.Get("badore") is not null,
 			ContentStore.Get("basedirt") is not null,
 			lateRejected,
 			ContentTypeRegistry.ByType.ContainsKey(typeof(TilesetDef))
@@ -261,7 +278,6 @@ public sealed class ModPipelineTests
 		Exception? Error,
 		bool HasLibSand,
 		bool HasAppStone,
-		bool HasBadOre,
 		bool HasBaseTomlContent,
 		bool RejectsLateRegistration,
 		bool HasBuiltInContentTypes,
