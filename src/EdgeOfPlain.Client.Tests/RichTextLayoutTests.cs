@@ -140,4 +140,87 @@ public sealed class RichTextLayoutTests : IDisposable
 
 		Assert.Equal(width, layout.Size.X, 2);
 	}
+
+	[Fact]
+	public void TrailingSpacesAreTrimmedWithoutWrapping()
+	{
+		var trimmed = RichTextLayout.Build(_batch, Parse("hello"), 24);
+		var padded = RichTextLayout.Build(_batch, Parse("hello   "), 24);
+
+		Assert.Equal("hello", Assert.Single(padded.Texts).Content);
+		Assert.Equal(trimmed.Size.X, padded.Size.X, 2);
+	}
+
+	[Fact]
+	public void TrailingSpacesMeasureTheSameWithAndWithoutWrapping()
+	{
+		var noWrap = RichTextLayout.Build(_batch, Parse("hello   "), 24);
+		var wrapped = RichTextLayout.Build(_batch, Parse("hello   "), 24, wrapWidth: 1000f);
+
+		Assert.Equal(noWrap.Size.X, wrapped.Size.X, 2);
+		Assert.Equal(Assert.Single(noWrap.Texts).Content, Assert.Single(wrapped.Texts).Content);
+	}
+
+	[Fact]
+	public void OverlongWordWithoutSpacesIsSplitToFit()
+	{
+		const string word = "abcdefghijklmnopqrstuvwxyz";
+		var limit = _batch.MeasureText("ab", 24).X + 0.01f;
+		var layout = RichTextLayout.Build(_batch, Parse(word), 24, wrapWidth: limit);
+
+		Assert.True(layout.Texts.Count > 1, "A word wider than the line must be split.");
+		Assert.Equal(word, string.Concat(layout.Texts.Select(run => run.Content)));
+		Assert.True(layout.Size.X <= limit + 0.5f);
+	}
+
+	[Fact]
+	public void OverlongUrlIsSplitToFit()
+	{
+		const string url = "https://example.com/very/long/path/to/resource?query=1";
+		var limit = _batch.MeasureText("abcdefgh", 24).X + 0.01f;
+		var layout = RichTextLayout.Build(_batch, Parse(url), 24, wrapWidth: limit);
+
+		Assert.True(layout.Texts.Count > 1, "A URL wider than the line must be split.");
+		Assert.Equal(url, string.Concat(layout.Texts.Select(run => run.Content)));
+		Assert.True(layout.Size.X <= limit + 0.5f);
+	}
+
+	[Fact]
+	public void SpaceRunsDoNotExceedTheWrapWidth()
+	{
+		var wrapWidth = _batch.MeasureText("a b", 24).X - 0.5f;
+		var layout = RichTextLayout.Build(_batch, Parse("a" + new string(' ', 40) + "b"), 24, wrapWidth: wrapWidth);
+
+		Assert.Equal(2, layout.Texts.Count);
+		Assert.Equal("a", layout.Texts[0].Content);
+		Assert.Equal("b", layout.Texts[1].Content);
+		Assert.True(layout.Size.X <= wrapWidth + 0.5f);
+	}
+
+	[Fact]
+	public void TrailingSpaceRunDoesNotAddANewLine()
+	{
+		var wrapWidth = _batch.MeasureText("abcd", 24).X;
+		var reference = RichTextLayout.Build(_batch, Parse("abcd"), 24, wrapWidth: wrapWidth);
+		var layout = RichTextLayout.Build(_batch, Parse("abcd" + new string(' ', 40)), 24, wrapWidth: wrapWidth);
+
+		Assert.Equal(reference.Texts, layout.Texts);
+		Assert.Equal(reference.Size, layout.Size);
+	}
+
+	[Fact]
+	public void TrailingSpacesBeforeNewlineDoNotAddBlankLines()
+	{
+		var wrapWidth = _batch.MeasureText("abcd", 24).X;
+		var layout = RichTextLayout.Build(
+			_batch,
+			Parse("abcd" + new string(' ', 40) + "\nb"),
+			24,
+			wrapWidth: wrapWidth);
+
+		Assert.Equal(2, layout.Texts.Count);
+		Assert.Equal("abcd", layout.Texts[0].Content);
+		Assert.Equal("b", layout.Texts[1].Content);
+		Assert.True(layout.Texts[1].Y > layout.Texts[0].Y);
+	}
 }

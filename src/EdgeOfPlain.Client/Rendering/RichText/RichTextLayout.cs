@@ -147,38 +147,54 @@ public sealed class RichTextLayout
 		var current = new Line();
 		lines.Add(current);
 
+		var skipSpaces = false;
+
 		foreach (var atom in Tokenize(batch, spans, textSize))
 		{
 			if (atom.Kind == AtomKind.Newline)
 			{
-				if (maxWidth is not null) TrimTrailingSpaces(current);
+				TrimTrailingSpaces(current);
+
+				if (skipSpaces)
+				{
+					lines.RemoveAt(lines.Count - 1);
+					skipSpaces = false;
+				}
+
 				current = new Line();
 				lines.Add(current);
 				continue;
+			}
+
+			if (skipSpaces)
+			{
+				if (atom.Kind == AtomKind.Space) continue;
+
+				skipSpaces = false;
 			}
 
 			if (atom.Kind == AtomKind.Space)
 			{
+				if (maxWidth is { } spaceLimit && current.AtomsWidth + atom.Width > spaceLimit)
+				{
+					if (current.Atoms.Count == 0) continue;
+
+					WrapLine();
+					skipSpaces = true;
+					continue;
+				}
+
 				Append(atom);
 				continue;
 			}
 
-			if (maxWidth is { } max && current.Atoms.Count > 0 && current.AtomsWidth + atom.Width > max)
-			{
-				TrimTrailingSpaces(current);
-				current = new Line();
-				lines.Add(current);
-			}
+			if (maxWidth is { } max && current.Atoms.Count > 0 && current.AtomsWidth + atom.Width > max) WrapLine();
 
 			if (maxWidth is { } limit && atom.Width > limit)
 			{
 				foreach (var piece in SplitLongWord(batch, atom.Content, textSize, limit))
 				{
-					if (current.Atoms.Count > 0 && current.AtomsWidth + piece.Width > limit)
-					{
-						current = new Line();
-						lines.Add(current);
-					}
+					if (current.Atoms.Count > 0 && current.AtomsWidth + piece.Width > limit) WrapLine();
 
 					Append(new Atom(piece.Content, atom.Kind, atom.Color, piece.Width));
 				}
@@ -189,7 +205,9 @@ public sealed class RichTextLayout
 			Append(atom);
 		}
 
-		if (maxWidth is not null) TrimTrailingSpaces(current);
+		TrimTrailingSpaces(current);
+
+		if (skipSpaces) lines.RemoveAt(lines.Count - 1);
 
 		var measured = new List<Line>(lines.Count);
 
@@ -201,6 +219,13 @@ public sealed class RichTextLayout
 		{
 			current.Atoms.Add(atom);
 			current.AtomsWidth += atom.Width;
+		}
+
+		void WrapLine()
+		{
+			TrimTrailingSpaces(current);
+			current = new Line();
+			lines.Add(current);
 		}
 	}
 
