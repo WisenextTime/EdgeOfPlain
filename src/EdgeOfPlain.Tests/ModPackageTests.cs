@@ -48,6 +48,9 @@ public sealed class ModPackageTests
 
 		Assert.Equal("coolmod", package.ModId);
 		Assert.True(package.HasAssets);
+		Assert.False(package.HasAssemblies);
+		Assert.False(package.HasContents);
+		Assert.False(package.ContributesToChecksum);
 		Assert.Equal("asset", package.Assets.ReadAllText(new UPath("/a.txt")));
 		Assert.NotNull(package.Info);
 		Assert.Equal("1.2.3", package.Info!.Value.Version.ToString());
@@ -80,6 +83,48 @@ public sealed class ModPackageTests
 		using var package = ModPackage.Open(zip, "Chosen");
 
 		Assert.Equal("chosen", package.ModId);
+	}
+
+	[Fact]
+	public void Open_DetectsAssemblies()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("lib/a.dll", "fake"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.True(package.HasAssemblies);
+	}
+
+	[Fact]
+	public void Open_DetectsContentsDirectory()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Asset/Contents/terrain.toml", "type = \"sand\""));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.True(package.HasContents);
+		Assert.False(package.HasAssemblies);
+		Assert.True(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_RootLevelContentsIsNotAContentDirectory()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Contents/terrain.toml", "type = \"sand\""));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.False(package.HasContents);
+		Assert.False(package.ContributesToChecksum);
 	}
 
 	[Fact]

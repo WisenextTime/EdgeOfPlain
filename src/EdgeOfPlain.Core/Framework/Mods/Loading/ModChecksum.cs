@@ -13,10 +13,8 @@ namespace EdgeOfPlain.Core.Framework.Mods.Loading;
 
 public static class ModChecksum
 {
-	public static string Compute(ModFileSystem assets, IReadOnlyList<Mod> loadedMods,
-		IReadOnlyList<ModPackage> loadedPackages)
+	public static string Compute(IReadOnlyList<Mod> loadedMods, IReadOnlyList<ModPackage> loadedPackages)
 	{
-		ArgumentNullException.ThrowIfNull(assets);
 		ArgumentNullException.ThrowIfNull(loadedMods);
 		ArgumentNullException.ThrowIfNull(loadedPackages);
 		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -29,16 +27,11 @@ public static class ModChecksum
 		}
 		foreach (var signature in CommandRegistry.NetworkSignatures) AddString(hash, signature);
 
-		foreach (var package in loadedPackages.OrderBy(package => package.ModId, StringComparer.Ordinal))
+		foreach (var package in loadedPackages.Where(package => package.ContributesToChecksum)
+			         .OrderBy(package => package.ModId, StringComparer.Ordinal))
 		{
 			AddString(hash, package.ModId);
 			AddFiles(hash, package.Root, UPath.Root);
-		}
-
-		foreach (var (name, overlay) in assets.Namespaces.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-		{
-			AddString(hash, name);
-			AddFiles(hash, overlay, UPath.Root);
 		}
 
 		return Convert.ToHexString(hash.GetHashAndReset());

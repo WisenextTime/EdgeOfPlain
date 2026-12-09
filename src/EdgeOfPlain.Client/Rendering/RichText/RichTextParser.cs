@@ -19,17 +19,41 @@ public static class RichTextParser
 		var current = defaultColor;
 		var index = 0;
 
-		void Flush()
-		{
-			if (buffer.Length == 0) return;
-
-			spans.Add(RichTextSpan.Text(buffer.ToString(), current));
-			buffer.Clear();
-		}
-
 		while (index < text.Length)
 		{
 			var character = text[index];
+
+			if (character == '<')
+			{
+				if (index + 1 < text.Length && text[index + 1] == '<')
+				{
+					buffer.Append('<');
+					index += 2;
+					continue;
+				}
+
+				var imageEnd = text.IndexOf('>', index + 1);
+
+				if (imageEnd < 0)
+				{
+					buffer.Append(text, index, text.Length - index);
+					break;
+				}
+
+				var id = text.AsSpan(index + 1, imageEnd - index - 1).Trim();
+
+				if (!IsValidImageId(id))
+				{
+					buffer.Append(text, index, imageEnd - index + 1);
+					index = imageEnd + 1;
+					continue;
+				}
+
+				Flush();
+				spans.Add(RichTextSpan.Image(id.ToString()));
+				index = imageEnd + 1;
+				continue;
+			}
 
 			if (character != '[')
 			{
@@ -62,34 +86,10 @@ public static class RichTextParser
 				continue;
 			}
 
-			if (tag[0] == '/')
-			{
-				if (colors.Count > 0 || tag.Length == 1)
-				{
-					Flush();
-
-					if (tag.Length == 1)
-					{
-						colors.Clear();
-						current = defaultColor;
-					}
-					else
-					{
-						current = colors.Pop();
-					}
-				}
-				else
-				{
-					buffer.Append('[').Append(tag).Append(']');
-				}
-
-				continue;
-			}
-
-			if (TryParseImage(tag, out var id))
+			if (tag.Length == 1 && tag[0] == '/')
 			{
 				Flush();
-				spans.Add(RichTextSpan.Image(id));
+				current = colors.Count > 0 ? colors.Pop() : defaultColor;
 				continue;
 			}
 
@@ -107,20 +107,30 @@ public static class RichTextParser
 		Flush();
 
 		return spans;
+
+		void Flush()
+		{
+			if (buffer.Length == 0) return;
+
+			spans.Add(RichTextSpan.Text(buffer.ToString(), current));
+			buffer.Clear();
+		}
 	}
 
-	private static bool TryParseImage(ReadOnlySpan<char> tag, out string id)
+	private static bool IsValidImageId(ReadOnlySpan<char> id)
 	{
-		id = string.Empty;
+		if (id.IsEmpty) return false;
 
-		if (tag.Length <= 4 || !tag[..4].Equals("img=", StringComparison.OrdinalIgnoreCase)) return false;
-
-		var value = tag[4..].Trim();
-
-		if (value.IsEmpty) return false;
-
-		id = value.ToString();
+		foreach (var character in id)
+			if (character == '<' || char.IsWhiteSpace(character))
+				return false;
 
 		return true;
+	}
+	
+	public static string ToRaw(string text, bool keepIcon = true)
+	{
+		var final = text.Replace("[", "[[");
+		return keepIcon ? final : final.Replace("<", "<<");
 	}
 }

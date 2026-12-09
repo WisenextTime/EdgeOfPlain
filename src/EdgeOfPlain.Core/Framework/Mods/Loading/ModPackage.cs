@@ -19,6 +19,7 @@ public sealed class ModPackage : IDisposable
 	private static readonly UPath _manifestPath = new("/" + ManifestName);
 	private static readonly UPath _assetPath = new("/" + AssetDirectoryName);
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
+	private static readonly UPath _contentPath = new("/" + ModResourceLoader.TomlContentDirectory);
 
 	private readonly ZipFileSystem _zip;
 
@@ -30,6 +31,8 @@ public sealed class ModPackage : IDisposable
 		_zip = zip;
 		Assets = assets;
 		HasAssets = hasAssets;
+		HasAssemblies = ContainsAssemblies(zip);
+		HasContents = assets.DirectoryExists(_contentPath);
 		Overriders = overriders;
 		Info = info;
 	}
@@ -44,6 +47,12 @@ public sealed class ModPackage : IDisposable
 	public ModInfo? Info { get; }
 
 	public bool HasAssets { get; }
+
+	public bool HasAssemblies { get; }
+
+	public bool HasContents { get; }
+
+	public bool ContributesToChecksum => HasAssemblies || HasContents;
 
 	public static ModPackage Open(string zipPath) => Open(zipPath, null);
 
@@ -93,6 +102,10 @@ public sealed class ModPackage : IDisposable
 			throw;
 		}
 	}
+
+	private static bool ContainsAssemblies(IFileSystem zip)
+		=> zip.EnumerateFiles(UPath.Root, "*", SearchOption.AllDirectories)
+			.Any(path => string.Equals(path.GetExtensionWithDot(), ".dll", StringComparison.OrdinalIgnoreCase));
 
 	private static ModInfo Normalize(ModInfo info)
 	{

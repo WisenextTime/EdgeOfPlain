@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 
@@ -20,11 +21,19 @@ public sealed class RichTextLabel() : UiElement
 
 	public TextOutline Outline { get; set; } = TextOutline.None;
 
+	public bool AutoWrap { get; set; }
+
+	public TextAlignment TextAlignment { get; set; } = TextAlignment.Left;
+
 	private ISpriteBatch? _batch;
 	private RichTextLayout? _layout;
 	private string _layoutText = string.Empty;
 	private int _layoutTextSize;
 	private ColorF _layoutDefaultColor;
+	private bool _layoutAutoWrap;
+	private TextAlignment _layoutAlignment;
+	private float _layoutWrapWidth;
+	private float _layoutContainerWidth;
 
 	public void SetAligned(
 		ISpriteBatch batch,
@@ -79,22 +88,51 @@ public sealed class RichTextLabel() : UiElement
 		}
 	}
 
+	private float AvailableWidth
+	{
+		get
+		{
+			if (Bounds.Width > 0f) return Bounds.Width;
+
+			return AnchorMin.X == AnchorMax.X ? MathF.Max(0f, OffsetMax.X - OffsetMin.X) : 0f;
+		}
+	}
+
 	private RichTextLayout GetLayout(ISpriteBatch batch)
 	{
+		var availableWidth = AvailableWidth;
+		var wrapWidth = AutoWrap && availableWidth > 0f ? availableWidth : 0f;
+		var containerWidth = availableWidth;
+
 		if (_layout is not null
-		    && ReferenceEquals(batch, _batch)
-		    && string.Equals(_layoutText, Text, StringComparison.Ordinal)
-		    && _layoutTextSize == TextSize
-		    && _layoutDefaultColor == DefaultColor)
+			&& ReferenceEquals(batch, _batch)
+			&& string.Equals(_layoutText, Text, StringComparison.Ordinal)
+			&& _layoutTextSize == TextSize
+			&& _layoutDefaultColor == DefaultColor
+			&& _layoutAutoWrap == AutoWrap
+			&& _layoutAlignment == TextAlignment
+			&& _layoutWrapWidth == wrapWidth
+			&& _layoutContainerWidth == containerWidth)
 		{
 			return _layout;
 		}
 
-		_layout = RichTextLayout.Build(batch, RichTextParser.Parse(Text, DefaultColor), TextSize);
+		_layout = RichTextLayout.Build(
+			batch,
+			RichTextParser.Parse(Text, DefaultColor),
+			TextSize,
+			wrapWidth > 0f ? wrapWidth : null,
+			TextAlignment,
+			containerWidth > 0f ? containerWidth : null);
+
 		_batch = batch;
 		_layoutText = Text;
 		_layoutTextSize = TextSize;
 		_layoutDefaultColor = DefaultColor;
+		_layoutAutoWrap = AutoWrap;
+		_layoutAlignment = TextAlignment;
+		_layoutWrapWidth = wrapWidth;
+		_layoutContainerWidth = containerWidth;
 
 		return _layout;
 	}

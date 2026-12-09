@@ -17,7 +17,6 @@ using Microsoft.Extensions.Logging;
 using SFML.Graphics;
 using SFML.System;
 using SfColor = SFML.Graphics.Color;
-using Zio;
 
 namespace EdgeOfPlain.Client.Scenes;
 

@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets;
@@ -10,16 +12,28 @@ public class Label() : UiElement
 	{
 		Text = text;
 	}
+
 	public string Text { get; set; } = string.Empty;
+
 	public int TextSize { get; set; } = 24;
+
 	public ColorF TextColor { get; set; } = ColorF.Black;
+
 	public TextOutline Outline { get; set; } = TextOutline.None;
 
+	public bool AutoWrap { get; set; }
+
+	public TextAlignment TextAlignment { get; set; } = TextAlignment.Center;
+
 	private ISpriteBatch? _measuredBatch;
+	private RichTextLayout? _layout;
 	private string _measuredText = string.Empty;
 	private int _measuredTextSize;
-	private Vector2 _contentSize;
-	private Vector2 _contentOffset;
+	private ColorF _measuredColor;
+	private bool _measuredAutoWrap;
+	private TextAlignment _measuredAlignment;
+	private float _measuredWrapWidth;
+	private float _measuredContainerWidth;
 
 	public void SetAligned(
 		ISpriteBatch batch,
@@ -30,43 +44,78 @@ public class Label() : UiElement
 		ArgumentNullException.ThrowIfNull(batch);
 
 		SetAligned(horizontal, vertical, size: null, margin: margin);
-		ResolveAlignment(MeasureContent(batch));
+		ResolveAlignment(GetLayout(batch).Size);
 	}
 
-	protected override Vector2? GetContentSize(ISpriteBatch batch) => MeasureContent(batch);
+	protected override Vector2? GetContentSize(ISpriteBatch batch) => GetLayout(batch).Size;
 
 	protected override void OnDraw(ISpriteBatch batch)
 	{
 		if (string.IsNullOrEmpty(Text)) return;
 
-		var text = MeasureContent(batch);
-		var offset = _contentOffset;
+		var layout = GetLayout(batch);
+		var top = MathF.Round(Bounds.Y + (Bounds.Height - layout.Size.Y) / 2f);
+		var layer = (uint)(Layer + 1);
 
-		batch.DrawText(
-			Text,
-			TextSize,
-			MathF.Round(Bounds.X + (Bounds.Width - text.X) / 2f - offset.X),
-			MathF.Round(Bounds.Y + (Bounds.Height - text.Y) / 2f - offset.Y),
-			(uint)(Layer + 1),
-			TextColor,
-			Outline);
+		foreach (var run in layout.Texts)
+		{
+			batch.DrawText(
+				run.Content,
+				TextSize,
+				MathF.Round(Bounds.X + run.X),
+				MathF.Round(top + run.Y),
+				layer,
+				TextColor,
+				Outline);
+		}
 	}
 
-	private Vector2 MeasureContent(ISpriteBatch batch)
+	private float AvailableWidth
 	{
-		if (ReferenceEquals(batch, _measuredBatch)
-			&& _measuredTextSize == TextSize
-			&& string.Equals(_measuredText, Text, StringComparison.Ordinal))
+		get
 		{
-			return _contentSize;
+			if (Bounds.Width > 0f) return Bounds.Width;
+
+			return AnchorMin.X == AnchorMax.X ? MathF.Max(0f, OffsetMax.X - OffsetMin.X) : 0f;
 		}
+	}
+
+	private RichTextLayout GetLayout(ISpriteBatch batch)
+	{
+		var availableWidth = AvailableWidth;
+		var wrapWidth = AutoWrap && availableWidth > 0f ? availableWidth : 0f;
+		var containerWidth = availableWidth;
+
+		if (_layout is not null
+			&& ReferenceEquals(batch, _measuredBatch)
+			&& _measuredTextSize == TextSize
+			&& string.Equals(_measuredText, Text, StringComparison.Ordinal)
+			&& _measuredColor == TextColor
+			&& _measuredAutoWrap == AutoWrap
+			&& _measuredAlignment == TextAlignment
+			&& _measuredWrapWidth == wrapWidth
+			&& _measuredContainerWidth == containerWidth)
+		{
+			return _layout;
+		}
+
+		_layout = RichTextLayout.Build(
+			batch,
+			[RichTextSpan.Text(Text, TextColor)],
+			TextSize,
+			wrapWidth > 0f ? wrapWidth : null,
+			TextAlignment,
+			containerWidth > 0f ? containerWidth : null);
 
 		_measuredBatch = batch;
 		_measuredText = Text;
 		_measuredTextSize = TextSize;
-		_contentSize = batch.MeasureText(Text, TextSize);
-		_contentOffset = batch.MeasureTextOffset(Text, TextSize);
+		_measuredColor = TextColor;
+		_measuredAutoWrap = AutoWrap;
+		_measuredAlignment = TextAlignment;
+		_measuredWrapWidth = wrapWidth;
+		_measuredContainerWidth = containerWidth;
 
-		return _contentSize;
+		return _layout;
 	}
 }

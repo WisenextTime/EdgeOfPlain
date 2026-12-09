@@ -87,4 +87,73 @@ public sealed class LabelTests : IDisposable
 		Assert.InRange(label.Bounds.X + label.Bounds.Width / 2f, 639f, 641f);
 		Assert.InRange(label.Bounds.Y + label.Bounds.Height / 2f, 359f, 361f);
 	}
+
+	[Fact]
+	public void LabelWrapsTextWhenAutoWrapIsEnabled()
+	{
+		var recording = new RecordingSpriteBatch(_batch);
+		var label = new Label("aaaa bbbb") { TextSize = 24, AutoWrap = true };
+		label.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(_batch.MeasureText("aaaa ", 24).X, 80f));
+
+		label.Draw(recording);
+
+		Assert.Equal(2, recording.Texts.Count);
+		Assert.Equal("aaaa", recording.Texts[0].Content);
+		Assert.Equal("bbbb", recording.Texts[1].Content);
+		Assert.True(recording.Texts[1].Y > recording.Texts[0].Y);
+	}
+
+	[Fact]
+	public void LabelDoesNotWrapByDefault()
+	{
+		var recording = new RecordingSpriteBatch(_batch);
+		var label = new Label("aaaa bbbb") { TextSize = 24 };
+		label.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(_batch.MeasureText("aaaa ", 24).X, 80f));
+
+		label.Draw(recording);
+
+		var call = Assert.Single(recording.Texts);
+		Assert.Equal("aaaa bbbb", call.Content);
+	}
+
+	[Fact]
+	public void AutoWrappedLabelMeasuresMultilineContentSize()
+	{
+		var root = new UiRoot();
+		var label = new Label("aaaa bbbb") { TextSize = 24, AutoWrap = true };
+		var wrapWidth = _batch.MeasureText("aaaa ", 24).X;
+
+		root.Add(label);
+		label.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(wrapWidth, 200f));
+		root.Resize(new Vector2(1280f, 720f));
+
+		label.SetAligned(_batch, HorizontalAlignment.Left, VerticalAlignment.Top);
+
+		Assert.True(
+			label.Bounds.Height > _batch.MeasureText("A", 24).Y * 1.5f,
+			"The wrapped content must measure more than one line high.");
+	}
+
+	[Fact]
+	public void LabelAlignmentPlacesTextInsideBounds()
+	{
+		foreach (var alignment in new[] { TextAlignment.Left, TextAlignment.Center, TextAlignment.Right })
+		{
+			var recording = new RecordingSpriteBatch(_batch);
+			var label = new Label("abcd") { TextSize = 24, TextAlignment = alignment };
+			label.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(320f, 80f));
+
+			label.Draw(recording);
+
+			var width = _batch.MeasureText("abcd", 24).X;
+			var expected = alignment switch
+			{
+				TextAlignment.Left => 0f,
+				TextAlignment.Center => (320f - width) / 2f,
+				_ => 320f - width,
+			};
+
+			Assert.Equal(MathF.Round(expected), Assert.Single(recording.Texts).X);
+		}
+	}
 }

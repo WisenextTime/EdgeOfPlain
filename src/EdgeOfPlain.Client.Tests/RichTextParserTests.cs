@@ -20,7 +20,7 @@ public sealed class RichTextParserTests
 	[Fact]
 	public void ColorTagChangesFollowingTextUntilItCloses()
 	{
-		var spans = RichTextParser.Parse("a[red]b[/red]c");
+		var spans = RichTextParser.Parse("a[red]b[/]c");
 
 		Assert.Collection(
 			spans,
@@ -44,7 +44,7 @@ public sealed class RichTextParserTests
 	[Fact]
 	public void NestedColorsRestoreTheOuterColor()
 	{
-		var spans = RichTextParser.Parse("[red]a[skyblue]b[/skyblue]c[/red]d");
+		var spans = RichTextParser.Parse("[red]a[skyblue]b[/]c[/]d");
 
 		Assert.Collection(
 			spans,
@@ -62,6 +62,15 @@ public sealed class RichTextParserTests
 		Assert.Equal(ColorF.Red, spans[0].Color);
 		Assert.Equal(ColorF.White, spans[1].Color);
 		Assert.Equal("b", spans[1].Content);
+	}
+
+	[Fact]
+	public void CloseTagWithoutOpenColorStaysDefault()
+	{
+		var span = Assert.Single(RichTextParser.Parse("[/]x"));
+
+		Assert.Equal("x", span.Content);
+		Assert.Equal(ColorF.White, span.Color);
 	}
 
 	[Fact]
@@ -97,11 +106,11 @@ public sealed class RichTextParserTests
 	}
 
 	[Fact]
-	public void ClosingTagWithoutOpenColorStaysLiteral()
+	public void NamedClosingTagStaysLiteral()
 	{
-		var span = Assert.Single(RichTextParser.Parse("[/red]x"));
+		var span = Assert.Single(RichTextParser.Parse("[/green]x"));
 
-		Assert.Equal("[/red]x", span.Content);
+		Assert.Equal("[/green]x", span.Content);
 	}
 
 	[Fact]
@@ -131,7 +140,7 @@ public sealed class RichTextParserTests
 	[Fact]
 	public void ImageTagProducesAnImageSpan()
 	{
-		var spans = RichTextParser.Parse("a[img=icon_1]b");
+		var spans = RichTextParser.Parse("a<icon_1>b");
 
 		Assert.Collection(
 			spans,
@@ -141,11 +150,55 @@ public sealed class RichTextParserTests
 	}
 
 	[Fact]
+	public void ImageTagInsideColorKeepsTheColor()
+	{
+		var spans = RichTextParser.Parse("[red]a<heart>b[/]");
+
+		Assert.Collection(
+			spans,
+			span => Assert.Equal((RichTextSpanKind.Text, "a", ColorF.Red), (span.Kind, span.Content, span.Color)),
+			span => Assert.Equal((RichTextSpanKind.Image, "heart"), (span.Kind, span.Content)),
+			span => Assert.Equal((RichTextSpanKind.Text, "b", ColorF.Red), (span.Kind, span.Content, span.Color)));
+	}
+
+	[Fact]
 	public void ImageTagWithEmptyIdStaysLiteral()
 	{
-		var span = Assert.Single(RichTextParser.Parse("[img=]"));
+		var span = Assert.Single(RichTextParser.Parse("<>"));
 
-		Assert.Equal("[img=]", span.Content);
+		Assert.Equal("<>", span.Content);
+	}
+
+	[Fact]
+	public void ImageTagWithWhitespaceStaysLiteral()
+	{
+		var span = Assert.Single(RichTextParser.Parse("<heart beat>"));
+
+		Assert.Equal("<heart beat>", span.Content);
+	}
+
+	[Fact]
+	public void UnterminatedImageTagStaysLiteral()
+	{
+		var span = Assert.Single(RichTextParser.Parse("a<heart"));
+
+		Assert.Equal("a<heart", span.Content);
+	}
+
+	[Fact]
+	public void DoubleAngleIsAnEscapedAngle()
+	{
+		var span = Assert.Single(RichTextParser.Parse("<<heart>"));
+
+		Assert.Equal("<heart>", span.Content);
+	}
+
+	[Fact]
+	public void LegacyImageTagStaysLiteral()
+	{
+		var span = Assert.Single(RichTextParser.Parse("[img=heart]"));
+
+		Assert.Equal("[img=heart]", span.Content);
 	}
 
 	[Fact]
@@ -178,9 +231,54 @@ public sealed class RichTextParserTests
 	}
 
 	[Fact]
+	public void WhitespaceInsideColorTagIsIgnored()
+	{
+		var span = Assert.Single(RichTextParser.Parse("[ red ]x"));
+
+		Assert.Equal(ColorF.Red, span.Color);
+	}
+
+	[Fact]
+	public void EmptyTagStaysLiteral()
+	{
+		var span = Assert.Single(RichTextParser.Parse("a[]b"));
+
+		Assert.Equal("a[]b", span.Content);
+	}
+
+	[Fact]
+	public void UnclosedAngleStaysLiteral()
+	{
+		var span = Assert.Single(RichTextParser.Parse("1 < 2"));
+
+		Assert.Equal("1 < 2", span.Content);
+	}
+
+	[Fact]
+	public void ShortHexColorIsParsed()
+	{
+		var span = Assert.Single(RichTextParser.Parse("[#f80]x"));
+
+		Assert.Equal(new ColorF(0xFF, 0x88, 0x00, 0xFF), span.Color);
+	}
+
+	[Fact]
+	public void ToRawEscapesBrackets()
+	{
+		Assert.Equal("[[red]x", RichTextParser.ToRaw("[red]x"));
+	}
+
+	[Fact]
+	public void ToRawEscapesAnglesOnlyWhenIconsAreNotKept()
+	{
+		Assert.Equal("<heart>", RichTextParser.ToRaw("<heart>", keepIcon: true));
+		Assert.Equal("<<heart>", RichTextParser.ToRaw("<heart>", keepIcon: false));
+	}
+
+	[Fact]
 	public void ParseWithExplicitDefaultColorUsesIt()
 	{
-		var spans = RichTextParser.Parse("a[red]b[/red]c", ColorF.Blue);
+		var spans = RichTextParser.Parse("a[red]b[/]c", ColorF.Blue);
 
 		Assert.Equal(ColorF.Blue, spans[0].Color);
 		Assert.Equal(ColorF.Red, spans[1].Color);

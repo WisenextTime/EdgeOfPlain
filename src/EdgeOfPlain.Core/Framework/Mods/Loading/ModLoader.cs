@@ -129,7 +129,7 @@ public static class ModLoader
 		LoadRegistered();
 
 		ModAssetMounter.Seal(assets);
-		Globals.ModChecksum = ModChecksum.Compute(assets, LoadedMods, _packages);
+		Globals.ModChecksum = ModChecksum.Compute(ChecksumMods(), _packages);
 	}
 
 	internal static void LoadRegistered()
@@ -148,8 +148,8 @@ public static class ModLoader
 		ComponentManager.Seal();
 		CommandRegistry.Seal();
 		IconManager.Seal();
-		if (FileIO.TryGetMounted(FileIO.Assets, out var mounted) && mounted is ModFileSystem assets)
-			Globals.ModChecksum = ModChecksum.Compute(assets, LoadedMods, []);
+		if (FileIO.TryGetMounted(FileIO.Assets, out var mounted) && mounted is ModFileSystem)
+			Globals.ModChecksum = ModChecksum.Compute(ChecksumMods(), []);
 
 		LogUtils.Logger(typeof(ModLoader)).LogInformation(
 			"All mods finished loading: {Loaded} mod(s) loaded; load order: {Order}.",
@@ -250,6 +250,17 @@ public static class ModLoader
 		}
 
 		foreach (var mod in registered) _discovered.Add((mod, package));
+	}
+
+	private static IReadOnlyList<Mod> ChecksumMods()
+	{
+		if (_discovered.Count == 0) return LoadedMods;
+
+		var assetOnly = _discovered.Where(entry => !entry.Package.ContributesToChecksum)
+			.Select(entry => entry.Mod)
+			.ToHashSet();
+
+		return [.. LoadedMods.Where(mod => !assetOnly.Contains(mod))];
 	}
 
 	private static void DiscardContexts(int keepCount)
