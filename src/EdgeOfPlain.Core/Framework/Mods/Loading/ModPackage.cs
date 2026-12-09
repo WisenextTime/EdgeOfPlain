@@ -21,6 +21,9 @@ public sealed class ModPackage : IDisposable
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
 	private static readonly UPath _contentPath = new("/" + ModResourceLoader.TomlContentDirectory);
 
+	public static readonly string[] ChecksumExemptDirectories =
+		["Bundlers", "Textures", "Shaders", OverriderDirectoryName];
+
 	private readonly ZipFileSystem _zip;
 
 	private ModPackage(string modId, string zipPath, ZipFileSystem zip, IFileSystem assets, bool hasAssets,
@@ -32,7 +35,9 @@ public sealed class ModPackage : IDisposable
 		Assets = assets;
 		HasAssets = hasAssets;
 		HasAssemblies = ContainsAssemblies(zip);
-		HasContents = assets.DirectoryExists(_contentPath);
+		HasContents = assets.DirectoryExists(_contentPath)
+			|| overriders.Values.Any(overrider => overrider.DirectoryExists(_contentPath));
+		HasChecksumRelevantDirectories = ContainsChecksumRelevantDirectories(assets);
 		Overriders = overriders;
 		Info = info;
 	}
@@ -52,7 +57,9 @@ public sealed class ModPackage : IDisposable
 
 	public bool HasContents { get; }
 
-	public bool ContributesToChecksum => HasAssemblies || HasContents;
+	public bool HasChecksumRelevantDirectories { get; }
+
+	public bool ContributesToChecksum => HasAssemblies || HasContents || HasChecksumRelevantDirectories;
 
 	public static ModPackage Open(string zipPath) => Open(zipPath, null);
 
@@ -101,6 +108,19 @@ public sealed class ModPackage : IDisposable
 			zip.Dispose();
 			throw;
 		}
+	}
+
+	private static bool ContainsChecksumRelevantDirectories(IFileSystem assets)
+	{
+		if (!assets.DirectoryExists(UPath.Root)) return false;
+
+		foreach (var directory in assets.EnumerateDirectories(UPath.Root, "*", SearchOption.TopDirectoryOnly))
+		{
+			if (!ChecksumExemptDirectories.Contains(directory.GetName(), StringComparer.OrdinalIgnoreCase))
+				return true;
+		}
+
+		return false;
 	}
 
 	private static bool ContainsAssemblies(IFileSystem zip)

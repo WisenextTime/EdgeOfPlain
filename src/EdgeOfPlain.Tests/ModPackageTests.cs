@@ -109,6 +109,7 @@ public sealed class ModPackageTests
 		using var package = ModPackage.Open(zip);
 
 		Assert.True(package.HasContents);
+		Assert.True(package.HasChecksumRelevantDirectories);
 		Assert.False(package.HasAssemblies);
 		Assert.True(package.ContributesToChecksum);
 	}
@@ -123,6 +124,101 @@ public sealed class ModPackageTests
 
 		using var package = ModPackage.Open(zip);
 
+		Assert.False(package.HasContents);
+		Assert.False(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_DetectsContentsInOverriderDirectory()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Overrider/base/Contents/terrain.toml", "type = \"sand\""));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.False(package.HasAssets);
+		Assert.False(package.HasAssemblies);
+		Assert.True(package.HasContents);
+		Assert.True(package.ContributesToChecksum);
+		Assert.True(package.Overriders["base"].DirectoryExists(new UPath("/Contents")));
+	}
+
+	[Fact]
+	public void Open_OverriderWithoutContentsDoesNotContribute()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Overrider/base/a.txt", "override"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.False(package.HasContents);
+		Assert.False(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_ChecksumExemptDirectoriesOnly_DoesNotContribute()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Asset/Bundlers/zh-CN.ftl", "key = value"),
+			("Asset/Textures/a.png", "png"),
+			("Asset/Shaders/a.frag", "glsl"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.False(package.HasAssemblies);
+		Assert.False(package.HasContents);
+		Assert.False(package.HasChecksumRelevantDirectories);
+		Assert.False(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_CustomLoaderDirectory_Contributes()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Asset/Data/units.ini", "[unit]"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.True(package.HasChecksumRelevantDirectories);
+		Assert.False(package.HasContents);
+		Assert.True(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_MixedDirectories_ContributeWhenAnyIsNotExempt()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Asset/textures/a.png", "png"),
+			("Asset/Probe/units.ini", "[unit]"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.True(package.HasChecksumRelevantDirectories);
+		Assert.True(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_OverriderDirectoriesAreDetectedIndependently()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "a.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Overrider/base/a.txt", "override"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.Empty(package.Assets.EnumerateDirectories(UPath.Root, "*", SearchOption.TopDirectoryOnly));
+		Assert.False(package.HasChecksumRelevantDirectories);
 		Assert.False(package.HasContents);
 		Assert.False(package.ContributesToChecksum);
 	}
