@@ -21,8 +21,8 @@ public sealed class ModPackage : IDisposable
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
 	private static readonly UPath _contentPath = new("/" + ModResourceLoader.TomlContentDirectory);
 
-	public static readonly string[] ChecksumExemptDirectories =
-		["Bundlers", "Textures", "Shaders", OverriderDirectoryName];
+	private static readonly string[] _checksumExemptDirectories =
+		["Bundlers", "Textures", "Shaders"];
 
 	private readonly ZipFileSystem _zip;
 
@@ -116,7 +116,7 @@ public sealed class ModPackage : IDisposable
 
 		foreach (var directory in assets.EnumerateDirectories(UPath.Root, "*", SearchOption.TopDirectoryOnly))
 		{
-			if (!ChecksumExemptDirectories.Contains(directory.GetName(), StringComparer.OrdinalIgnoreCase))
+			if (!_checksumExemptDirectories.Contains(directory.GetName(), StringComparer.OrdinalIgnoreCase))
 				return true;
 		}
 
