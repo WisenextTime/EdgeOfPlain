@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource.Textures;
 using Xunit;
