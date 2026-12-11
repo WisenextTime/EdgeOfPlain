@@ -129,6 +129,8 @@ public sealed class RenderMetadataTests
 		Assert.Equal(0u, metadata.Layer);
 		Assert.Equal(ColorF.White, metadata.Color);
 		Assert.Null(metadata.Source);
+		Assert.Null(metadata.Animation);
+		Assert.Equal(0f, metadata.AnimationTime);
 		Assert.Null(metadata.Size);
 		Assert.Equal(Vector2.One, metadata.Scale);
 		Assert.Equal(0f, metadata.Rotation);

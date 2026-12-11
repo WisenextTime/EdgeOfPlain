@@ -353,15 +353,19 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 	private static Rectangle? ResolveSource(RenderMetadata metadata, TextureData? texture)
 	{
-		if (metadata.Source is not { } source) return texture?.Source;
+		var local = metadata.Animation is { } animation
+			? animation.GetFrame(metadata.AnimationTime)
+			: metadata.Source;
+
+		if (local is not { } source) return texture?.Source;
 
 		if (texture is null) return source;
 
-		return new Rectangle(
-			source.X + texture.Source.X,
-			source.Y + texture.Source.Y,
-			source.Width,
-			source.Height);
+		return source with
+		{
+			X = source.X + texture.Source.X,
+			Y = source.Y + texture.Source.Y
+		};
 	}
 
 	private static RectangleF Intersect(RectangleF left, RectangleF right)
