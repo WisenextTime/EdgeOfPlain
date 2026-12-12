@@ -86,6 +86,17 @@ public sealed class NetworkResilienceTests : IDisposable
 	}
 
 	[Fact]
+	public void IncompatibleProtocolVersionsAreRejectedWithAReason()
+	{
+		using var server = new ServerNetNode(0, 1, Checksum);
+		using var client = new RawClient(server.LocalPort, false, "EdgeOfPlain.Turns.0");
+		PumpUntil(() => client.Rejection != ConnectionRejection.None, server, client);
+		Assert.Equal(ConnectionRejection.ProtocolMismatch, client.Rejection);
+		Assert.False(client.Connected);
+		Assert.Equal(0, server.PendingConnectionCount);
+	}
+
+	[Fact]
 	public void LoadingTimeoutClosesClientsThatKeepTheirTransportAlive()
 	{
 		var time = new ManualNetworkTime();
@@ -225,7 +236,7 @@ public sealed class NetworkResilienceTests : IDisposable
 		public int Frames { get; private set; }
 		public ConnectionRejection Rejection { get; private set; }
 
-		public RawClient(int port, bool join)
+		public RawClient(int port, bool join, string? connectionKey = null)
 		{
 			var listener = new EventBasedNetListener();
 			listener.PeerConnectedEvent += peer =>
@@ -242,6 +253,8 @@ public sealed class NetworkResilienceTests : IDisposable
 					data.GetByte();
 					Rejection = TurnProtocol.ReadRejection(data);
 				}
+				else if (info.Reason == DisconnectReason.ConnectionRejected)
+					Rejection = ConnectionRejection.ProtocolMismatch;
 			};
 			listener.NetworkReceiveEvent += (_, reader, _, _) =>
 			{
@@ -259,7 +272,7 @@ public sealed class NetworkResilienceTests : IDisposable
 			};
 			_manager = new NetManager(listener);
 			_manager.Start();
-			_manager.Connect("127.0.0.1", port, TurnProtocol.ConnectionKey);
+			_manager.Connect("127.0.0.1", port, connectionKey ?? TurnProtocol.ConnectionKey);
 		}
 
 		public void Send(NetDataWriter writer) => _peer!.Send(writer, TurnProtocol.Channel, TurnProtocol.Delivery);

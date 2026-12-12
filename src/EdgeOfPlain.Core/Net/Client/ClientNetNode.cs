@@ -5,8 +5,10 @@ using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Snapshots;
+using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
 using LiteNetLib;
+using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Net.Client;
 
@@ -19,6 +21,8 @@ public sealed partial class ClientNetNode : INetNode
 	private long _nextFrameTick = TurnProtocol.FirstTick;
 	private long _nextSubmitTick = TurnProtocol.FirstTick;
 	private readonly string _name;
+	private readonly string _host;
+	private readonly int _port;
 	private bool _isDisposed;
 	private readonly NetworkOptions _options;
 	private long _joinStarted;
@@ -34,6 +38,8 @@ public sealed partial class ClientNetNode : INetNode
 		var modChecksum = checksum ?? Globals.ModChecksum
 			?? throw new InvalidOperationException("Load mods before joining a battle room.");
 		_name = playerName ?? Globals.PlayerName;
+		_host = host;
+		_port = port;
 		if (!BattleRoomOptions.IsValidPlayerName(_name, TurnProtocol.MaxStringCharacters))
 			throw new ArgumentException("Player name is empty or too large to send.", nameof(playerName));
 		Room = new BattleRoom(modChecksum);
@@ -52,6 +58,9 @@ public sealed partial class ClientNetNode : INetNode
 		{
 			if (!_manager.Start()) throw new InvalidOperationException("Cannot start the client network socket.");
 			_manager.Connect(host, port, TurnProtocol.ConnectionKey);
+			LogUtils.Logger<ClientNetNode>().LogInformation(
+				"connecting to {Host}:{Port} (local protocol v{Version})",
+				_host, _port, TurnProtocol.Version);
 		}
 		catch
 		{
@@ -375,6 +384,10 @@ public sealed partial class ClientNetNode : INetNode
 				DisconnectReason.DisconnectPeerCalled => ConnectionRejection.None,
 				_ => ConnectionRejection.ConnectionLost,
 			};
+		if (Rejection == ConnectionRejection.ProtocolMismatch)
+			LogUtils.Logger<ClientNetNode>().LogWarning(
+				"the server at {Host}:{Port} rejected the connection: network protocol mismatch (local protocol v{Version})",
+				_host, _port, TurnProtocol.Version);
 		ResetConnection();
 	}
 

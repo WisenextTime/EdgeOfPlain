@@ -75,6 +75,10 @@ public sealed partial class ServerNetNode : INetNode
 				request.Reject(TurnProtocol.Reject(ConnectionRejection.RoomFull));
 			else if (request.AcceptIfKey(TurnProtocol.ConnectionKey) is { } peer)
 				_pending.TryAdd(peer, _options.TimeProvider.GetTimestamp());
+			else
+				LogUtils.Logger<ServerNetNode>().LogWarning(
+					"rejected connection from {Endpoint}: network protocol mismatch (expected protocol v{Version})",
+					request.RemoteEndPoint, TurnProtocol.Version);
 		};
 		_listener.PeerConnectedEvent += OnConnected;
 		_listener.PeerDisconnectedEvent += OnDisconnected;
