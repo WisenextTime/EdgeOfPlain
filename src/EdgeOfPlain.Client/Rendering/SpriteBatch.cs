@@ -27,7 +27,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 	private readonly List<TextEntry> _texts = [];
 	private readonly Dictionary<uint, Text> _textCache = [];
 	private readonly Stack<RectangleF> _clips = [];
-	private static readonly HashSet<(SpriteAnimation Animation, UPath Texture)> _warnedAnimationFrames = [];
+	private static readonly HashSet<(string SpriteId, UPath TexturePath)> _warnedAnimationFrames = [];
 
 	private Vector2 _pixels;
 	private RectangleF? _cameraBounds;
@@ -354,7 +354,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 		return !IsOutside(quad);
 	}
 
-	private static Rectangle? ResolveSource(RenderMetadata metadata, TextureData? texture)
+	internal static Rectangle? ResolveSource(RenderMetadata metadata, TextureData? texture)
 	{
 		var local = metadata.Animation is { } animation
 			? animation.GetFrame(metadata.AnimationTime)
@@ -362,8 +362,8 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 		if (local is not { } source) return texture?.Source;
 
-		if (metadata.Animation is { } frameAnimation && texture is { } atlas)
-			source = ClampAnimationFrame(frameAnimation, source, atlas);
+		if (metadata.Animation is not null && texture is { } atlas)
+			source = ClampAnimationFrame(source, atlas);
 
 		if (texture is null) return source;
 
@@ -374,14 +374,14 @@ public sealed class SpriteBatch(IRenderTarget target)
 		};
 	}
 
-	private static Rectangle ClampAnimationFrame(SpriteAnimation animation, Rectangle frame, TextureData texture)
+	private static Rectangle ClampAnimationFrame(Rectangle frame, TextureData texture)
 	{
 		var bounds = new Rectangle(0, 0, texture.Source.Width, texture.Source.Height);
 		var clamped = Rectangle.Intersect(frame, bounds);
 
 		if (clamped == frame) return frame;
 
-		if (_warnedAnimationFrames.Add((animation, texture.Key)))
+		if (_warnedAnimationFrames.Add((texture.SpriteId, texture.TexturePath)))
 			LogUtils.Logger(typeof(SpriteBatch)).LogWarning(
 				"Animation frame {Frame} exceeds the bounds of sprite '{SpriteId}' in '{TexturePath}'; clamping to {ClampedFrame}.",
 				frame, texture.SpriteId, texture.TexturePath, clamped);

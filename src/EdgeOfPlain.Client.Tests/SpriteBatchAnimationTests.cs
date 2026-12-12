@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Reflection;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -89,13 +88,10 @@ public sealed class SpriteBatchAnimationTests
 	public void AnimationFrameIsOffsetByAtlasSprite()
 	{
 		var texture = CreateTexture(new Rectangle(68, 0, 64, 64));
-		var resolve = typeof(SpriteBatch).GetMethod("ResolveSource", BindingFlags.NonPublic | BindingFlags.Static);
-		Assert.NotNull(resolve);
 
 		var animation = new SpriteAnimation([new Rectangle(16, 0, 16, 16)], frameDuration: 0.25f);
-		var source = (Rectangle?)resolve.Invoke(
-			null,
-			[new RenderMetadata { Animation = animation, AnimationTime = 0f }, texture]);
+		var source = SpriteBatch.ResolveSource(
+			new RenderMetadata { Animation = animation, AnimationTime = 0f }, texture);
 
 		Assert.Equal(new Rectangle(84, 0, 16, 16), source);
 	}
@@ -104,34 +100,18 @@ public sealed class SpriteBatchAnimationTests
 	public void AnimationFrameIsClampedToTheSpriteBounds()
 	{
 		var texture = CreateTexture(new Rectangle(68, 0, 64, 64));
-		var resolve = typeof(SpriteBatch).GetMethod("ResolveSource", BindingFlags.NonPublic | BindingFlags.Static);
-		Assert.NotNull(resolve);
 
 		var animation = new SpriteAnimation([new Rectangle(60, 0, 16, 16)], frameDuration: 0.25f);
-		var source = (Rectangle?)resolve.Invoke(
-			null,
-			[new RenderMetadata { Animation = animation, AnimationTime = 0f }, texture]);
+		var source = SpriteBatch.ResolveSource(
+			new RenderMetadata { Animation = animation, AnimationTime = 0f }, texture);
 
 		Assert.Equal(new Rectangle(128, 0, 4, 16), source);
 	}
 
 	private static TextureData CreateTexture(Rectangle source)
-	{
-		var constructor = typeof(TextureData).GetConstructor(
-			BindingFlags.NonPublic | BindingFlags.Instance,
-			binder: null,
-			[typeof(UPath), typeof(string), typeof(UPath), typeof(Rectangle), typeof(RectangleF)],
-			modifiers: null);
-
-		Assert.NotNull(constructor);
-
-		return (TextureData)constructor.Invoke(
-			[
-				TextureData.MakeKey(new UPath("/atlas"), "frame"),
-				"frame",
-				new UPath("/atlas"),
-				source,
-				new RectangleF(source.X / 512f, source.Y / 512f, source.Width / 512f, source.Height / 512f)
-			]);
-	}
+		=> new("frame", new UPath("/atlas"), source, new RectangleF(
+			source.X / 512f,
+			source.Y / 512f,
+			source.Width / 512f,
+			source.Height / 512f));
 }
