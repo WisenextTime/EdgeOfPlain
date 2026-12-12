@@ -100,6 +100,21 @@ public sealed class SpriteBatchAnimationTests
 		Assert.Equal(new Rectangle(84, 0, 16, 16), source);
 	}
 
+	[Fact]
+	public void AnimationFrameIsClampedToTheSpriteBounds()
+	{
+		var texture = CreateTexture(new Rectangle(68, 0, 64, 64));
+		var resolve = typeof(SpriteBatch).GetMethod("ResolveSource", BindingFlags.NonPublic | BindingFlags.Static);
+		Assert.NotNull(resolve);
+
+		var animation = new SpriteAnimation([new Rectangle(60, 0, 16, 16)], frameDuration: 0.25f);
+		var source = (Rectangle?)resolve.Invoke(
+			null,
+			[new RenderMetadata { Animation = animation, AnimationTime = 0f }, texture]);
+
+		Assert.Equal(new Rectangle(128, 0, 4, 16), source);
+	}
+
 	private static TextureData CreateTexture(Rectangle source)
 	{
 		var constructor = typeof(TextureData).GetConstructor(

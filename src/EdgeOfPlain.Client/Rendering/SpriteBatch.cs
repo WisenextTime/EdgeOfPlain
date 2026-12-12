@@ -5,6 +5,8 @@ using System.Numerics;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Utils;
+using Microsoft.Extensions.Logging;
 using SFML.Graphics;
 using SFML.System;
 using Zio;
@@ -25,6 +27,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 	private readonly List<TextEntry> _texts = [];
 	private readonly Dictionary<uint, Text> _textCache = [];
 	private readonly Stack<RectangleF> _clips = [];
+	private static readonly HashSet<(SpriteAnimation Animation, UPath Texture)> _warnedAnimationFrames = [];
 
 	private Vector2 _pixels;
 	private RectangleF? _cameraBounds;
@@ -359,6 +362,9 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 		if (local is not { } source) return texture?.Source;
 
+		if (metadata.Animation is { } frameAnimation && texture is { } atlas)
+			source = ClampAnimationFrame(frameAnimation, source, atlas);
+
 		if (texture is null) return source;
 
 		return source with
@@ -366,6 +372,21 @@ public sealed class SpriteBatch(IRenderTarget target)
 			X = source.X + texture.Source.X,
 			Y = source.Y + texture.Source.Y
 		};
+	}
+
+	private static Rectangle ClampAnimationFrame(SpriteAnimation animation, Rectangle frame, TextureData texture)
+	{
+		var bounds = new Rectangle(0, 0, texture.Source.Width, texture.Source.Height);
+		var clamped = Rectangle.Intersect(frame, bounds);
+
+		if (clamped == frame) return frame;
+
+		if (_warnedAnimationFrames.Add((animation, texture.Key)))
+			LogUtils.Logger(typeof(SpriteBatch)).LogWarning(
+				"Animation frame {Frame} exceeds the bounds of sprite '{SpriteId}' in '{TexturePath}'; clamping to {ClampedFrame}.",
+				frame, texture.SpriteId, texture.TexturePath, clamped);
+
+		return clamped;
 	}
 
 	private static RectangleF Intersect(RectangleF left, RectangleF right)

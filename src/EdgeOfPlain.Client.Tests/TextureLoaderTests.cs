@@ -176,6 +176,20 @@ public sealed class TextureLoaderTests : IDisposable
 		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/OutOfRange_0", "main"), out _));
 	}
 
+	[Fact]
+	public void LoadSkipsAtlasesWhenTheDirectoryHasNoPng()
+	{
+		var directory = new UPath($"/assets/{Namespace}/Textures/Atlases");
+		_root.Write("Textures/Atlases/Only.atlas", TestAssets.OnePixelAtlas);
+
+		TextureLoader.Load(new ModResourceDirectory(
+			directory,
+			new ModInfo(Namespace, new Version(1, 0, 0)),
+			[$"{directory}/Only.atlas"]));
+
+		Assert.Empty(ClientAssetsManager.Textures);
+	}
+
 	private static ModResourceDirectory CreateDirectory(params string[] additionalFiles)
 	{
 		var files = new List<UPath>

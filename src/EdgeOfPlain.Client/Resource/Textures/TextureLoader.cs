@@ -32,7 +32,20 @@ public static class TextureLoader
 			if (HasExtension(file, ".png"))
 				images[WithoutExtension(file)] = file;
 
-		if (images.Count == 0) return;
+		if (images.Count == 0)
+		{
+			var atlasCount = 0;
+			foreach (var file in directory.Files)
+				if (HasExtension(file, ".atlas"))
+					atlasCount++;
+
+			if (atlasCount > 0)
+				LogUtils.Logger(typeof(TextureLoader)).LogWarning(
+					"Directory '{DirectoryPath}' contains {AtlasCount} texture atlas(es) but no png images; the atlases were skipped.",
+					directory.Path, atlasCount);
+
+			return;
+		}
 
 		var used = new HashSet<UPath>(UPathComparer.OrdinalIgnoreCase);
 
