@@ -105,13 +105,14 @@ public sealed class SpriteBatchAnimationTests
 		var constructor = typeof(TextureData).GetConstructor(
 			BindingFlags.NonPublic | BindingFlags.Instance,
 			binder: null,
-			[typeof(string), typeof(UPath), typeof(Rectangle), typeof(RectangleF)],
+			[typeof(UPath), typeof(string), typeof(UPath), typeof(Rectangle), typeof(RectangleF)],
 			modifiers: null);
 
 		Assert.NotNull(constructor);
 
 		return (TextureData)constructor.Invoke(
 			[
+				TextureData.MakeKey(new UPath("/atlas"), "frame"),
 				"frame",
 				new UPath("/atlas"),
 				source,

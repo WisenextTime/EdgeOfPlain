@@ -273,7 +273,7 @@ public sealed class TileRenderer : IDisposable
 		if (tile.Tileset is null)
 			throw new InvalidOperationException($"Tile ({tileX},{tileY}) has no tileset material.");
 
-		var textureKey = tile.Tileset.TextureKey;
+		var textureKey = TextureData.NormalizeKey(tile.Tileset.TextureKey);
 
 		if (!_materialsByTexture.TryGetValue(textureKey, out var material))
 		{

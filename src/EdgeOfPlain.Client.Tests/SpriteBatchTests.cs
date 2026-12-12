@@ -1,10 +1,13 @@
 using System;
+using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
+using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Graphics;
 using SFML.System;
 using Xunit;
+using Zio;
 
 namespace EdgeOfPlain.Client.Tests;
 
@@ -286,5 +289,24 @@ public sealed class SpriteBatchTests : IDisposable
 
 		Assert.Equal(100f, target.GetView().Size.X, 3);
 		Assert.Equal(100f, target.GetView().Size.Y, 3);
+	}
+
+	[Fact]
+	public void ResolvesTheMainSpriteWhenTheKeyHasNoSpriteId()
+	{
+		var key = TextureData.MakeKey("/assets/probe/Tiles/Test", "main");
+
+		ClientAssetsManager.Add(
+			key,
+			new TextureData(
+				key,
+				"main",
+				"/assets/probe/Tiles/Test.png",
+				new Rectangle(0, 0, 1, 1),
+				new RectangleF(0, 0, 1, 1)));
+
+		var resolved = SpriteBatch.ResolveTexture(new UPath("/assets/probe/Tiles/Test"));
+
+		Assert.Equal(key.FullName, resolved.Key.FullName);
 	}
 }

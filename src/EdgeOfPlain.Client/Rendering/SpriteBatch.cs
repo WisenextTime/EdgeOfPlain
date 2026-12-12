@@ -469,7 +469,8 @@ public sealed class SpriteBatch(IRenderTarget target)
 		return text;
 	}
 
-	private static TextureData ResolveTexture(UPath key) => ClientAssetsManager.Get<TextureData>(key);
+	internal static TextureData ResolveTexture(UPath key)
+		=> ClientAssetsManager.Get<TextureData>(TextureData.NormalizeKey(key));
 
 	private static Shader ResolveShader(UPath path) => ClientAssetsManager.Get<Shader>(path);
 

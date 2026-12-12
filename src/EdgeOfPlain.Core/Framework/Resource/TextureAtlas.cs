@@ -8,6 +8,9 @@ namespace EdgeOfPlain.Core.Framework.Resource;
 
 public sealed class TextureAtlas
 {
+	[TomlPropertyName("pages")]
+	public List<string> Pages { get; set; } = [];
+
 	[TomlRequired]
 	[TomlPropertyName("sprite")]
 	public List<SpriteData> Sprites { get; set; } = [];
@@ -28,5 +31,7 @@ public sealed class TextureAtlas
 		public int Width { get; set; }
 		[TomlRequired]
 		public int Height { get; set; }
+		[TomlPropertyName("page")]
+		public int Page { get; set; }
 	}
 }

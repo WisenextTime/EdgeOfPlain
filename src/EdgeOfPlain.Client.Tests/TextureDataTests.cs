@@ -29,4 +29,14 @@ public sealed class TextureDataTests
 		Assert.Equal(new RectangleF(0.25f, 0.5f, 0.5f, 0.75f), data.Uv);
 		Assert.Equal(new Vector2(16, 32), data.Size);
 	}
+
+	[Theory]
+	[InlineData("/assets/base/Tiles/a", "/assets/base/Tiles/a#main")]
+	[InlineData("/assets/base/Tiles/a.png", "/assets/base/Tiles/a#main")]
+	[InlineData("/assets/base/Tiles/a.PNG", "/assets/base/Tiles/a#main")]
+	[InlineData("/assets/base/Tiles/a#icon", "/assets/base/Tiles/a#icon")]
+	[InlineData("/assets/base/Tiles/a.png#icon", "/assets/base/Tiles/a#icon")]
+	[InlineData("/assets/base/Tiles/a#", "/assets/base/Tiles/a#main")]
+	public void NormalizeKeyAddsTheMainSpriteWhenMissing(string input, string expected)
+		=> Assert.Equal(expected, TextureData.NormalizeKey(input).FullName);
 }

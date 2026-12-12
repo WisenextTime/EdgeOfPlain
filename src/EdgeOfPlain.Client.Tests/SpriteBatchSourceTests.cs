@@ -16,13 +16,19 @@ public sealed class SpriteBatchSourceTests
 		var constructor = typeof(TextureData).GetConstructor(
 			BindingFlags.NonPublic | BindingFlags.Instance,
 			binder: null,
-			[typeof(string), typeof(UPath), typeof(Rectangle), typeof(RectangleF)],
+			[typeof(UPath), typeof(string), typeof(UPath), typeof(Rectangle), typeof(RectangleF)],
 			modifiers: null);
 
 		Assert.NotNull(constructor);
 
 		var texture = (TextureData)constructor.Invoke(
-			["buttonHover", new UPath("/atlas"), new Rectangle(68, 0, 64, 64), new RectangleF(68f / 512f, 0f, 64f / 512f, 64f / 256f)]);
+			[
+				TextureData.MakeKey(new UPath("/atlas"), "buttonHover"),
+				"buttonHover",
+				new UPath("/atlas"),
+				new Rectangle(68, 0, 64, 64),
+				new RectangleF(68f / 512f, 0f, 64f / 512f, 64f / 256f)
+			]);
 
 		var resolve = typeof(SpriteBatch).GetMethod("ResolveSource", BindingFlags.NonPublic | BindingFlags.Static);
 		Assert.NotNull(resolve);

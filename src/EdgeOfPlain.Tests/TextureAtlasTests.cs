@@ -25,4 +25,34 @@ public sealed class TextureAtlasTests
 	{
 		Assert.Throws<TomlException>(() => TextureAtlas.Parse(""));
 	}
+
+	[Fact]
+	public void ParsesPagesAndPerSpritePageIndex()
+	{
+		var atlas = TextureAtlas.Parse("""
+		                                pages = ["atlas_0.png", "atlas_1.png"]
+
+		                                [[sprite]]
+		                                id = "second"
+		                                page = 1
+		                                x = 0
+		                                y = 0
+		                                width = 2
+		                                height = 3
+		                                """);
+
+		Assert.Equal(new[] { "atlas_0.png", "atlas_1.png" }, atlas.Pages);
+
+		var sprite = Assert.Single(atlas.Sprites);
+		Assert.Equal(1, sprite.Page);
+	}
+
+	[Fact]
+	public void DefaultsToNoPagesAndPageZero()
+	{
+		var atlas = TextureAtlas.Parse(CoreAssets.Content.ReadAllText(new UPath("/Textures/Tiles/testTile.atlas")));
+
+		Assert.Empty(atlas.Pages);
+		Assert.Equal(0, atlas.Sprites[0].Page);
+	}
 }
