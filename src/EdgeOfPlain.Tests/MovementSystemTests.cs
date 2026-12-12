@@ -28,7 +28,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		var start = V(16f, 16f);
 		var goal = V(7 * 32f + 16f, 7 * 32f + 16f);
 
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = start }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = start }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -57,11 +57,10 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
-			new TransformComponent { Position = V(4 * 32f + 16f, 4 * 32f + 16f) },
-			1));
+			new TransformComponent { Position = V(4 * 32f + 16f, 4 * 32f + 16f) }));
 		game.Step();
 
 		var a = UnitsNear(game, V(16f, 16f)).Single();
@@ -109,8 +108,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
-			new TransformComponent { Position = start, Rotation = (Fixed64)MathF.PI },
-			1));
+			new TransformComponent { Position = start, Rotation = (Fixed64)MathF.PI }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -150,8 +148,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
-			new TransformComponent { Position = start, Rotation = (Fixed64)(MathF.PI / 2) },
-			1));
+			new TransformComponent { Position = start, Rotation = (Fixed64)(MathF.PI / 2) }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -187,8 +184,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		};
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
-			new TransformComponent { Position = V(16f, 16f), Rotation = (Fixed64)MathF.PI },
-			1));
+			new TransformComponent { Position = V(16f, 16f), Rotation = (Fixed64)MathF.PI }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -226,7 +222,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -262,8 +258,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		{
 			game.Commands.Enqueue(new SpawnEntityCommand(
 				def,
-				new TransformComponent { Position = V(col * 32f + 16f, row * 32f + 16f) },
-				1));
+				new TransformComponent { Position = V(col * 32f + 16f, row * 32f + 16f) }));
 		}
 
 		game.Step();
@@ -295,7 +290,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -313,8 +308,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		var blocked = V(3 * 32f + 16f, 3 * 32f + 16f);
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			new BuildingDef("tower") { MaxHealth = 100, Collision = new Footprint(0, 0, 0, 0) },
-			new TransformComponent { Position = blocked },
-			1));
+			new TransformComponent { Position = blocked }));
 		game.Step();
 
 		Pathfinding.ComputePath(game.World, handle);

@@ -21,6 +21,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 	public bool IsPaused { get; private set; }
 	public CommandBus Commands { get; } = new();
 	public CoreCommandDispatcher Dispatcher { get; }
+	public PlayerTable Players { get; } = new();
 
 	public void Pause()
 	{
@@ -35,6 +36,17 @@ public sealed class GameCore : IDisposable, ICommandSink
 	}
 
 	public IReadOnlyList<GameWorld> Worlds => _worlds;
+
+	public void SetPlayerTeam(int playerId, int team) => Players.SetTeam(playerId, team);
+
+	public bool TryGetPlayerTeam(int playerId, out int team) => Players.TryGetTeam(playerId, out team);
+
+	public int GetPlayerTeam(int playerId) => Players.GetTeam(playerId);
+
+	public PlayerData GetOrCreatePlayer(int playerId) => Players.GetOrCreate(playerId);
+
+	public bool TryGetPlayer(int playerId, [NotNullWhen(true)] out PlayerData? player) =>
+		Players.TryGet(playerId, out player);
 
 	public GameWorld CreateWorld(WorldKey key, GameMap map)
 	{
@@ -122,6 +134,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		_worlds.Clear();
 		_byKey.Clear();
 		Commands.Clear();
+		Players.Clear();
 	}
 
 	private static WorldKey RequireWorldKey(IWorldScopedCommand scoped, ICommand command)

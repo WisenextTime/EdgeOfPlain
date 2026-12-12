@@ -61,7 +61,6 @@ public sealed partial class ClientNetNode : INetNode
 	}
 
 	public int? PlayerId { get; private set; }
-	public int Team { get; private set; }
 	public int PlayerCount => Room.Players.Count;
 	public BattleRoom Room { get; }
 	public ConnectionRejection Rejection { get; private set; }
@@ -264,6 +263,12 @@ public sealed partial class ClientNetNode : INetNode
 		return true;
 	}
 
+	private void SyncPlayers()
+	{
+		if (_boundCore is null) return;
+		foreach (var player in Room.Players) _boundCore.GetOrCreatePlayer(player.Id).Team = player.Team;
+	}
+
 	private void OnReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliveryMethod)
 	{
 		try
@@ -289,9 +294,9 @@ public sealed partial class ClientNetNode : INetNode
 					var roster = TurnProtocol.ReadRoster(reader, Room.Options);
 					var me = Array.FindIndex(roster.Players, player => player.Id == PlayerId.Value);
 					TurnProtocol.Require(me >= 0 && roster.Players[me].Name == _name);
-					Team = roster.Players[me].Team;
 					Room.SetPlayers(roster.Players);
 					Room.AdministratorId = roster.AdministratorId;
+					SyncPlayers();
 					break;
 				case TurnMessage.MapInfo when Room.State == BattleRoomState.Lobby && PlayerId is not null:
 					var info = TurnProtocol.ReadMapInfo(reader);
@@ -387,7 +392,6 @@ public sealed partial class ClientNetNode : INetNode
 		Status = _isDisposed ? ClientConnectionStatus.Disposed : ClientConnectionStatus.Disconnected;
 		_server = null;
 		PlayerId = null;
-		Team = 0;
 		Room.Reset();
 		PendingMapKey = null;
 		_pendingMapInfo = default;

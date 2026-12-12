@@ -463,7 +463,7 @@ public sealed partial class ServerNetNode : INetNode
 		var active = _slots.Where(slot => slot.Active).OrderBy(slot => slot.Id).ToArray();
 		var commands = new PlayerCommands[active.Length];
 		for (var i = 0; i < active.Length; i++)
-			commands[i] = new PlayerCommands(active[i].Id, active[i].Team,
+			commands[i] = new PlayerCommands(active[i].Id,
 				_submissions.GetValueOrDefault(active[i].Id) ?? _emptyPayload);
 		Broadcast(TurnProtocol.Frame(new TurnFrame(NextTick, commands)));
 		_submissions.Clear();

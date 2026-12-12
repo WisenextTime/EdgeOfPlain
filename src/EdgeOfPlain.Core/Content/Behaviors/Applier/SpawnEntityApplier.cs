@@ -15,7 +15,7 @@ public sealed class SpawnEntityApplier : ICommandApplier<SpawnEntityCommand>
 	{
 		var entity = ComponentManager.CreateEntity(world, command.Definition);
 		entity.Set(command.Transform);
-		entity.Set(new TeamComponent(command.Team, command.PlayerId));
+		entity.Set(new OwnerComponent(command.PlayerId));
 		entity.Set(MoveTypeComponent.CreateComponent(command.Definition));
 		UnitRegistry.GetOrCreate(world).Register(entity);
 

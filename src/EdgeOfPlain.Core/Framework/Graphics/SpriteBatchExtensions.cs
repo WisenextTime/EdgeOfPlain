@@ -55,7 +55,7 @@ public static class SpriteBatchExtensions
 		float thickness = 1f)
 	{
 		ArgumentNullException.ThrowIfNull(batch);
-		ArgumentOutOfRangeException.ThrowIfNegative(thickness, nameof(thickness));
+		ArgumentOutOfRangeException.ThrowIfNegative(thickness);
 
 		batch.DrawText(text, size, x, y, layer, color, new TextOutline(thickness, outlineColor));
 	}

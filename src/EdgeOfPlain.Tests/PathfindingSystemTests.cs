@@ -20,7 +20,7 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -47,7 +47,7 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 0)
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) })
 		{
 			PlayerId = 7,
 		});
@@ -84,7 +84,7 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Step();
 
 		var entity = SingleEntity(game);
@@ -111,7 +111,7 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
-		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }, 1));
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
 		game.Step();
 
 		var entity = SingleEntity(game);

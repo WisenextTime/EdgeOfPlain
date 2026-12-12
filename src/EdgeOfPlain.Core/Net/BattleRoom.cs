@@ -38,16 +38,7 @@ public sealed class BattleRoom
 		return null;
 	}
 
-	internal void AddPlayer(int id, string name, int team, RoomPlayerKind kind)
-		=> _players.Add(new RoomPlayer(id, name, team, kind));
-
 	internal void RemovePlayer(int id) => _players.RemoveAll(player => player.Id == id);
-
-	internal void SetTeam(int id, int team)
-	{
-		var index = _players.FindIndex(player => player.Id == id);
-		if (index >= 0) _players[index] = _players[index] with { Team = team };
-	}
 
 	internal void SetPlayers(IEnumerable<RoomPlayer> players)
 	{

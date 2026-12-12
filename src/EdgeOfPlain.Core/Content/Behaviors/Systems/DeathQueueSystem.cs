@@ -14,7 +14,7 @@ public class EntityDeathQueueSystem : IQueueSystem
 		{
 			if (health.Health > 0) return;
 			if (!world.TryGetId(handle, out var id)) return;
-			world.Enqueue(new DeleteEntityCommand(id) { PlayerId = TeamComponent.Unassigned });
+			world.Enqueue(new DeleteEntityCommand(id) { PlayerId = OwnerComponent.Unassigned });
 		});
 	}
 }

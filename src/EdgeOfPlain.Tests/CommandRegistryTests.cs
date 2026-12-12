@@ -42,7 +42,7 @@ public sealed class CommandRegistryTests : IDisposable
 		ComponentManager.Reset();
 		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TeamComponent.CreateComponent, "test");
+		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
 		ComponentManager.Seal();
 	}

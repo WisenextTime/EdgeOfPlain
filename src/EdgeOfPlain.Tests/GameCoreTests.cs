@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
+using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
@@ -22,7 +23,7 @@ public sealed class GameCoreTests
 		ComponentManager.Reset();
 		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TeamComponent.CreateComponent, "test");
+		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
 		ComponentManager.Seal();
 	}
@@ -74,7 +75,7 @@ public sealed class GameCoreTests
 		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
 		var transform = new TransformComponent { Position = new Vector2d((Fixed64)1, (Fixed64)1) };
 
-		core.Enqueue(new SpawnEntityCommand(def, transform, 0) { WorldKey = new WorldKey(2) });
+		core.Enqueue(new SpawnEntityCommand(def, transform) { WorldKey = new WorldKey(2) });
 		core.Step();
 
 		Assert.Equal(0, first.World.Size);
@@ -106,7 +107,7 @@ public sealed class GameCoreTests
 		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
 
 		Assert.Throws<InvalidOperationException>(() =>
-			core.Enqueue(new SpawnEntityCommand(def, new TransformComponent(), 0)));
+			core.Enqueue(new SpawnEntityCommand(def, new TransformComponent())));
 	}
 
 	[Fact]
@@ -136,9 +137,68 @@ public sealed class GameCoreTests
 		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
 
 		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
-		var command = new SpawnEntityCommand(def, new TransformComponent(), 0) { WorldKey = new WorldKey(7) };
+		var command = new SpawnEntityCommand(def, new TransformComponent()) { WorldKey = new WorldKey(7) };
 
 		Assert.Throws<InvalidOperationException>(() => core.Enqueue(command));
+	}
+
+	[Fact]
+	public void PlayerDataIsLookedUpByPlayerId()
+	{
+		using var core = new GameCore();
+		var data = core.GetOrCreatePlayer(7);
+		core.SetPlayerTeam(7, 2);
+
+		Assert.Same(data, core.GetOrCreatePlayer(7));
+		Assert.Equal(2, data.Team);
+		Assert.Equal(2, core.GetPlayerTeam(7));
+		Assert.True(core.TryGetPlayerTeam(7, out var team));
+		Assert.Equal(2, team);
+		Assert.True(core.TryGetPlayer(7, out var player));
+		Assert.Same(data, player);
+
+		core.SetPlayerTeam(7, 5);
+		Assert.Equal(5, data.Team);
+		Assert.Equal(5, core.GetPlayerTeam(7));
+
+		var other = core.GetOrCreatePlayer(8);
+		Assert.Equal(PlayerData.UnassignedTeam, other.Team);
+		Assert.Equal(PlayerData.UnassignedTeam, core.GetPlayerTeam(8));
+		Assert.False(core.TryGetPlayerTeam(8, out _));
+		Assert.False(core.TryGetPlayerTeam(-1, out _));
+		Assert.False(core.TryGetPlayer(-1, out _));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(1, -1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(-1, 1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.GetOrCreatePlayer(-1));
+	}
+
+	[Fact]
+	public void UnitOwnershipResolvesTeamThroughTheCoreTable()
+	{
+		using var core = new GameCore();
+		var game = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4)));
+		game.Dispatcher.Register(new SpawnEntityApplier());
+
+		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
+		core.Enqueue(new SpawnEntityCommand(def, new TransformComponent())
+		{
+			PlayerId = 7,
+			WorldKey = new WorldKey(1),
+		});
+		core.Step();
+
+		var entity = default(Entity);
+		game.World.Query(new QueryDescription().WithAll<OwnerComponent>(),
+			(Entity candidate, ref OwnerComponent _) => entity = candidate);
+		var owner = entity.Get<OwnerComponent>();
+		Assert.Equal(7, owner.PlayerId);
+
+		core.SetPlayerTeam(7, 1);
+		Assert.Equal(1, core.GetOrCreatePlayer(owner.PlayerId).Team);
+		Assert.Equal(1, core.GetPlayerTeam(owner.PlayerId));
+		core.SetPlayerTeam(7, 0);
+		Assert.Equal(0, core.GetOrCreatePlayer(owner.PlayerId).Team);
+		Assert.Equal(0, core.GetPlayerTeam(owner.PlayerId));
 	}
 
 	[Fact]

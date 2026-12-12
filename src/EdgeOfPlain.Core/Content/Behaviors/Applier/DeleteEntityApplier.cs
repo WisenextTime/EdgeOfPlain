@@ -14,7 +14,7 @@ public sealed class DeleteEntityApplier : ICommandApplier<DeleteEntityCommand>
 		var units = UnitRegistry.GetOrCreate(world);
 		if (!units.TryResolve(world, command.Target, out var entity)) return;
 		if (command.PlayerId >= 0 &&
-			(!entity.TryGet<TeamComponent>(out var owner) || owner.PlayerId != command.PlayerId)) return;
+			(!entity.TryGet<OwnerComponent>(out var owner) || owner.PlayerId != command.PlayerId)) return;
 
 		var handle = new EntityHandle(entity);
 		var pathfinding = WorldPathfinding.TryGet(world);

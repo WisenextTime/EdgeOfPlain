@@ -12,6 +12,7 @@ using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Net.Ai;
 using EdgeOfPlain.Core.Net.Client;
 using EdgeOfPlain.Core.Net.Server;
+using FixedMathSharp;
 using LiteNetLib.Utils;
 using Xunit;
 // ReSharper disable AccessToDisposedClosure
@@ -27,7 +28,6 @@ public sealed class NetTurnTests : IDisposable
 	{
 		CommandRegistry.Reset();
 		CommandRegistry.RegisterApplier(new BytesApplier());
-		CommandRegistry.RegisterApplier(new TeamProbeApplier());
 		CommandRegistry.Seal();
 	}
 
@@ -315,39 +315,19 @@ public sealed class NetTurnTests : IDisposable
 	}
 
 	[Fact]
-	public void FrameTeamsAreAssignedToTeamCommands()
+	public void BindGameCoreSeedsPlayerTeamsFromTheRoster()
 	{
-		var time = new ManualNetworkTime();
-		var options = new NetworkOptions { TimeProvider = time };
-		using var server = new ServerNetNode(0, checksum: _checksum, networkOptions: options);
-		using var first = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Alice", options);
-		using var second = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Bob", options);
+		using var server = new ServerNetNode(0, checksum: _checksum);
+		using var first = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Alice");
+		using var second = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Bob");
 		PumpUntil(() => first.Room.Players.Count == 2 && second.Room.Players.Count == 2, server, first, second);
-		Assert.True((first.Team, second.Team) is (0, 1) or (1, 0));
 
-		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => first.PendingMap is not null && second.PendingMap is not null, server, first, second);
-		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value));
-		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value));
-		first.MarkWorldReady(firstWorld);
-		second.MarkWorldReady(secondWorld);
-		PumpUntil(() => first.IsStarted && second.IsStarted, server, first, second);
+		using var core = new GameCore();
+		first.BindGameCore(core, Fixed64.One / 10);
 
-		var input = new NetworkCommandInput();
-		input.Add(new TeamProbeCommand());
-		var payload = input.Flush(ushort.MaxValue);
-		first.Submit(1, payload);
-		second.Submit(1, payload);
-		NetworkTestSession.PumpFor(TimeSpan.FromMilliseconds(40), server, first, second);
-		time.Advance(TimeSpan.FromMilliseconds(150));
-		PumpUntil(() => first.AvailableFrames > 0 && second.AvailableFrames > 0, server, first, second);
-
-		Assert.True(first.TryDequeueFrame(out var frame));
-		var sink = new CapturingSink();
-		NetworkCommands.Enqueue(frame, sink);
-		Assert.Equal(2, sink.Commands.Count);
-		Assert.Equal(frame.Players[0].Team, ((TeamProbeCommand)sink.Commands[0]).Team);
-		Assert.Equal(frame.Players[1].Team, ((TeamProbeCommand)sink.Commands[1]).Team);
+		foreach (var player in first.Room.Players)
+			Assert.Equal(player.Team, core.GetPlayerTeam(player.Id));
+		Assert.Equal(PlayerData.UnassignedTeam, core.GetPlayerTeam(99));
 	}
 
 	[Fact]
@@ -362,26 +342,6 @@ public sealed class NetTurnTests : IDisposable
 		Assert.NotNull(client.PendingMap);
 		Assert.Equal(3, client.PendingMap!.Value.Width);
 		Assert.Equal(2, client.PendingMap.Value.Height);
-	}
-
-	private struct TeamProbeCommand : INetSerializable, ITeamCommand
-	{
-		public int Team { get; set; }
-		public void Serialize(NetDataWriter writer) { }
-		public void Deserialize(NetDataReader reader) { }
-	}
-
-	private sealed class TeamProbeApplier : ICommandApplier<TeamProbeCommand>
-	{
-		public void Apply(World world, in TeamProbeCommand command) { }
-	}
-
-	private sealed class CapturingSink : ICommandSink
-	{
-		public List<ICommand> Commands { get; } = [];
-
-		public void Enqueue<TCommand>(in TCommand command) where TCommand : struct, ICommand
-			=> Commands.Add(command);
 	}
 
 	private sealed class StubMapCache(Map source) : IMapCache

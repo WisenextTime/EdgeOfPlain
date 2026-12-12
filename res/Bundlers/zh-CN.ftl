@@ -10,3 +10,4 @@ single = 单人游戏
 multiplayer = 多人游戏
 options = 选项
 exit = 退出
+mods = 模组

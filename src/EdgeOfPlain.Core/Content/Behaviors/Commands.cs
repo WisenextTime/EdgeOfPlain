@@ -12,8 +12,8 @@ using LiteNetLib.Utils;
 
 namespace EdgeOfPlain.Core.Content.Behaviors;
 
-public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent Transform, int Team)
-	: INetSerializable, IWorldScopedCommand, ITeamCommand, IPlayerCommand
+public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent Transform)
+	: INetSerializable, IWorldScopedCommand, IPlayerCommand
 {
 	public WorldKey WorldKey { get; set; }
 
@@ -42,7 +42,7 @@ public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent
 			PreviousPosition = position,
 			Rotation = rotation,
 			PreviousRotation = rotation,
-		}, 0)
+		})
 		{
 			WorldKey = world,
 		};

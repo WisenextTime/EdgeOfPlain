@@ -42,7 +42,7 @@ internal enum TurnMessage : byte
 
 internal static class TurnProtocol
 {
-	public const int Version = 4;
+	public const int Version = 5;
 	public static readonly string ConnectionKey = $"EdgeOfPlain.Turns.{Version}";
 	public const long FirstTick = 1;
 	public const byte Channel = 0;
@@ -258,7 +258,6 @@ internal static class TurnProtocol
 		foreach (var player in frame.Players)
 		{
 			writer.Put(player.PlayerId);
-			writer.Put(player.Team);
 			WritePayload(writer, player.Payload);
 		}
 		return writer;
@@ -269,17 +268,16 @@ internal static class TurnProtocol
 		Require(reader.AvailableBytes >= sizeof(long));
 		var tick = reader.GetLong();
 		var count = ReadPlayerCount(reader, options);
-		Require(count <= reader.AvailableBytes / (2 * sizeof(int) + sizeof(int)));
+		Require(count <= reader.AvailableBytes / (2 * sizeof(int)));
 		var players = new PlayerCommands[count];
 		var previous = -1;
 		for (var i = 0; i < count; i++)
 		{
-			Require(reader.AvailableBytes >= 2 * sizeof(int));
+			Require(reader.AvailableBytes >= sizeof(int));
 			var id = reader.GetInt();
-			var team = reader.GetInt();
-			Require(id > previous && id < options.MaxPlayers && team >= 0);
+			Require(id > previous && id < options.MaxPlayers);
 			previous = id;
-			players[i] = new PlayerCommands(id, team, ReadPayload(reader, options.MaxPayloadBytes));
+			players[i] = new PlayerCommands(id, ReadPayload(reader, options.MaxPayloadBytes));
 		}
 		RequireEnd(reader);
 		return new TurnFrame(tick, players);

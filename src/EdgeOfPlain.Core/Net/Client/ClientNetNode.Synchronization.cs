@@ -35,6 +35,7 @@ public sealed partial class ClientNetNode
 		if (fixedStep <= Fixed64.Zero) throw new ArgumentOutOfRangeException(nameof(fixedStep));
 		_boundCore = core;
 		_fixedStep = fixedStep;
+		SyncPlayers();
 	}
 
 	private bool ReceiveSynchronization(TurnMessage message, NetDataReader reader)

@@ -31,14 +31,20 @@ public sealed class GameSnapshotTests
 		world.Pathfinding.Paths[handle].Index = 1;
 		world.Pathfinding.Paths[handle].RepathAttempts = 2;
 		world.Pathfinding.Occupancy.Restore(new Dictionary<EntityHandle, long[]> { [handle] = [0, 1] }, 9);
+		source.SetPlayerTeam(7, 3);
+		source.SetPlayerTeam(2, 1);
 		source.Pause();
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
 		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
 		using var target = new GameCore();
 		var retained = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		target.SetPlayerTeam(9, 4);
 		target.Pause();
 		snapshot.Apply(target);
 		Assert.Same(retained, target.GetWorld(WorldKey.Primary));
+		Assert.Equal(3, target.GetPlayerTeam(7));
+		Assert.Equal(1, target.GetPlayerTeam(2));
+		Assert.Equal(PlayerData.UnassignedTeam, target.GetPlayerTeam(9));
 		Assert.True(retained.TryResolve(id, out var restored));
 		Assert.Equal(position, retained.World.Get<TransformComponent>(restored.Value).Position);
 		Assert.Equal(Fixed64.FromRaw(42), retained.World.Get<VelocityComponent>(restored.Value).Velocity);
@@ -74,6 +80,10 @@ public sealed class GameSnapshotTests
 		var before = GameSnapshot.ComputeStateHash(core);
 		Assert.Equal(32, before.Length);
 		Assert.Equal(before, GameSnapshot.ComputeStateHash(core));
+
+		core.SetPlayerTeam(5, 2);
+		var withTeam = GameSnapshot.ComputeStateHash(core);
+		Assert.NotEqual(before, withTeam);
 
 		world.World.Create(new TransformComponent { Position = Vector2d.One });
 		var after = GameSnapshot.ComputeStateHash(core);

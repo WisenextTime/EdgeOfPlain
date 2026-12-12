@@ -51,7 +51,7 @@ public sealed class PathfindingSystem : ICommandApplier<WaypointCommand>
 
 	private static bool CanCommand(in WaypointCommand command, Entity entity) =>
 		command.PlayerId < 0 ||
-		entity.TryGet<TeamComponent>(out var owner) && owner.PlayerId == command.PlayerId;
+		entity.TryGet<OwnerComponent>(out var owner) && owner.PlayerId == command.PlayerId;
 
 	public void ComputePath(World world, EntityHandle handle)
 	{

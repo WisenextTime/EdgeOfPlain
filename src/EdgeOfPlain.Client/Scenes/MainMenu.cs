@@ -42,9 +42,10 @@ public class MainMenu : Scene
 		buttons.Add(CreateButton("single"));
 		buttons.Add(CreateButton("multiplayer"));
 		buttons.Add(CreateButton("options"));
+		buttons.Add(CreateButton("mods"));
 		buttons.Add(CreateButton("exit"));
 		ui.Add(buttons);
-		buttons.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Bottom, new Vector2(160f, 70f * 4),
+		buttons.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Bottom, new Vector2(160f, 70f * buttons.Children.Count),
 			new Vector2(128f, 128f));
 		
 		ui.Resize(GameContext.Ui.SizeF);

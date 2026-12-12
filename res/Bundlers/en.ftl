@@ -10,3 +10,4 @@ single = Single Player
 multiplayer = Multiplayer
 options = Options
 exit = Exit
+mods = Mods

@@ -24,7 +24,7 @@ public sealed class EntityCommandTests
 		ComponentManager.Reset();
 		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TeamComponent.CreateComponent, "test");
+		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
 		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
 		ComponentManager.Seal();
 	}
@@ -41,7 +41,7 @@ public sealed class EntityCommandTests
 			Rotation = (Fixed64)1.25,
 		};
 
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, transform, 0));
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, transform));
 
 		Assert.Equal(1, world.Size);
 
@@ -51,7 +51,7 @@ public sealed class EntityCommandTests
 		Assert.Equal((Fixed64)1.25, entity.Get<TransformComponent>().Rotation);
 		Assert.Equal(40, entity.Get<HealthComponent>().MaxHealth);
 		Assert.Equal(20, entity.Get<HealthComponent>().Health);
-		Assert.Equal(0, entity.Get<TeamComponent>().PlayerId);
+		Assert.Equal(0, entity.Get<OwnerComponent>().PlayerId);
 	}
 
 	[Fact]
@@ -60,14 +60,13 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 3)
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent())
 		{
 			PlayerId = 7,
 		});
 
 		var entity = SingleEntity(world);
-		Assert.Equal(7, entity.Get<TeamComponent>().PlayerId);
-		Assert.Equal(3, entity.Get<TeamComponent>().Team);
+		Assert.Equal(7, entity.Get<OwnerComponent>().PlayerId);
 	}
 
 	[Fact]
@@ -76,7 +75,7 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new BuildingDef("tower") { MaxHealth = 100 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 0));
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		Assert.Equal(1, world.Size);
 
@@ -91,7 +90,7 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new UnitDef("testUnit") { MaxHealth = 10 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 0));
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		var handle = new EntityHandle(SingleEntity(world));
 		var id = UnitRegistry.GetOrCreate(world).Register(handle.Value);
@@ -106,7 +105,7 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 0)
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent())
 		{
 			PlayerId = 1,
 		});
@@ -124,7 +123,7 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new UnitDef("testUnit") { MaxHealth = 10 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 0));
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		new DeleteEntityApplier().Apply(world, new DeleteEntityCommand(new UnitId(999)));
 
@@ -137,7 +136,7 @@ public sealed class EntityCommandTests
 		using var world = World.Create();
 
 		var def = new UnitDef("testUnit") { MaxHealth = 10 };
-		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent(), 0));
+		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		var entity = SingleEntity(world);
 		var id = UnitRegistry.GetOrCreate(world).Register(entity);
@@ -167,18 +166,18 @@ public sealed class EntityCommandTests
 			var input = new NetworkCommandInput();
 			var position = new Vector2d((Fixed64)3, (Fixed64)4);
 			input.Add(new SpawnEntityCommand(def,
-				new TransformComponent { Position = position, Rotation = (Fixed64)1.25 }, 0));
-			var spawn = new TurnFrame(1, [new PlayerCommands(7, 0, input.Flush())]);
+				new TransformComponent { Position = position, Rotation = (Fixed64)1.25 }));
+			var spawn = new TurnFrame(1, [new PlayerCommands(7, input.Flush())]);
 			NetworkCommands.Enqueue(spawn, first.Commands);
 			NetworkCommands.Enqueue(spawn, second.Commands);
 			first.Step((Fixed64)0.1);
 			second.Step((Fixed64)0.1);
 			Assert.Equal(position, SingleEntity(first.World).Get<TransformComponent>().Position);
 			Assert.Equal((Fixed64)1.25, SingleEntity(second.World).Get<TransformComponent>().Rotation);
-			Assert.Equal(7, SingleEntity(first.World).Get<TeamComponent>().PlayerId);
+			Assert.Equal(7, SingleEntity(first.World).Get<OwnerComponent>().PlayerId);
 
 			input.Add(new DeleteEntityCommand(UnitIdFor(first, SingleEntity(first.World))));
-			var delete = new TurnFrame(2, [new PlayerCommands(7, 0, input.Flush())]);
+			var delete = new TurnFrame(2, [new PlayerCommands(7, input.Flush())]);
 			NetworkCommands.Enqueue(delete, first.Commands);
 			NetworkCommands.Enqueue(delete, second.Commands);
 			first.Step((Fixed64)0.1);
@@ -203,8 +202,7 @@ public sealed class EntityCommandTests
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
-			new TransformComponent { Position = new Vector2d((Fixed64)1, (Fixed64)2) },
-			0));
+			new TransformComponent { Position = new Vector2d((Fixed64)1, (Fixed64)2) }));
 
 		Assert.Equal(1, game.ApplyCommands());
 	}

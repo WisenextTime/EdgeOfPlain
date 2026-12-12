@@ -213,7 +213,7 @@ public sealed class CollisionTests : PathSystemTestBase
 
 	private static Entity Spawn(GameWorld game, EntityDef definition, Vector2d position)
 	{
-		new SpawnEntityApplier().Apply(game.World, new SpawnEntityCommand(definition, new TransformComponent { Position = position }, 0));
+		new SpawnEntityApplier().Apply(game.World, new SpawnEntityCommand(definition, new TransformComponent { Position = position }));
 		Assert.True(game.Units.TryGet(new UnitId(game.Units.LastIssuedId), out var entity));
 		return entity;
 	}

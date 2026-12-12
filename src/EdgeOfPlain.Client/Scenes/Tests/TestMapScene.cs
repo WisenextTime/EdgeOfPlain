@@ -228,7 +228,7 @@ public sealed class TestMapScene : Scene
 			PreviousRotation = rotation,
 		};
 
-		_loop.Input.Add(new SpawnEntityCommand(_unitDef, transform, 0) { WorldKey = world.Key });
+		_loop.Input.Add(new SpawnEntityCommand(_unitDef, transform) { WorldKey = world.Key });
 	}
 
 	private void QueueDelete(GameWorld world, IInputState input)
