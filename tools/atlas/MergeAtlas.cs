@@ -115,17 +115,17 @@ internal static class Program
 				EnsureOutputDoesNotOverwriteInputs(inputs, pages, job.Target);
 
 				var atlasText = AtlasTextWriter.Build(sprites, pages, job.Target);
-				AtlasTextWriter.Validate(atlasText, sprites, pages, job.Config.PageSize);
+				AtlasTextWriter.Validate(atlasText, sprites, pages);
 
 				Console.WriteLine(
 					$"[{index + 1}/{configPaths.Count}] {RelativeDisplay(configPath, sourceDirectory)}" +
 					$" -> {RelativeDisplay(job.Target.AtlasPath, targetDirectory)}");
 
-				PngPageWriter.Write(pages, job.Target, job.Config.PageSize);
+				PngPageWriter.Write(pages, job.Target);
 				AtlasTextWriter.Write(job.Target.AtlasPath, atlasText);
 
 				var usedArea = sprites.Sum(static sprite => (long)sprite.Width * sprite.Height);
-				var pageArea = (long)pages.Count * job.Config.PageSize * job.Config.PageSize;
+				var pageArea = pages.Sum(static page => (long)page.Width * page.Height);
 				var utilization = pageArea == 0 ? 0 : usedArea * 100.0 / pageArea;
 
 				Console.WriteLine(
@@ -361,7 +361,10 @@ internal static class Program
 			  name      = "name"   Atlas file stem. Defaults to the folder name.
 			                       The output is <target>/<dir>/<name>.atlas with pages
 			                       <name>.png, <name>_1.png, ...
-			  page_size = 2048     Square page edge in pixels (16..8192).
+			  page_size = 2048     Page edge in pixels the packer may use (16..4096).
+			                       Pages are shrunk to what they actually use, so the
+			                       size is a ceiling. OpenGL ES 3.0 only guarantees
+			                       2048; keep the default when targeting mobile.
 			  recursive = false    Include png files from subfolders. Subfolders that
 			                       contain their own atlas.toml are always skipped.
 
@@ -401,7 +404,7 @@ internal static class AtlasConfigLoader
 {
 	public const int DefaultPageSize = 2048;
 	public const int MinimumPageSize = 16;
-	public const int MaximumPageSize = 8192;
+	public const int MaximumPageSize = 4096;
 
 	private static readonly TomlSerializerOptions _options = new()
 	{
@@ -686,12 +689,30 @@ internal sealed class Sprite(string sourcePath, string id, int width, int height
 	public int Y { get; set; }
 }
 
-internal sealed class Page(int index, Skyline skyline)
+internal sealed class Page(int index, int size)
 {
 
 	public int Index { get; } = index;
-	public Skyline Skyline { get; } = skyline;
+	public int Size { get; } = size;
+	public int Width { get; private set; } = size;
+	public int Height { get; private set; } = size;
+	public Skyline Skyline { get; } = new(size);
 	public List<Sprite> Sprites { get; } = [];
+
+	public void ShrinkToFit()
+	{
+		var width = 0;
+		var height = 0;
+
+		foreach (var sprite in Sprites)
+		{
+			width = Math.Max(width, sprite.X + sprite.Width);
+			height = Math.Max(height, sprite.Y + sprite.Height);
+		}
+
+		Width = Math.Clamp(width, 1, Size);
+		Height = Math.Clamp(height, 1, Size);
+	}
 }
 
 internal static class AtlasPacker
@@ -736,7 +757,7 @@ internal static class AtlasPacker
 				continue outer;
 			}
 
-			var newPage = new Page(pages.Count, new Skyline(pageSize));
+			var newPage = new Page(pages.Count, pageSize);
 			if (!newPage.Skyline.TryFindPosition(sprite.Width, sprite.Height, out var newX, out var newY))
 			{
 				throw new ToolException(
@@ -747,6 +768,8 @@ internal static class AtlasPacker
 			Place(newPage, sprite, newX, newY);
 			pages.Add(newPage);
 		}
+
+		foreach (var page in pages) page.ShrinkToFit();
 
 		return pages;
 	}
@@ -948,7 +971,7 @@ internal static class AtlasTextWriter
 		PropertyNameCaseInsensitive = true,
 	};
 
-	public static void Validate(string atlasText, List<Sprite> sprites, List<Page> pages, int pageSize)
+	public static void Validate(string atlasText, List<Sprite> sprites, List<Page> pages)
 	{
 		ValidationAtlas atlas;
 
@@ -989,19 +1012,45 @@ internal static class AtlasTextWriter
 					$"0..{pages.Count - 1}.");
 			}
 
+			var page = pages[sprite.Page];
+
 			if (sprite.Width <= 0
 				|| sprite.Height <= 0
 				|| sprite.X < 0
 				|| sprite.Y < 0
-				|| sprite.X + sprite.Width > pageSize
-				|| sprite.Y + sprite.Height > pageSize)
+				|| sprite.X + sprite.Width > page.Width
+				|| sprite.Y + sprite.Height > page.Height)
 			{
 				throw new ToolException(
 					$"Sprite '{sprite.Id}' has an invalid rectangle " +
 					$"({sprite.X}, {sprite.Y}, {sprite.Width}, {sprite.Height}).");
 			}
 		}
+
+		foreach (var group in atlas.Sprites.GroupBy(static sprite => sprite.Page))
+		{
+			var pageSprites = group.ToArray();
+
+			for (var left = 0; left < pageSprites.Length; left++)
+			{
+				for (var right = left + 1; right < pageSprites.Length; right++)
+				{
+					if (Overlaps(pageSprites[left], pageSprites[right]))
+					{
+						throw new ToolException(
+							$"Sprites '{pageSprites[left].Id}' and '{pageSprites[right].Id}' " +
+							$"overlap on page {pageSprites[left].Page}.");
+					}
+				}
+			}
+		}
 	}
+
+	private static bool Overlaps(ValidationSprite left, ValidationSprite right)
+		=> left.X < right.X + right.Width
+		   && right.X < left.X + left.Width
+		   && left.Y < right.Y + right.Height
+		   && right.Y < left.Y + left.Height;
 
 	// Mirrors EdgeOfPlain.Core.Framework.Resource.TextureAtlas. The tool intentionally does not
 	// reference the Core project: it runs from Core's own pre-build step, and a project reference
@@ -1104,45 +1153,43 @@ internal static class AtlasTextWriter
 
 internal static class PngPageWriter
 {
-	public static void Write(List<Page> pages, OutputTarget target, int pageSize)
+	public static void Write(List<Page> pages, OutputTarget target)
 	{
 		Directory.CreateDirectory(target.PageDirectory);
 
 		foreach (var page in pages)
 		{
 			var path = target.PagePath(page.Index);
-			WritePage(page, path, pageSize);
-			Console.WriteLine($"  page {page.Index}: {path} ({page.Sprites.Count} sprite(s))");
+			WritePage(page, path);
+			Console.WriteLine(
+				$"  page {page.Index}: {path} " +
+				$"({page.Width}x{page.Height}, {page.Sprites.Count} sprite(s))");
 		}
 	}
 
-	private static void WritePage(Page page, string path, int pageSize)
+	private static void WritePage(Page page, string path)
 	{
-		var pixels = new Rgba32[checked(pageSize * pageSize)];
+		using var pageImage = new Image<Rgba32>(page.Width, page.Height);
 
 		foreach (var sprite in page.Sprites)
 		{
-			using var image = Image.Load<Rgba32>(sprite.SourcePath);
+			using var spriteImage = Image.Load<Rgba32>(sprite.SourcePath);
 
-			if (image.Width != sprite.Width || image.Height != sprite.Height)
+			if (spriteImage.Width != sprite.Width || spriteImage.Height != sprite.Height)
 			{
 				throw new ToolException(
 					$"'{sprite.SourcePath}' changed while packing (expected " +
-					$"{sprite.Width}x{sprite.Height}, found {image.Width}x{image.Height}).");
+					$"{sprite.Width}x{sprite.Height}, found {spriteImage.Width}x{spriteImage.Height}).");
 			}
 
-			var spritePixels = new Rgba32[checked(sprite.Width * sprite.Height)];
-			image.CopyPixelDataTo(spritePixels.AsSpan());
-
-			for (var row = 0; row < sprite.Height; row++)
+			spriteImage.ProcessPixelRows(pageImage, (source, destination) =>
 			{
-				var source = spritePixels.AsSpan(row * sprite.Width, sprite.Width);
-				var destination = pixels.AsSpan((sprite.Y + row) * pageSize + sprite.X, sprite.Width);
-				source.CopyTo(destination);
-			}
+				for (var row = 0; row < source.Height; row++)
+					source.GetRowSpan(row)
+						.CopyTo(destination.GetRowSpan(sprite.Y + row).Slice(sprite.X));
+			});
 		}
 
-		using var pageImage = Image.LoadPixelData(pixels, pageSize, pageSize);
 		var temporaryPath = path + ".tmp";
 
 		try

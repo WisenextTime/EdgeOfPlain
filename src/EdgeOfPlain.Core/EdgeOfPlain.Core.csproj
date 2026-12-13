@@ -12,7 +12,7 @@
 		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
 		<ResRawDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\resraw'))</ResRawDir>
 		<MergeAtlasTool>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\tools\atlas\MergeAtlas.cs'))</MergeAtlasTool>
-		<MergedResDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)merged-res'))</MergedResDir>
+		<MergedResDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)$(Configuration)/merged-res'))</MergedResDir>
 		<MergedResStamp>$(MergedResDir)\.stamp</MergedResStamp>
 		<MergedResState>$(MergedResDir).inputs</MergedResState>
 	</PropertyGroup>
@@ -47,9 +47,15 @@
 		<ItemGroup>
 			<_ResRawInput Include="$(ResRawDir)\**\*" />
 		</ItemGroup>
+		<GetFileHash Files="@(_ResRawInput)"
+		             Algorithm="SHA256"
+		             HashEncoding="hex"
+		             Condition="'@(_ResRawInput)' != ''">
+			<Output TaskParameter="Items" ItemName="_ResRawHashed" />
+		</GetFileHash>
 		<WriteLinesToFile
 			File="$(MergedResState)"
-			Lines="@(_ResRawInput->'%(FullPath)|%(ModifiedTime)')"
+			Lines="@(_ResRawHashed->'%(FullPath)|%(FileHash)')"
 			Overwrite="true"
 			WriteOnlyWhenDifferent="true" />
 	</Target>
@@ -65,7 +71,7 @@
 			<_ResRawConfig Include="$(ResRawDir)\**\atlas.toml" />
 		</ItemGroup>
 		<Exec Condition="'@(_ResRawConfig)' != ''"
-		      Command="dotnet run --file &quot;$(MergeAtlasTool)&quot; -- &quot;$(ResRawDir)&quot; &quot;$(MergedResDir)&quot;" />
+		      Command="dotnet run --file &quot;$(MergeAtlasTool)&quot; -c Release -- &quot;$(ResRawDir)&quot; &quot;$(MergedResDir)&quot;" />
 		<Touch Files="$(MergedResStamp)" AlwaysCreate="true" />
 	</Target>
 
