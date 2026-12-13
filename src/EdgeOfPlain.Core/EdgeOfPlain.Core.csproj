@@ -7,8 +7,7 @@
 	</PropertyGroup>
 
 	<PropertyGroup>
-		<!-- resraw is generated content layered on top of the checked-in res tree. The merge
-		     happens in obj/ so a build never writes into res/ itself. -->
+		<!-- resraw is generated content layered on top of the checked-in res tree. The merge happens in obj. -->
 		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
 		<ResRawDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\resraw'))</ResRawDir>
 		<MergeAtlasTool>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\tools\atlas\MergeAtlas.cs'))</MergeAtlasTool>
