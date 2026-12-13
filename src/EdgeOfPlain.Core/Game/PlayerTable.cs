@@ -6,7 +6,14 @@ namespace EdgeOfPlain.Core.Game;
 
 public sealed class PlayerTable
 {
+	public PlayerTable()
+	{
+		//Neutral
+		GetOrCreate(-1);
+		SetTeam(-1, Neutral);
+	}
 	public const int Unassigned = PlayerData.UnassignedTeam;
+	public const int Neutral = PlayerData.NeutralTeam;
 
 	private readonly Dictionary<int, PlayerData> _players = [];
 
@@ -16,7 +23,7 @@ public sealed class PlayerTable
 
 	public PlayerData GetOrCreate(int playerId)
 	{
-		ArgumentOutOfRangeException.ThrowIfNegative(playerId);
+		ArgumentOutOfRangeException.ThrowIfLessThan(playerId, -1);
 		if (_players.TryGetValue(playerId, out var data)) return data;
 
 		data = new PlayerData();
@@ -24,22 +31,13 @@ public sealed class PlayerTable
 		return data;
 	}
 
-	public bool TryGet(int playerId, [NotNullWhen(true)] out PlayerData? data)
-	{
-		if (playerId < 0)
-		{
-			data = null;
-			return false;
-		}
+	public bool TryGet(int playerId, [NotNullWhen(true)] out PlayerData? data) => _players.TryGetValue(playerId, out data);
 
-		return _players.TryGetValue(playerId, out data);
-	}
-
-	public PlayerData? Get(int playerId) => playerId < 0 ? null : _players.GetValueOrDefault(playerId);
+	public PlayerData? Get(int playerId) => _players.GetValueOrDefault(playerId);
 
 	public void SetTeam(int playerId, int team)
 	{
-		ArgumentOutOfRangeException.ThrowIfNegative(team);
+		ArgumentOutOfRangeException.ThrowIfLessThan(team, PlayerData.UnassignedTeam);
 		GetOrCreate(playerId).Team = team;
 	}
 
@@ -67,7 +65,7 @@ public sealed class PlayerTable
 		_players.Clear();
 		foreach (var (playerId, data) in players)
 		{
-			ArgumentOutOfRangeException.ThrowIfNegative(playerId);
+			ArgumentOutOfRangeException.ThrowIfLessThan(playerId, -1); // -1 is the neutral player.
 			ArgumentNullException.ThrowIfNull(data);
 			_players[playerId] = data.Clone();
 		}

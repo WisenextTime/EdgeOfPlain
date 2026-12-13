@@ -165,11 +165,26 @@ public sealed class GameCoreTests
 		Assert.Equal(PlayerData.UnassignedTeam, other.Team);
 		Assert.Equal(PlayerData.UnassignedTeam, core.GetPlayerTeam(8));
 		Assert.False(core.TryGetPlayerTeam(8, out _));
-		Assert.False(core.TryGetPlayerTeam(-1, out _));
-		Assert.False(core.TryGetPlayer(-1, out _));
-		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(1, -1));
-		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(-1, 1));
-		Assert.Throws<ArgumentOutOfRangeException>(() => core.GetOrCreatePlayer(-1));
+
+		var neutral = core.GetOrCreatePlayer(-1);
+		Assert.Same(neutral, core.GetOrCreatePlayer(-1));
+		Assert.Equal(PlayerData.NeutralTeam, neutral.Team);
+		Assert.True(core.TryGetPlayer(-1, out var neutralPlayer));
+		Assert.Same(neutral, neutralPlayer);
+		Assert.True(core.TryGetPlayerTeam(-1, out var neutralPlayerTeam));
+		Assert.Equal(PlayerData.NeutralTeam, neutralPlayerTeam);
+
+		core.SetPlayerTeam(1, PlayerData.NeutralTeam);
+		Assert.Equal(PlayerData.NeutralTeam, core.GetPlayerTeam(1));
+		Assert.True(core.TryGetPlayerTeam(1, out var neutralTeam));
+		Assert.Equal(PlayerData.NeutralTeam, neutralTeam);
+
+		core.SetPlayerTeam(1, PlayerData.UnassignedTeam);
+		Assert.Equal(PlayerData.UnassignedTeam, core.GetPlayerTeam(1));
+		Assert.False(core.TryGetPlayerTeam(1, out _));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(1, PlayerData.UnassignedTeam - 1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.SetPlayerTeam(-2, 1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => core.GetOrCreatePlayer(-2));
 	}
 
 	[Fact]

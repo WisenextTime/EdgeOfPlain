@@ -18,11 +18,11 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 3;
+	private const int FormatVersion = 4;
 	private readonly WorldState[] _worlds;
-	private readonly PlayerState[] _players;
+	private readonly PlayerEntry[] _players;
 
-	private GameSnapshot(WorldState[] worlds, PlayerState[] players)
+	private GameSnapshot(WorldState[] worlds, PlayerEntry[] players)
 	{
 		_worlds = worlds;
 		_players = players;
@@ -38,7 +38,7 @@ public sealed class GameSnapshot
 		var worlds = core.Worlds.Select(CaptureWorld).ToArray();
 		var players = core.Players.Entries
 			.OrderBy(pair => pair.Key)
-			.Select(pair => new PlayerState(pair.Key, pair.Value.Team))
+			.Select(pair => new PlayerEntry(pair.Key, pair.Value.Serialize()))
 			.ToArray();
 		var snapshot = new GameSnapshot(worlds, players);
 		return Task.Run(() => snapshot.Encode(cancellationToken), cancellationToken);
@@ -112,7 +112,7 @@ public sealed class GameSnapshot
 			}
 			core.ReplaceWorlds(prepared);
 			core.Players.Restore(_players.Select(player =>
-				new KeyValuePair<int, PlayerData>(player.PlayerId, new PlayerData { Team = player.Team })));
+				new KeyValuePair<int, PlayerData>(player.PlayerId, PlayerData.Deserialize(player.Data))));
 			prepared.Clear();
 		}
 		finally
@@ -155,7 +155,7 @@ public sealed class GameSnapshot
 		var worlds = core.Worlds.Select(CaptureWorld).ToArray();
 		var players = core.Players.Entries
 			.OrderBy(pair => pair.Key)
-			.Select(pair => new PlayerState(pair.Key, pair.Value.Team))
+			.Select(pair => new PlayerEntry(pair.Key, pair.Value.Serialize()))
 			.ToArray();
 		using var output = new MemoryStream();
 		using (var writer = new BinaryWriter(output, Encoding.UTF8, true))
@@ -163,7 +163,7 @@ public sealed class GameSnapshot
 		return SHA256.HashData(output.ToArray());
 	}
 
-	private static void WriteCanonical(BinaryWriter writer, WorldState[] worlds, PlayerState[] players,
+	private static void WriteCanonical(BinaryWriter writer, WorldState[] worlds, PlayerEntry[] players,
 		CancellationToken cancellationToken)
 	{
 		writer.Write(FormatVersion);
@@ -218,7 +218,8 @@ public sealed class GameSnapshot
 		foreach (var player in players)
 		{
 			writer.Write(player.PlayerId);
-			writer.Write(player.Team);
+			writer.Write(player.Data.Length);
+			writer.Write(player.Data);
 		}
 	}
 
@@ -294,16 +295,20 @@ public sealed class GameSnapshot
 			}
 			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, entities, paths, buildings);
 		}
-		var players = new PlayerState[ReadCount(reader, 2 * sizeof(int))];
-		var previousPlayerId = -1;
+		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
+		var previousPlayerId = int.MinValue;
 		for (var i = 0; i < players.Length; i++)
 		{
 			var playerId = reader.ReadInt32();
-			var team = reader.ReadInt32();
-			if (playerId <= previousPlayerId || team < PlayerData.UnassignedTeam)
+			var length = reader.ReadInt32();
+			if (playerId < -1 || playerId <= previousPlayerId || length < 0 ||
+			    length > reader.BaseStream.Length - reader.BaseStream.Position)
 				throw new InvalidDataException("Invalid player snapshot.");
+			var data = reader.ReadBytes(length);
+			if (data.Length != length) throw new InvalidDataException("Invalid player snapshot.");
+			PlayerData.Deserialize(data);
 			previousPlayerId = playerId;
-			players[i] = new PlayerState(playerId, team);
+			players[i] = new PlayerEntry(playerId, data);
 		}
 		if (expanded.Position != expanded.Length)
 			throw new InvalidDataException("Invalid snapshot contents.");
@@ -327,7 +332,7 @@ public sealed class GameSnapshot
 	private sealed record EntityState(int UnitId, ComponentState[] Components);
 	private sealed record PathState(int Entity, long Target, int Index, int Attempts, Vector2d[] Points);
 	private sealed record OccupancyState(int Entity, long[] Tiles);
-	private sealed record PlayerState(int PlayerId, int Team);
+	private sealed record PlayerEntry(int PlayerId, byte[] Data);
 	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, int OccupancyVersion,
 		EntityState[] Entities, PathState[] Paths, OccupancyState[] Occupancy);
 }
