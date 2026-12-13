@@ -6,6 +6,17 @@
 		<Nullable>enable</Nullable>
 	</PropertyGroup>
 
+	<PropertyGroup>
+		<!-- resraw is generated content layered on top of the checked-in res tree. The merge
+		     happens in obj/ so a build never writes into res/ itself. -->
+		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
+		<ResRawDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\resraw'))</ResRawDir>
+		<MergeAtlasTool>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\tools\atlas\MergeAtlas.cs'))</MergeAtlasTool>
+		<MergedResDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)merged-res'))</MergedResDir>
+		<MergedResStamp>$(MergedResDir)\.stamp</MergedResStamp>
+		<MergedResState>$(MergedResDir).inputs</MergedResState>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<PackageReference Include="Arch" Version="3.2.0" />
 		<PackageReference Include="FixedMathSharp" Version="9.1.2" />
@@ -23,12 +34,55 @@
 	<ItemGroup>
 		<!-- Game assets live in the shared repo-level res/ folder; embedding keeps the
 		     logical names the runtime expects: EdgeOfPlain.Core.Assets/<path>. -->
-		<EmbeddedResource Include="..\..\res\**" Exclude="..\..\res\**\*.import"
-		                  LogicalName="$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))"
-		                  Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
+		<EmbeddedResource Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</EmbeddedResource>
 	</ItemGroup>
 	<ItemGroup>
 		<Folder Include="Net\Server\" />
 	</ItemGroup>
+
+	<Target Name="UpdateResRawState">
+		<ItemGroup>
+			<_ResRawInput Include="$(ResRawDir)\**\*" />
+		</ItemGroup>
+		<WriteLinesToFile
+			File="$(MergedResState)"
+			Lines="@(_ResRawInput->'%(FullPath)|%(ModifiedTime)')"
+			Overwrite="true"
+			WriteOnlyWhenDifferent="true" />
+	</Target>
+
+	<Target Name="MergeResRawAssets"
+	        DependsOnTargets="UpdateResRawState"
+	        BeforeTargets="PrepareForBuild"
+	        Inputs="$(MergedResState);$(MergeAtlasTool)"
+	        Outputs="$(MergedResStamp)">
+		<RemoveDir Directories="$(MergedResDir)" />
+		<MakeDir Directories="$(MergedResDir)" />
+		<ItemGroup>
+			<_ResRawConfig Include="$(ResRawDir)\**\atlas.toml" />
+		</ItemGroup>
+		<Exec Condition="'@(_ResRawConfig)' != ''"
+		      Command="dotnet run --file &quot;$(MergeAtlasTool)&quot; -- &quot;$(ResRawDir)&quot; &quot;$(MergedResDir)&quot;" />
+		<Touch Files="$(MergedResStamp)" AlwaysCreate="true" />
+	</Target>
+
+	<Target Name="EmbedMergedResAssets"
+	        DependsOnTargets="MergeResRawAssets"
+	        BeforeTargets="_GenerateCompileInputs">
+		<ItemGroup>
+			<_GeneratedRes Include="$(MergedResDir)\**\*" Exclude="$(MergedResStamp)" />
+			<_GeneratedResAbsolute Include="@(_GeneratedRes->'$(ResDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+			<EmbeddedResource Remove="@(_GeneratedResAbsolute)" />
+			<EmbeddedResource Include="@(_GeneratedRes)">
+				<LogicalName>$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+				<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+				<Type>Non-Resx</Type>
+				<WithCulture>false</WithCulture>
+			</EmbeddedResource>
+		</ItemGroup>
+	</Target>
 
 </Project>

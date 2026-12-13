@@ -2,4 +2,4 @@ type = "unit"
 
 id = "testUnit"
 maxHealth = 100
-texture = "Textures/Units/Test/circle#circle"
+texture = "Textures/Units/Test/test#circle"
