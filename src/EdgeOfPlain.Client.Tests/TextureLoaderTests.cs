@@ -60,17 +60,6 @@ public sealed class TextureLoaderTests : IDisposable
 		Assert.Single(ClientAssetsManager.Textures);
 	}
 
-	[Fact]
-	public void LoadAlsoStoresTheSourceImage()
-	{
-		TextureLoader.Load(CreateDirectory());
-
-		var path = $"{_directory}/Test.png";
-		Assert.True(ClientAssetsManager.TryGet<SFML.Graphics.Image>(path, out var image));
-		Assert.Equal(1u, image.Size.X);
-		Assert.Equal(1u, image.Size.Y);
-	}
-
 	private static IFileSystem Mount(string directory)
 	{
 		var physical = new PhysicalFileSystem();

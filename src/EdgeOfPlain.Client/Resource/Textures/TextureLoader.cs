@@ -19,11 +19,7 @@ public static class TextureLoader
 
 	public static bool Register() => ModResourceLoader.TryRegister(DirectoryName, Load);
 
-	public static void Load(ModResourceDirectory directory)
-	{
-		ClientAssetLoader.LoadFolder<Image>(directory, HasImageExtension);
-		LoadAtlases(directory);
-	}
+	public static void Load(ModResourceDirectory directory) => LoadAtlases(directory);
 
 	private static void LoadAtlases(ModResourceDirectory directory)
 	{
@@ -214,8 +210,6 @@ public static class TextureLoader
 		return (BinaryPrimitives.ReadInt32BigEndian(header[16..20]),
 			BinaryPrimitives.ReadInt32BigEndian(header[20..24]));
 	}
-
-	private static bool HasImageExtension(UPath path) => HasExtension(path, ".png");
 
 	private static bool HasExtension(UPath path, string extension)
 		=> string.Equals(path.GetExtensionWithDot(), extension, StringComparison.OrdinalIgnoreCase);
