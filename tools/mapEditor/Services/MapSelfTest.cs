@@ -190,7 +190,121 @@ public static class MapSelfTest
         document.Set(0, 0, 0);
         Check("erase", Count(0), 5);
 
+        failures += RunUnknownFields();
+
         Console.WriteLine(failures == 0 ? "tools     : OK" : $"tools     : {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Loads a map that carries entries the editor knows nothing about (a trigger layer added to
+    /// the format later), edits it and saves: the unknown entries must still be there, and the
+    /// known ones must reflect the edit.
+    /// </summary>
+    private static int RunUnknownFields()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "selftest-preserve");
+        var failures = 0;
+
+        void Check(string name, bool ok)
+        {
+            if (!ok)
+            {
+                failures++;
+            }
+
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL"),-4} {name}");
+        }
+
+        static int Count(string text, string value)
+        {
+            var total = 0;
+            for (var index = text.IndexOf(value, StringComparison.Ordinal);
+                 index >= 0;
+                 index = text.IndexOf(value, index + 1, StringComparison.Ordinal))
+            {
+                total++;
+            }
+
+            return total;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "map.toml");
+            var copy = Path.Combine(folder, "copy.toml");
+
+            var document = MapDocument.CreateEmpty(4, 4);
+            document.Tilesets.Add(new TilesetDocument { Id = "testTile", FirstGid = 1 });
+            MapFileService.Save(document, path);
+
+            var extra = """
+
+                [[triggers]]
+                name = "spawn"
+                position = [1, 2]
+
+                [[triggers]]
+                name = "goal"
+                radius = 3
+
+                [triggerSettings]
+                mode = "instant"
+                """;
+            File.AppendAllText(path, extra);
+
+            var loaded = MapFileService.Load(path, loadTextures: false);
+            Check("unknown fields load", loaded.Width == 4 && loaded.Height == 4);
+            Check("unknown fields kept in memory", loaded.SourceDocument is { Count: 7 });
+
+            loaded.Set(2, 1, 7);
+            MapFileService.Save(loaded, path);
+            var saved = File.ReadAllText(path);
+
+            Check("trigger table saved", Count(saved, "[[triggers]]") == 2);
+            Check("trigger values saved", saved.Contains("name = \"spawn\"") &&
+                                           saved.Contains("position = [1, 2]") &&
+                                           saved.Contains("radius = 3"));
+            Check("unknown table saved", saved.Contains("[triggerSettings]") &&
+                                         saved.Contains("mode = \"instant\""));
+            Check("known fields written once", Count(saved, "tiles = ") == 1 &&
+                                               Count(saved, "width = ") == 1 &&
+                                               Count(saved, "height = ") == 1 &&
+                                               Count(saved, "[[tilesets]]") == 1);
+            Check("unresolved tilesets kept", saved.Contains("tileSet = \"testTile\""));
+
+            var reloaded = MapFileService.Load(path, loadTextures: false);
+            Check("edit survives the save", reloaded.Get(2, 1) == 7);
+            Check("unknown fields survive the reload", reloaded.SourceDocument is { Count: 7 });
+
+            MapFileService.Save(reloaded, copy);
+            var savedCopy = File.ReadAllText(copy);
+            Check("save as keeps unknown fields", Count(savedCopy, "[[triggers]]") == 2 &&
+                                                   savedCopy.Contains("[triggerSettings]"));
+
+            var fresh = MapDocument.CreateEmpty(4, 4);
+            var freshPath = Path.Combine(folder, "fresh.toml");
+            MapFileService.Save(fresh, freshPath);
+            Check("new map has no foreign keys", !File.ReadAllText(freshPath).Contains("triggers"));
+        }
+        catch (Exception exception)
+        {
+            failures++;
+            Console.WriteLine($"FAIL unknown fields test: {exception.GetType().Name}: {exception.Message}");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Leftover scratch files are harmless.
+            }
+        }
+
+        return failures;
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Models;
 
@@ -125,6 +126,13 @@ public sealed class MapDocument
     public int Height => _tiles.GetLength(1);
 
     public Version MapVersion { get; set; }
+
+    /// <summary>
+    /// The TOML table this map was loaded from. Saving uses it to update only the fields the
+    /// editor understands (size, version, tilesets) and keep every other entry — such as a
+    /// trigger layer from a newer game version — exactly as it was.
+    /// </summary>
+    public TomlTable? SourceDocument { get; internal set; }
 
     public List<TilesetDocument> Tilesets { get; } = [];
 

@@ -5,6 +5,7 @@ using System.Text.Json;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
+using Tomlyn.Model;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.MapEditor.Services;
@@ -24,9 +25,11 @@ public static class MapFileService
         var text = File.ReadAllText(fullPath);
 
         Map map;
+        TomlTable? source;
         try
         {
             map = TomlSerializer.Deserialize<Map>(text, _options);
+            source = TomlSerializer.Deserialize<TomlTable>(text, _options);
         }
         catch (Exception exception)
         {
@@ -40,7 +43,11 @@ public static class MapFileService
             throw new InvalidDataException($"'{Path.GetFileName(fullPath)}' contains an empty tile grid.");
         }
 
-        var document = new MapDocument((ushort[,])tiles, map.MapVersion) { FilePath = fullPath };
+        var document = new MapDocument((ushort[,])tiles, map.MapVersion)
+        {
+            FilePath = fullPath,
+            SourceDocument = source,
+        };
         var contentRoot = FindContentRoot(fullPath);
 
         foreach (var entry in map.Tilesets)
@@ -74,7 +81,7 @@ public static class MapFileService
             map.Tilesets.Add(new TileSetData { TileSet = tileset.Id, FirstGid = tileset.FirstGid });
         }
 
-        var text = TomlSerializer.Serialize(map, _options);
+        var text = Serialize(document, map);
 
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
@@ -85,6 +92,41 @@ public static class MapFileService
         File.WriteAllText(fullPath, text);
         document.FilePath = fullPath;
         document.IsDirty = false;
+    }
+
+    /// <summary>
+    /// Serializes the map. When the document came from an existing file, only the fields the
+    /// editor owns — version, tile grid, size and tilesets — are copied into that file's parsed
+    /// table, so unfamiliar entries such as a trigger layer survive untouched.
+    /// </summary>
+    private static string Serialize(MapDocument document, Map map)
+    {
+        var known = TomlSerializer.Deserialize<TomlTable>(TomlSerializer.Serialize(map, _options), _options)
+                    ?? new TomlTable();
+        known["width"] = (long)document.Width;
+        known["height"] = (long)document.Height;
+
+        var source = document.SourceDocument;
+        if (source is null)
+        {
+            return TomlSerializer.Serialize(known, _options);
+        }
+
+        // A map loaded without a resolvable content root keeps its tilesets only in the file:
+        // the editor could not list them, so it must not blank them out on save.
+        var keepSourceTilesets = document.Tilesets.Count == 0 && source.ContainsKey("tilesets");
+
+        foreach (var pair in known)
+        {
+            if (keepSourceTilesets && pair.Key == "tilesets")
+            {
+                continue;
+            }
+
+            source[pair.Key] = pair.Value;
+        }
+
+        return TomlSerializer.Serialize(source, _options);
     }
 
     /// <summary>
