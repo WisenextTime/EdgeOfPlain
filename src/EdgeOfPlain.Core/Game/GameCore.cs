@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Resources;
 using FixedMathSharp;
 
 
@@ -14,6 +15,8 @@ public sealed class GameCore : IDisposable, ICommandSink
 
 	public GameCore()
 	{
+		Players = new PlayerTable();
+		Resources = new ResourceManager(Players);
 		Dispatcher = new CoreCommandDispatcher(Commands);
 	}
 
@@ -21,7 +24,8 @@ public sealed class GameCore : IDisposable, ICommandSink
 	public bool IsPaused { get; private set; }
 	public CommandBus Commands { get; } = new();
 	public CoreCommandDispatcher Dispatcher { get; }
-	public PlayerTable Players { get; } = new();
+	public PlayerTable Players { get; }
+	public ResourceManager Resources { get; }
 
 	public void Pause()
 	{
@@ -53,7 +57,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
 		if (_byKey.ContainsKey(key)) throw new InvalidOperationException($"World '{key}' already exists.");
 
-		var world = new GameWorld(map, key) { IsPaused = IsPaused };
+		var world = new GameWorld(map, key, Resources) { IsPaused = IsPaused };
 		_byKey.Add(key, world);
 		_worlds.Add(world);
 		return world;
@@ -97,6 +101,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 
 		var applied = Dispatcher.ApplyAll(this);
 		foreach (var world in _worlds) applied += world.Step(delta);
+		Resources.Settle();
 		return applied;
 	}
 
@@ -134,6 +139,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		_worlds.Clear();
 		_byKey.Clear();
 		Commands.Clear();
+		Resources.ClearPending();
 		Players.Clear();
 	}
 

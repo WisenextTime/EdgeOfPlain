@@ -2,6 +2,7 @@ using System;
 using Arch.Core;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.PathFinding;
+using EdgeOfPlain.Core.Game.Resources;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game;
@@ -9,12 +10,19 @@ namespace EdgeOfPlain.Core.Game;
 public class GameWorld : IDisposable
 {
 	private bool _ownsWorld = true;
+	private bool _ownsResourceManager;
+	private ResourceManager _resourceManager = null!;
 
 	public GameWorld(GameMap map) : this(map, WorldKey.Primary)
 	{
 	}
 
 	public GameWorld(GameMap map, WorldKey key)
+		: this(map, key, null)
+	{
+	}
+
+	internal GameWorld(GameMap map, WorldKey key, ResourceManager? resourceManager)
 	{
 		Map = map ?? throw new ArgumentNullException(nameof(map));
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
@@ -22,6 +30,9 @@ public class GameWorld : IDisposable
 		Key = key;
 		WorldPathfinding.Create(World, Map);
 		Units = UnitRegistry.Create(World);
+		_ownsResourceManager = resourceManager is null;
+		_resourceManager = resourceManager ?? new ResourceManager(new PlayerTable());
+		Resources = WorldResources.Create(World, _resourceManager);
 		Dispatcher = new CommandDispatcher(Commands);
 	}
 
@@ -33,6 +44,8 @@ public class GameWorld : IDisposable
 	public World World { get; private set; } = World.Create();
 
 	public UnitRegistry Units { get; private set; }
+
+	public WorldResources Resources { get; private set; } = null!;
 
 	public CommandBus Commands { get; } = new();
 
@@ -97,8 +110,12 @@ public class GameWorld : IDisposable
 
 	public int Step(Fixed64 delta)
 	{
+		if (IsPaused) return 0;
 		RunFrameSystems(delta);
-		return ApplyCommands();
+		var applied = ApplyCommands();
+		Resources.Settle();
+		if (_ownsResourceManager) _resourceManager.Settle();
+		return applied;
 	}
 
 	public int Step() => Step(Fixed64.Zero);
@@ -108,6 +125,9 @@ public class GameWorld : IDisposable
 		Dispose();
 		World = state.World;
 		Units = state.Units;
+		Resources = state.Resources;
+		_resourceManager = state._resourceManager;
+		_ownsResourceManager = state._ownsResourceManager;
 		Map = state.Map;
 		Commands.Clear();
 		_ownsWorld = true;
@@ -120,6 +140,7 @@ public class GameWorld : IDisposable
 		_ownsWorld = false;
 		WorldPathfinding.Dispose(World);
 		UnitRegistry.Dispose(World);
+		WorldResources.Dispose(World);
 		World.Dispose();
 		GC.SuppressFinalize(this);
 	}

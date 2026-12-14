@@ -18,7 +18,7 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 4;
+	private const int FormatVersion = 6;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
 
@@ -35,6 +35,8 @@ public sealed class GameSnapshot
 		cancellationToken.ThrowIfCancellationRequested();
 		if (core.Commands.PendingCount != 0)
 			throw new InvalidOperationException("Apply queued commands before synchronization.");
+		if (core.Resources.HasPendingChanges)
+			throw new InvalidOperationException("Apply queued resource changes before synchronization.");
 		var worlds = core.Worlds.Select(CaptureWorld).ToArray();
 		var players = core.Players.Entries
 			.OrderBy(pair => pair.Key)
@@ -60,7 +62,8 @@ public sealed class GameSnapshot
 		{
 			foreach (var state in _worlds)
 			{
-				var world = new GameWorld(GameMap.Build(state.Map, state.ChunkSize), new WorldKey(state.Key));
+				var world = new GameWorld(GameMap.Build(state.Map, state.ChunkSize), new WorldKey(state.Key),
+					core.Resources);
 				prepared.Add(world);
 				var entities = new Entity[state.Entities.Length];
 				var units = new Dictionary<UnitId, Entity>();
@@ -89,6 +92,8 @@ public sealed class GameSnapshot
 					}
 				}
 				world.Units.Restore(units, state.LastUnitId);
+				world.Resources.Restore(state.Resources.Select(entry =>
+					(entry.PlayerId, entry.ResourceId, entry.Amount)));
 				foreach (var path in state.Paths)
 				{
 					RequireEntity(path.Entity, entities.Length);
@@ -124,6 +129,8 @@ public sealed class GameSnapshot
 	private static WorldState CaptureWorld(GameWorld world)
 	{
 		if (world.Commands.PendingCount != 0) throw new InvalidOperationException("Apply queued commands before synchronization.");
+		if (world.Resources.HasPendingChanges)
+			throw new InvalidOperationException("Apply queued resource changes before synchronization.");
 		var description = new QueryDescription();
 		var entities = new Entity[world.World.CountEntities(in description)];
 		world.World.GetEntities(in description, entities);
@@ -140,13 +147,15 @@ public sealed class GameSnapshot
 						ComponentSnapshotCodec.For(component.GetType()).Encode(component))).ToArray();
 			saved[i] = new EntityState(id.Value, components);
 		}
+		var resources = world.Resources.ExportResources()
+			.Select(entry => new ResourceState(entry.PlayerId, entry.ResourceId, entry.Amount.m_rawValue)).ToArray();
 		var paths = world.Pathfinding.Paths.Select(pair =>
 			new PathState(indices[pair.Key], pair.Value.TargetTile, pair.Value.Index,
 				pair.Value.RepathAttempts, pair.Value.Waypoints.ToArray())).ToArray();
 		var occupancy = world.Pathfinding.Occupancy.Buildings.Select(pair =>
 			new OccupancyState(indices[pair.Key], pair.Value.ToArray())).ToArray();
 		return new WorldState(world.Key.Value, world.Map.Export(), world.Map.ChunkSize, world.Units.LastIssuedId,
-			world.Pathfinding.Occupancy.Version, saved, paths, occupancy);
+			world.Pathfinding.Occupancy.Version, saved, resources, paths, occupancy);
 	}
 
 	public static byte[] ComputeStateHash(GameCore core)
@@ -188,6 +197,13 @@ public sealed class GameSnapshot
 					writer.Write(component.Bytes.Length);
 					writer.Write(component.Bytes);
 				}
+			}
+			writer.Write(world.Resources.Length);
+			foreach (var resource in world.Resources)
+			{
+				writer.Write(resource.PlayerId);
+				writer.Write(resource.ResourceId);
+				writer.Write(resource.Amount);
 			}
 			writer.Write(world.Paths.Length);
 			foreach (var path in world.Paths)
@@ -273,6 +289,19 @@ public sealed class GameSnapshot
 				}
 				entities[j] = new EntityState(unitId, components);
 			}
+			var resources = new ResourceState[ReadCount(reader, sizeof(int) + 1 + sizeof(long))];
+			var seenResources = new HashSet<(int, string)>();
+			for (var j = 0; j < resources.Length; j++)
+			{
+				cancellationToken.ThrowIfCancellationRequested();
+				var playerId = reader.ReadInt32();
+				var resourceId = reader.ReadString();
+				var amount = reader.ReadInt64();
+				if (playerId < PlayerTable.Neutral || string.IsNullOrWhiteSpace(resourceId) ||
+				    !seenResources.Add((playerId, resourceId)))
+					throw new InvalidDataException("Invalid world resource state.");
+				resources[j] = new ResourceState(playerId, resourceId, amount);
+			}
 			var paths = new PathState[ReadCount(reader, 4 * sizeof(int) + sizeof(long))];
 			for (var j = 0; j < paths.Length; j++)
 			{
@@ -293,7 +322,8 @@ public sealed class GameSnapshot
 				for (var k = 0; k < tiles.Length; k++) tiles[k] = reader.ReadInt64();
 				buildings[j] = new OccupancyState(entity, tiles);
 			}
-			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, entities, paths, buildings);
+			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, entities, resources,
+				paths, buildings);
 		}
 		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
 		var previousPlayerId = int.MinValue;
@@ -330,9 +360,10 @@ public sealed class GameSnapshot
 
 	private sealed record ComponentState(string Type, byte[] Bytes);
 	private sealed record EntityState(int UnitId, ComponentState[] Components);
+	private sealed record ResourceState(int PlayerId, string ResourceId, long Amount);
 	private sealed record PathState(int Entity, long Target, int Index, int Attempts, Vector2d[] Points);
 	private sealed record OccupancyState(int Entity, long[] Tiles);
 	private sealed record PlayerEntry(int PlayerId, byte[] Data);
 	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, int OccupancyVersion,
-		EntityState[] Entities, PathState[] Paths, OccupancyState[] Occupancy);
+		EntityState[] Entities, ResourceState[] Resources, PathState[] Paths, OccupancyState[] Occupancy);
 }

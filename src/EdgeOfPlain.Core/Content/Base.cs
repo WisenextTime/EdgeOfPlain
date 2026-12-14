@@ -18,6 +18,7 @@ public class Base : Mod
 		typeof(TilesetDef),
 		typeof(TileRendererDef),
 		typeof(EntityDef),
+		typeof(ResourceDef),
 		typeof(BuildingTrait),
 		typeof(MovementTrait),
 	];
