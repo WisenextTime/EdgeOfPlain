@@ -7,17 +7,20 @@ namespace EdgeOfPlain.Core.Definitions;
 [ContentTypeName("resource")]
 public class ResourceDef(string id) : ContentDef(id)
 {
+	public static Fixed64 UnlimitedStorageLimit => (Fixed64)(-1);
+
 	public bool IsGlobal { get; set; }
 	public bool CanBeNegative { get; set; }
 	[TomlConverter(typeof(Fixed64Converter))]
-	public Fixed64 UnitHoldLimit
+	public Fixed64 StorageLimit
 	{
 		get;
 		set
 		{
-			if (value < Fixed64.Zero)
-				throw new ArgumentOutOfRangeException(nameof(value), value, "Unit hold limit must be non-negative.");
+			if (value < UnlimitedStorageLimit)
+				throw new ArgumentOutOfRangeException(nameof(value), value,
+					"Storage limit must be non-negative or -1 for unlimited.");
 			field = value;
 		}
-	} = (Fixed64)0;
+	} = UnlimitedStorageLimit;
 }

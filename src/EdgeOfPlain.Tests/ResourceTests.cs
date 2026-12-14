@@ -36,11 +36,11 @@ public sealed class ResourceTests
 	}
 
 	[Fact]
-	public void LocalResourceClampsAtHoldLimitWithoutTouchingTheGlobalPool()
+	public void LocalResourceClampsAtStorageLimitWithoutTouchingTheGlobalPool()
 	{
 		using var core = new GameCore();
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
-		var ore = new ResourceDef("ore") { UnitHoldLimit = (Fixed64)5 };
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 
 		world.Resources.Add(7, ore, (Fixed64)12);
 		Assert.False(core.TryGetPlayer(7, out _));
@@ -86,18 +86,166 @@ public sealed class ResourceTests
 	}
 
 	[Fact]
-	public void DefaultUnitHasNoHoldLimit()
+	public void DefaultUnitHasNoStorageLimit()
 	{
 		using var core = new GameCore();
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
 		var wood = new ResourceDef("wood");
-		Assert.Equal(Fixed64.Zero, wood.UnitHoldLimit);
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, wood.StorageLimit);
+		Assert.Equal((Fixed64)(-1), ResourceDef.UnlimitedStorageLimit);
 
 		world.Resources.Add(3, wood, (Fixed64)1000);
 		core.Step();
 
 		Assert.Equal((Fixed64)1000, world.Resources.Get(3, wood));
 		Assert.False(core.TryGetPlayer(3, out _));
+	}
+
+	[Fact]
+	public void StorageLimitZeroMeansZeroCapacity()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = Fixed64.Zero };
+		Assert.Equal(Fixed64.Zero, ore.StorageLimit);
+
+		world.Resources.Add(7, ore, (Fixed64)12);
+		core.Step();
+
+		Assert.Equal(Fixed64.Zero, world.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void StorageLimitCanBeChangedPerPlayerAndWorld()
+	{
+		using var core = new GameCore();
+		var first = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
+
+		first.Resources.Add(7, ore, (Fixed64)12);
+		first.Resources.Add(8, ore, (Fixed64)12);
+		second.Resources.Add(7, ore, (Fixed64)12);
+		core.Step();
+
+		Assert.Equal((Fixed64)5, first.Resources.Get(7, ore));
+		Assert.Equal((Fixed64)5, first.Resources.Get(8, ore));
+		Assert.Equal((Fixed64)5, second.Resources.Get(7, ore));
+
+		first.Resources.SetStorageLimit(7, ore, (Fixed64)20);
+		first.Resources.Add(7, ore, (Fixed64)6);
+		core.Step();
+
+		Assert.Equal((Fixed64)20, first.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)5, first.Resources.GetStorageLimit(8, ore));
+		Assert.Equal((Fixed64)5, second.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)11, first.Resources.Get(7, ore));
+		Assert.Equal((Fixed64)5, first.Resources.Get(8, ore));
+		Assert.Equal((Fixed64)5, second.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void LoweringStorageLimitClampsTheStoredAmount()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)20 };
+
+		world.Resources.Add(7, ore, (Fixed64)15);
+		core.Step();
+		Assert.Equal((Fixed64)15, world.Resources.Get(7, ore));
+
+		world.Resources.SetStorageLimit(7, ore, (Fixed64)3);
+		core.Step();
+
+		Assert.Equal((Fixed64)3, world.Resources.Get(7, ore));
+		Assert.Equal((Fixed64)3, world.Resources.GetStorageLimit(7, ore));
+	}
+
+	[Fact]
+	public void StorageLimitOverrideCanBeResetToUnlimited()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
+
+		world.Resources.Add(7, ore, (Fixed64)12);
+		core.Step();
+		Assert.Equal((Fixed64)5, world.Resources.Get(7, ore));
+
+		world.Resources.SetStorageLimit(7, ore, ResourceDef.UnlimitedStorageLimit);
+		world.Resources.Add(7, ore, (Fixed64)100);
+		core.Step();
+
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, world.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)105, world.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void LocalStorageLimitCanBeAdded()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
+
+		world.Resources.Add(7, ore, (Fixed64)12);
+		core.Step();
+		Assert.Equal((Fixed64)5, world.Resources.GetStorageLimit(7, ore));
+
+		world.Resources.AddStorageLimit(7, ore, (Fixed64)10);
+		world.Resources.Add(7, ore, (Fixed64)4);
+		core.Step();
+
+		Assert.Equal((Fixed64)15, world.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)9, world.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void AddingNegativeLocalStorageLimitClampsAtZero()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)20 };
+
+		world.Resources.Add(7, ore, (Fixed64)15);
+		core.Step();
+		world.Resources.AddStorageLimit(7, ore, (Fixed64)(-10));
+		core.Step();
+		Assert.Equal((Fixed64)10, world.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)10, world.Resources.Get(7, ore));
+
+		world.Resources.AddStorageLimit(7, ore, (Fixed64)(-50));
+		core.Step();
+		Assert.Equal(Fixed64.Zero, world.Resources.GetStorageLimit(7, ore));
+		Assert.Equal(Fixed64.Zero, world.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void AddingToUnlimitedLocalStorageLimitKeepsItUnlimited()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore");
+
+		world.Resources.Add(7, ore, (Fixed64)1000);
+		world.Resources.AddStorageLimit(7, ore, (Fixed64)10);
+		core.Step();
+
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, world.Resources.GetStorageLimit(7, ore));
+		Assert.Equal((Fixed64)1000, world.Resources.Get(7, ore));
+	}
+
+	[Fact]
+	public void InvalidStorageLimitIsRejected()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore");
+
+		Assert.Throws<ArgumentOutOfRangeException>(
+			() => world.Resources.SetStorageLimit(7, ore, (Fixed64)(-2)));
+		Assert.Throws<ArgumentOutOfRangeException>(
+			() => new ResourceDef("invalid") { StorageLimit = (Fixed64)(-2) });
 	}
 
 	[Fact]
@@ -126,7 +274,7 @@ public sealed class ResourceTests
 		using var core = new GameCore();
 		var first = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
 		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(1, 1)));
-		var ore = new ResourceDef("ore") { UnitHoldLimit = (Fixed64)5 };
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 
 		first.Resources.Add(7, ore, (Fixed64)12);
@@ -158,17 +306,186 @@ public sealed class ResourceTests
 	}
 
 	[Fact]
+	public void GlobalResourceHonorsStorageLimit()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
+
+		core.Resources.Add(7, gold, (Fixed64)12);
+		core.Step();
+
+		Assert.Equal((Fixed64)5, core.Resources.Get(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.GetStorageLimit(7, gold));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitZeroMeansZeroCapacity()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = Fixed64.Zero };
+
+		core.Resources.Add(7, gold, (Fixed64)12);
+		core.Step();
+
+		Assert.Equal(Fixed64.Zero, core.Resources.Get(7, gold));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitCanBeChangedPerPlayer()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
+
+		core.Resources.Add(7, gold, (Fixed64)12);
+		core.Resources.Add(8, gold, (Fixed64)12);
+		core.Step();
+		Assert.Equal((Fixed64)5, core.Resources.Get(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.Get(8, gold));
+
+		core.Resources.SetStorageLimit(7, gold, (Fixed64)20);
+		core.Resources.Add(7, gold, (Fixed64)6);
+		core.Step();
+
+		Assert.Equal((Fixed64)20, core.Resources.GetStorageLimit(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.GetStorageLimit(8, gold));
+		Assert.Equal((Fixed64)11, core.Resources.Get(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.Get(8, gold));
+	}
+
+	[Fact]
+	public void LoweringGlobalStorageLimitClampsTheStoredAmount()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)20 };
+
+		core.Resources.Add(7, gold, (Fixed64)15);
+		core.Step();
+		Assert.Equal((Fixed64)15, core.Resources.Get(7, gold));
+
+		core.Resources.SetStorageLimit(7, gold, (Fixed64)3);
+		core.Step();
+
+		Assert.Equal((Fixed64)3, core.Resources.Get(7, gold));
+		Assert.Equal((Fixed64)3, core.Resources.GetStorageLimit(7, gold));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitCanBeResetToUnlimited()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
+
+		core.Resources.Add(7, gold, (Fixed64)12);
+		core.Step();
+		Assert.Equal((Fixed64)5, core.Resources.Get(7, gold));
+
+		core.Resources.SetStorageLimit(7, gold, ResourceDef.UnlimitedStorageLimit);
+		core.Resources.Add(7, gold, (Fixed64)100);
+		core.Step();
+
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, core.Resources.GetStorageLimit(7, gold));
+		Assert.Equal((Fixed64)105, core.Resources.Get(7, gold));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitCanBeAdded()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
+
+		core.Resources.Add(7, gold, (Fixed64)12);
+		core.Resources.Add(8, gold, (Fixed64)12);
+		core.Step();
+
+		core.Resources.AddStorageLimit(7, gold, (Fixed64)10);
+		core.Resources.Add(7, gold, (Fixed64)4);
+		core.Step();
+
+		Assert.Equal((Fixed64)15, core.Resources.GetStorageLimit(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.GetStorageLimit(8, gold));
+		Assert.Equal((Fixed64)9, core.Resources.Get(7, gold));
+		Assert.Equal((Fixed64)5, core.Resources.Get(8, gold));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitAddClampsAtZeroAndKeepsUnlimited()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)20 };
+
+		core.Resources.Add(7, gold, (Fixed64)15);
+		core.Step();
+		core.Resources.AddStorageLimit(7, gold, (Fixed64)(-10));
+		core.Step();
+		Assert.Equal((Fixed64)10, core.Resources.GetStorageLimit(7, gold));
+		Assert.Equal((Fixed64)10, core.Resources.Get(7, gold));
+
+		core.Resources.AddStorageLimit(7, gold, (Fixed64)(-50));
+		core.Step();
+		Assert.Equal(Fixed64.Zero, core.Resources.GetStorageLimit(7, gold));
+		Assert.Equal(Fixed64.Zero, core.Resources.Get(7, gold));
+
+		var wood = new ResourceDef("wood") { IsGlobal = true };
+		core.Resources.AddStorageLimit(7, wood, (Fixed64)10);
+		core.Step();
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, core.Resources.GetStorageLimit(7, wood));
+	}
+
+	[Fact]
+	public void GlobalStorageLimitRejectsLocalResourceAndInvalidValues()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true };
+		var ore = new ResourceDef("ore");
+
+		Assert.Throws<InvalidOperationException>(() => core.Resources.GetStorageLimit(7, ore));
+		Assert.Throws<InvalidOperationException>(() => core.Resources.SetStorageLimit(7, ore, (Fixed64)1));
+		Assert.Throws<InvalidOperationException>(() => core.Resources.AddStorageLimit(7, ore, (Fixed64)1));
+		Assert.Throws<ArgumentOutOfRangeException>(
+			() => core.Resources.SetStorageLimit(7, gold, (Fixed64)(-2)));
+	}
+
+	[Fact]
+	public async Task SnapshotRestoresGlobalStorageLimitOverrides()
+	{
+		using var source = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
+		source.Resources.Add(3, gold, (Fixed64)12);
+		source.Step();
+		source.Resources.SetStorageLimit(3, gold, (Fixed64)20);
+		source.Resources.Add(3, gold, (Fixed64)6);
+		source.Step();
+		source.Pause();
+
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore();
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Equal((Fixed64)20, target.Resources.GetStorageLimit(3, gold));
+		Assert.Equal((Fixed64)11, target.Resources.Get(3, gold));
+	}
+
+	[Fact]
 	public void PlayerDataRoundTripsGlobalResources()
 	{
 		var data = new PlayerData { Team = 4 };
 		data.SetGlobalResource("gold", (Fixed64)15);
 		data.SetGlobalResource("debt", (Fixed64)(-3));
+		data.SetGlobalStorageLimit("gold", (Fixed64)20);
+		data.SetGlobalStorageLimit("debt", ResourceDef.UnlimitedStorageLimit);
 
 		var restored = PlayerData.Deserialize(data.Serialize());
 
 		Assert.Equal(4, restored.Team);
 		Assert.Equal((Fixed64)15, restored.GetGlobalResource("gold"));
 		Assert.Equal((Fixed64)(-3), restored.GetGlobalResource("debt"));
+		Assert.True(restored.TryGetGlobalStorageLimit("gold", out var goldLimit));
+		Assert.Equal((Fixed64)20, goldLimit);
+		Assert.True(restored.TryGetGlobalStorageLimit("debt", out var debtLimit));
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, debtLimit);
 		var clone = restored.Clone();
 		clone.SetGlobalResource("gold", (Fixed64)99);
 		Assert.Equal((Fixed64)15, restored.GetGlobalResource("gold"));
@@ -180,13 +497,14 @@ public sealed class ResourceTests
 		using var stream = new MemoryStream();
 		using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
 		{
-			writer.Write((byte)2);
+			writer.Write((byte)3);
 			writer.Write(PlayerData.UnassignedTeam);
 			writer.Write(2);
 			writer.Write("gold");
 			writer.Write((long)0);
 			writer.Write("gold");
 			writer.Write((long)0);
+			writer.Write(0);
 		}
 
 		var bytes = stream.ToArray();
@@ -199,7 +517,7 @@ public sealed class ResourceTests
 		using var source = new GameCore();
 		var world = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(2, 2)));
 		var gold = new ResourceDef("gold") { IsGlobal = true };
-		var ore = new ResourceDef("ore") { UnitHoldLimit = (Fixed64)5 };
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 		source.Resources.Add(3, gold, (Fixed64)4);
 		world.Resources.Add(3, ore, (Fixed64)12);
 		source.Step();
@@ -217,6 +535,31 @@ public sealed class ResourceTests
 		Assert.Equal((Fixed64)5, restored.Resources.Get(3, ore));
 		Assert.True(target.TryGetPlayer(3, out var player));
 		Assert.False(player.TryGetGlobalResource("ore", out _));
+	}
+
+	[Fact]
+	public async Task SnapshotRestoresStorageLimitOverrides()
+	{
+		using var source = new GameCore();
+		var world = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
+		world.Resources.Add(3, ore, (Fixed64)12);
+		source.Step();
+		world.Resources.SetStorageLimit(3, ore, (Fixed64)20);
+		world.Resources.Add(3, ore, (Fixed64)6);
+		source.Step();
+		source.Pause();
+
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore();
+		target.Pause();
+		snapshot.Apply(target);
+		var restored = target.GetWorld(WorldKey.Primary);
+
+		Assert.Equal((Fixed64)20, restored.Resources.GetStorageLimit(3, ore));
+		Assert.Equal((Fixed64)11, restored.Resources.Get(3, ore));
 	}
 
 	[Fact]

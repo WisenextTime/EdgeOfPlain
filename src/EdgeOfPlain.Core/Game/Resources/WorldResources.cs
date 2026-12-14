@@ -14,6 +14,7 @@ public sealed class WorldResources
 
 	private readonly ResourceManager _manager;
 	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _players = [];
+	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _storageLimits = [];
 	private readonly List<PendingLocalChange> _pending = [];
 
 	private WorldResources(ResourceManager manager)
@@ -54,11 +55,44 @@ public sealed class WorldResources
 		return TryGetLocalAmount(playerId, resource.Id, out amount);
 	}
 
+	public Fixed64 GetStorageLimit(int playerId, ResourceDef resource)
+	{
+		ValidatePlayerId(playerId);
+		ValidateLocalResource(resource);
+		return TryGetStorageLimit(playerId, resource.Id, out var limit) ? limit : resource.StorageLimit;
+	}
+
+	public bool TryGetStorageLimit(int playerId, ResourceDef resource, out Fixed64 limit)
+	{
+		ValidatePlayerId(playerId);
+		ValidateLocalResource(resource);
+		if (TryGetStorageLimit(playerId, resource.Id, out limit)) return true;
+		limit = resource.StorageLimit;
+		return false;
+	}
+
+	public void SetStorageLimit(int playerId, ResourceDef resource, Fixed64 limit)
+	{
+		ValidatePlayerId(playerId);
+		ValidateLocalResource(resource);
+		if (limit < ResourceDef.UnlimitedStorageLimit)
+			throw new ArgumentOutOfRangeException(nameof(limit), limit,
+				"Storage limit must be non-negative or -1 for unlimited.");
+		_pending.Add(new PendingLocalChange(playerId, resource, limit, PendingKind.StorageLimit));
+	}
+
+	public void AddStorageLimit(int playerId, ResourceDef resource, Fixed64 delta)
+	{
+		ValidatePlayerId(playerId);
+		ValidateLocalResource(resource);
+		_pending.Add(new PendingLocalChange(playerId, resource, delta, PendingKind.AddStorageLimit));
+	}
+
 	public void Add(int playerId, ResourceDef resource, Fixed64 delta)
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		_pending.Add(new PendingLocalChange(playerId, resource, delta, false));
+		_pending.Add(new PendingLocalChange(playerId, resource, delta, PendingKind.Add));
 	}
 
 	public void Remove(int playerId, ResourceDef resource, Fixed64 amount)
@@ -72,7 +106,7 @@ public sealed class WorldResources
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		_pending.Add(new PendingLocalChange(playerId, resource, amount, true));
+		_pending.Add(new PendingLocalChange(playerId, resource, amount, PendingKind.Set));
 	}
 
 	public Fixed64 GetGlobal(int playerId, ResourceDef resource) => _manager.Get(playerId, resource);
@@ -102,10 +136,22 @@ public sealed class WorldResources
 		foreach (var change in pending)
 		{
 			var resource = change.Resource;
+
+			if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+			{
+				ApplyStorageLimitChange(change, resource);
+				applied++;
+				continue;
+			}
+
 			var current = TryGetLocalAmount(change.PlayerId, resource.Id, out var stored) ? stored : Fixed64.Zero;
-			var value = change.Set ? change.Amount : current + change.Amount;
+			var value = change.Kind == PendingKind.Set ? change.Value : current + change.Value;
 			if (!resource.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
-			if (resource.UnitHoldLimit > Fixed64.Zero && value > resource.UnitHoldLimit) value = resource.UnitHoldLimit;
+
+			var limit = TryGetStorageLimit(change.PlayerId, resource.Id, out var storedLimit)
+				? storedLimit
+				: resource.StorageLimit;
+			if (limit >= Fixed64.Zero && value > limit) value = limit;
 
 			SetLocalAmount(change.PlayerId, resource.Id, value);
 			applied++;
@@ -126,9 +172,44 @@ public sealed class WorldResources
 		return result;
 	}
 
+	internal IReadOnlyList<(int PlayerId, string ResourceId, Fixed64 Limit)> ExportStorageLimits()
+	{
+		var result = new List<(int, string, Fixed64)>();
+		foreach (var player in _storageLimits.OrderBy(pair => pair.Key))
+		{
+			foreach (var limit in player.Value)
+				result.Add((player.Key, limit.Key, limit.Value));
+		}
+
+		return result;
+	}
+
+	internal void RestoreStorageLimits(IEnumerable<(int PlayerId, string ResourceId, long RawLimit)> entries)
+	{
+		_storageLimits.Clear();
+		_pending.Clear();
+		var seen = new HashSet<(int, string)>();
+		foreach (var (playerId, resourceId, rawLimit) in entries)
+		{
+			if (playerId < PlayerTable.Neutral || string.IsNullOrWhiteSpace(resourceId) ||
+			    !seen.Add((playerId, resourceId)))
+				throw new InvalidDataException("Invalid world storage limit state.");
+			var limit = Fixed64.FromRaw(rawLimit);
+			if (limit < ResourceDef.UnlimitedStorageLimit)
+				throw new InvalidDataException("Invalid world storage limit state.");
+			if (!_storageLimits.TryGetValue(playerId, out var limits))
+			{
+				limits = new SortedDictionary<string, Fixed64>(StringComparer.Ordinal);
+				_storageLimits.Add(playerId, limits);
+			}
+			limits.Add(resourceId, limit);
+		}
+	}
+
 	internal void Restore(IEnumerable<(int PlayerId, string ResourceId, long RawAmount)> entries)
 	{
 		_players.Clear();
+		_storageLimits.Clear();
 		_pending.Clear();
 		var seen = new HashSet<(int, string)>();
 		foreach (var (playerId, resourceId, rawAmount) in entries)
@@ -143,6 +224,47 @@ public sealed class WorldResources
 			}
 			resources.Add(resourceId, Fixed64.FromRaw(rawAmount));
 		}
+	}
+
+	private void ApplyStorageLimitChange(PendingLocalChange change, ResourceDef resource)
+	{
+		var storageLimit = change.Value;
+
+		if (change.Kind == PendingKind.AddStorageLimit)
+		{
+			var current = TryGetStorageLimit(change.PlayerId, resource.Id, out var storedLimit)
+				? storedLimit
+				: resource.StorageLimit;
+			storageLimit = StorageLimits.Offset(current, change.Value);
+		}
+
+		SetStorageLimitValue(change.PlayerId, resource.Id, storageLimit);
+		ClampLocalAmount(change.PlayerId, resource, storageLimit);
+	}
+
+	private bool TryGetStorageLimit(int playerId, string resourceId, out Fixed64 limit)
+	{
+		if (_storageLimits.TryGetValue(playerId, out var limits) && limits.TryGetValue(resourceId, out limit)) return true;
+		limit = Fixed64.Zero;
+		return false;
+	}
+
+	private void SetStorageLimitValue(int playerId, string resourceId, Fixed64 limit)
+	{
+		if (!_storageLimits.TryGetValue(playerId, out var limits))
+		{
+			limits = new SortedDictionary<string, Fixed64>(StringComparer.Ordinal);
+			_storageLimits.Add(playerId, limits);
+		}
+
+		limits[resourceId] = limit;
+	}
+
+	private void ClampLocalAmount(int playerId, ResourceDef resource, Fixed64 limit)
+	{
+		if (limit < Fixed64.Zero) return;
+		if (!TryGetLocalAmount(playerId, resource.Id, out var amount) || amount <= limit) return;
+		SetLocalAmount(playerId, resource.Id, limit);
 	}
 
 	private bool TryGetLocalAmount(int playerId, string resourceId, out Fixed64 amount)
@@ -184,5 +306,13 @@ public sealed class WorldResources
 		ArgumentOutOfRangeException.ThrowIfLessThan(playerId, PlayerTable.Neutral);
 	}
 
-	private readonly record struct PendingLocalChange(int PlayerId, ResourceDef Resource, Fixed64 Amount, bool Set);
+	private enum PendingKind
+	{
+		Add,
+		Set,
+		StorageLimit,
+		AddStorageLimit,
+	}
+
+	private readonly record struct PendingLocalChange(int PlayerId, ResourceDef Resource, Fixed64 Value, PendingKind Kind);
 }

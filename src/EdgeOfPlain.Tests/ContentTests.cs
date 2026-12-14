@@ -251,7 +251,7 @@ public sealed class ContentSerializerTests
 	}
 
 	[Fact]
-	public void ResourceDefRoundTripsHoldLimitThroughToml()
+	public void ResourceDefRoundTripsStorageLimitThroughToml()
 	{
 		RegistryProbes.Ensure(typeof(ResourceDef));
 		ContentSerializer.ResetOptions();
@@ -259,14 +259,27 @@ public sealed class ContentSerializerTests
 		var toml = """
 		           type = "resource"
 		           id = "ore"
-		           unitHoldLimit = 5.5
+		           storageLimit = 5.5
 		           """;
 
 		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
 
 		var resource = Assert.IsType<ResourceDef>(restored);
 		Assert.Equal("ore", resource.Id);
-		Assert.Equal((Fixed64)5.5, resource.UnitHoldLimit);
+		Assert.Equal((Fixed64)5.5, resource.StorageLimit);
+
+		var unlimited = Assert.IsType<ResourceDef>(ContentSerializer.Deserialize<ContentDef>("""
+			type = "resource"
+			id = "wood"
+			storageLimit = -1
+			"""));
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, unlimited.StorageLimit);
+
+		var omitted = Assert.IsType<ResourceDef>(ContentSerializer.Deserialize<ContentDef>("""
+			type = "resource"
+			id = "stone"
+			"""));
+		Assert.Equal(ResourceDef.UnlimitedStorageLimit, omitted.StorageLimit);
 	}
 
 	[Fact]

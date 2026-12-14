@@ -48,12 +48,53 @@ public sealed class ResourceManager
 		return EnsureGlobalResource(playerId, resource.Id);
 	}
 
+	public Fixed64 GetStorageLimit(int playerId, ResourceDef resource)
+	{
+		ValidatePlayerId(playerId);
+		ArgumentNullException.ThrowIfNull(resource);
+		RequireGlobal(resource);
+		var player = _players.Get(playerId);
+		return player is not null && player.TryGetGlobalStorageLimit(resource.Id, out var limit)
+			? limit
+			: resource.StorageLimit;
+	}
+
+	public bool TryGetStorageLimit(int playerId, ResourceDef resource, out Fixed64 limit)
+	{
+		ValidatePlayerId(playerId);
+		ArgumentNullException.ThrowIfNull(resource);
+		RequireGlobal(resource);
+		var player = _players.Get(playerId);
+		if (player is not null && player.TryGetGlobalStorageLimit(resource.Id, out limit)) return true;
+		limit = resource.StorageLimit;
+		return false;
+	}
+
+	public void SetStorageLimit(int playerId, ResourceDef resource, Fixed64 limit)
+	{
+		ValidatePlayerId(playerId);
+		ArgumentNullException.ThrowIfNull(resource);
+		RequireGlobal(resource);
+		if (limit < ResourceDef.UnlimitedStorageLimit)
+			throw new ArgumentOutOfRangeException(nameof(limit), limit,
+				"Storage limit must be non-negative or -1 for unlimited.");
+		_pending.Add(new PendingGlobalChange(playerId, resource, limit, false, PendingKind.StorageLimit));
+	}
+
+	public void AddStorageLimit(int playerId, ResourceDef resource, Fixed64 delta)
+	{
+		ValidatePlayerId(playerId);
+		ArgumentNullException.ThrowIfNull(resource);
+		RequireGlobal(resource);
+		_pending.Add(new PendingGlobalChange(playerId, resource, delta, false, PendingKind.AddStorageLimit));
+	}
+
 	public void Add(int playerId, ResourceDef resource, Fixed64 delta)
 	{
 		ValidatePlayerId(playerId);
 		ArgumentNullException.ThrowIfNull(resource);
 		RequireGlobal(resource);
-		_pending.Add(new PendingGlobalChange(playerId, resource.Id, delta, resource.CanBeNegative, false));
+		_pending.Add(new PendingGlobalChange(playerId, resource, delta, resource.CanBeNegative, PendingKind.Add));
 	}
 
 	public void Remove(int playerId, ResourceDef resource, Fixed64 amount)
@@ -68,7 +109,7 @@ public sealed class ResourceManager
 		ValidatePlayerId(playerId);
 		ArgumentNullException.ThrowIfNull(resource);
 		RequireGlobal(resource);
-		_pending.Add(new PendingGlobalChange(playerId, resource.Id, amount, resource.CanBeNegative, true));
+		_pending.Add(new PendingGlobalChange(playerId, resource, amount, resource.CanBeNegative, PendingKind.Set));
 	}
 
 	public int Settle()
@@ -82,16 +123,50 @@ public sealed class ResourceManager
 		foreach (var change in pending)
 		{
 			var player = _players.GetOrCreate(change.PlayerId);
-			player.EnsureGlobalResource(change.ResourceId);
-			var value = change.Set
-				? change.Amount
-				: player.GetGlobalResource(change.ResourceId) + change.Amount;
+			var resourceId = change.Resource.Id;
+
+			if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+			{
+				ApplyStorageLimitChange(player, change);
+				applied++;
+				continue;
+			}
+
+			player.EnsureGlobalResource(resourceId);
+			var value = change.Kind == PendingKind.Set
+				? change.Value
+				: player.GetGlobalResource(resourceId) + change.Value;
 			if (!change.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
-			player.SetGlobalResource(change.ResourceId, value);
+
+			var limit = player.TryGetGlobalStorageLimit(resourceId, out var storageLimit)
+				? storageLimit
+				: change.Resource.StorageLimit;
+			if (limit >= Fixed64.Zero && value > limit) value = limit;
+
+			player.SetGlobalResource(resourceId, value);
 			applied++;
 		}
 
 		return applied;
+	}
+
+	private static void ApplyStorageLimitChange(PlayerData player, PendingGlobalChange change)
+	{
+		var resourceId = change.Resource.Id;
+		var storageLimit = change.Value;
+
+		if (change.Kind == PendingKind.AddStorageLimit)
+		{
+			var current = player.TryGetGlobalStorageLimit(resourceId, out var storedLimit)
+				? storedLimit
+				: change.Resource.StorageLimit;
+			storageLimit = StorageLimits.Offset(current, change.Value);
+		}
+
+		player.SetGlobalStorageLimit(resourceId, storageLimit);
+		if (storageLimit >= Fixed64.Zero &&
+		    player.TryGetGlobalResource(resourceId, out var stored) && stored > storageLimit)
+			player.SetGlobalResource(resourceId, storageLimit);
 	}
 
 	internal bool EnsureGlobalResource(int playerId, string resourceId)
@@ -114,6 +189,14 @@ public sealed class ResourceManager
 		ArgumentOutOfRangeException.ThrowIfLessThan(playerId, PlayerTable.Neutral);
 	}
 
-	private readonly record struct PendingGlobalChange(int PlayerId, string ResourceId, Fixed64 Amount,
-		bool CanBeNegative, bool Set);
+	private enum PendingKind
+	{
+		Add,
+		Set,
+		StorageLimit,
+		AddStorageLimit,
+	}
+
+	private readonly record struct PendingGlobalChange(int PlayerId, ResourceDef Resource, Fixed64 Value,
+		bool CanBeNegative, PendingKind Kind);
 }

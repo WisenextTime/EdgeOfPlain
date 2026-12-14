@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
@@ -18,7 +19,7 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 6;
+	private const int FormatVersion = 7;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
 
@@ -96,6 +97,8 @@ public sealed class GameSnapshot
 				world.Units.Restore(units, state.LastUnitId);
 				world.Resources.Restore(state.Resources.Select(entry =>
 					(entry.PlayerId, entry.ResourceId, entry.Amount)));
+				world.Resources.RestoreStorageLimits(state.StorageLimits.Select(entry =>
+					(entry.PlayerId, entry.ResourceId, entry.Limit)));
 				foreach (var path in state.Paths)
 				{
 					RequireEntity(path.Entity, entities.Length);
@@ -151,13 +154,15 @@ public sealed class GameSnapshot
 		}
 		var resources = world.Resources.ExportResources()
 			.Select(entry => new ResourceState(entry.PlayerId, entry.ResourceId, entry.Amount.m_rawValue)).ToArray();
+		var storageLimits = world.Resources.ExportStorageLimits()
+			.Select(entry => new StorageLimitState(entry.PlayerId, entry.ResourceId, entry.Limit.m_rawValue)).ToArray();
 		var paths = world.Pathfinding.Paths.Select(pair =>
 			new PathState(indices[pair.Key], pair.Value.TargetTile, pair.Value.Index,
 				pair.Value.RepathAttempts, pair.Value.Waypoints.ToArray())).ToArray();
 		var occupancy = world.Pathfinding.Occupancy.Buildings.Select(pair =>
 			new OccupancyState(indices[pair.Key], pair.Value.ToArray())).ToArray();
 		return new WorldState(world.Key.Value, world.Map.Export(), world.Map.ChunkSize, world.Units.LastIssuedId,
-			world.Pathfinding.Occupancy.Version, saved, resources, paths, occupancy);
+			world.Pathfinding.Occupancy.Version, saved, resources, storageLimits, paths, occupancy);
 	}
 
 	public static byte[] ComputeStateHash(GameCore core)
@@ -206,6 +211,13 @@ public sealed class GameSnapshot
 				writer.Write(resource.PlayerId);
 				writer.Write(resource.ResourceId);
 				writer.Write(resource.Amount);
+			}
+			writer.Write(world.StorageLimits.Length);
+			foreach (var storageLimit in world.StorageLimits)
+			{
+				writer.Write(storageLimit.PlayerId);
+				writer.Write(storageLimit.ResourceId);
+				writer.Write(storageLimit.Limit);
 			}
 			writer.Write(world.Paths.Length);
 			foreach (var path in world.Paths)
@@ -304,6 +316,20 @@ public sealed class GameSnapshot
 					throw new InvalidDataException("Invalid world resource state.");
 				resources[j] = new ResourceState(playerId, resourceId, amount);
 			}
+			var storageLimits = new StorageLimitState[ReadCount(reader, sizeof(int) + 1 + sizeof(long))];
+			var seenStorageLimits = new HashSet<(int, string)>();
+			for (var j = 0; j < storageLimits.Length; j++)
+			{
+				cancellationToken.ThrowIfCancellationRequested();
+				var playerId = reader.ReadInt32();
+				var resourceId = reader.ReadString();
+				var limit = reader.ReadInt64();
+				if (playerId < PlayerTable.Neutral || string.IsNullOrWhiteSpace(resourceId) ||
+				    !seenStorageLimits.Add((playerId, resourceId)) ||
+				    Fixed64.FromRaw(limit) < ResourceDef.UnlimitedStorageLimit)
+					throw new InvalidDataException("Invalid world storage limit state.");
+				storageLimits[j] = new StorageLimitState(playerId, resourceId, limit);
+			}
 			var paths = new PathState[ReadCount(reader, 4 * sizeof(int) + sizeof(long))];
 			for (var j = 0; j < paths.Length; j++)
 			{
@@ -325,7 +351,7 @@ public sealed class GameSnapshot
 				buildings[j] = new OccupancyState(entity, tiles);
 			}
 			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, entities, resources,
-				paths, buildings);
+				storageLimits, paths, buildings);
 		}
 		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
 		var previousPlayerId = int.MinValue;
@@ -363,9 +389,11 @@ public sealed class GameSnapshot
 	private sealed record ComponentState(string Type, byte[] Bytes);
 	private sealed record EntityState(int UnitId, ComponentState[] Components);
 	private sealed record ResourceState(int PlayerId, string ResourceId, long Amount);
+	private sealed record StorageLimitState(int PlayerId, string ResourceId, long Limit);
 	private sealed record PathState(int Entity, long Target, int Index, int Attempts, Vector2d[] Points);
 	private sealed record OccupancyState(int Entity, long[] Tiles);
 	private sealed record PlayerEntry(int PlayerId, byte[] Data);
 	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, int OccupancyVersion,
-		EntityState[] Entities, ResourceState[] Resources, PathState[] Paths, OccupancyState[] Occupancy);
+		EntityState[] Entities, ResourceState[] Resources, StorageLimitState[] StorageLimits, PathState[] Paths,
+		OccupancyState[] Occupancy);
 }
