@@ -36,21 +36,53 @@ public sealed class ResourceTests
 	}
 
 	[Fact]
-	public void LocalResourceUseCreatesPlayerGlobalBucketAndOverflowsAboveLimit()
+	public void LocalResourceClampsAtHoldLimitWithoutTouchingTheGlobalPool()
 	{
 		using var core = new GameCore();
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
 		var ore = new ResourceDef("ore") { UnitHoldLimit = (Fixed64)5 };
 
 		world.Resources.Add(7, ore, (Fixed64)12);
-		Assert.True(core.TryGetPlayer(7, out var before));
-		Assert.True(before.TryGetGlobalResource("ore", out var zero));
-		Assert.Equal(Fixed64.Zero, zero);
+		Assert.False(core.TryGetPlayer(7, out _));
 
 		core.Step();
 
 		Assert.Equal((Fixed64)5, world.Resources.Get(7, ore));
-		Assert.Equal((Fixed64)7, core.Resources.Get(7, new ResourceDef("ore") { IsGlobal = true }));
+		Assert.False(core.TryGetPlayer(7, out _));
+	}
+
+	[Fact]
+	public void ReadingLocalResourcesDoesNotChangeState()
+	{
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		var ore = new ResourceDef("ore");
+		core.Pause();
+
+		var before = GameSnapshot.ComputeStateHash(core);
+		var value = world.Resources.Get(7, ore);
+		var found = world.Resources.TryGet(7, ore, out var amount);
+
+		Assert.Equal(Fixed64.Zero, value);
+		Assert.False(found);
+		Assert.Equal(Fixed64.Zero, amount);
+		Assert.False(core.TryGetPlayer(7, out _));
+		Assert.Equal(before, GameSnapshot.ComputeStateHash(core));
+	}
+
+	[Fact]
+	public void QueuingGlobalResourceChangesDoesNotCreatePlayerState()
+	{
+		using var core = new GameCore();
+		var gold = new ResourceDef("gold") { IsGlobal = true };
+
+		core.Resources.Add(7, gold, (Fixed64)2);
+		Assert.False(core.TryGetPlayer(7, out _));
+
+		core.Step();
+
+		Assert.True(core.TryGetPlayer(7, out var player));
+		Assert.Equal((Fixed64)2, player.GetGlobalResource("gold"));
 	}
 
 	[Fact]
@@ -65,7 +97,7 @@ public sealed class ResourceTests
 		core.Step();
 
 		Assert.Equal((Fixed64)1000, world.Resources.Get(3, wood));
-		Assert.Equal(Fixed64.Zero, core.Resources.Get(3, new ResourceDef("wood") { IsGlobal = true }));
+		Assert.False(core.TryGetPlayer(3, out _));
 	}
 
 	[Fact]
@@ -95,20 +127,21 @@ public sealed class ResourceTests
 		var first = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
 		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(1, 1)));
 		var ore = new ResourceDef("ore") { UnitHoldLimit = (Fixed64)5 };
-		var globalOre = new ResourceDef("ore") { IsGlobal = true };
+		var gold = new ResourceDef("gold") { IsGlobal = true };
 
 		first.Resources.Add(7, ore, (Fixed64)12);
 		second.Resources.Add(7, ore, (Fixed64)4);
+		core.Resources.Add(7, gold, (Fixed64)3);
 		core.Step();
 
 		Assert.Equal((Fixed64)5, first.Resources.Get(7, ore));
 		Assert.Equal((Fixed64)4, second.Resources.Get(7, ore));
-		Assert.Equal((Fixed64)7, core.Resources.Get(7, globalOre));
+		Assert.Equal((Fixed64)3, core.Resources.Get(7, gold));
 
-		core.Resources.Add(7, globalOre, (Fixed64)3);
+		core.Resources.Add(7, gold, (Fixed64)3);
 		core.Step();
-		Assert.Equal((Fixed64)10, first.Resources.GetGlobal(7, globalOre));
-		Assert.Equal((Fixed64)10, second.Resources.GetGlobal(7, globalOre));
+		Assert.Equal((Fixed64)6, first.Resources.GetGlobal(7, gold));
+		Assert.Equal((Fixed64)6, second.Resources.GetGlobal(7, gold));
 	}
 
 	[Fact]
@@ -181,8 +214,27 @@ public sealed class ResourceTests
 		var restored = target.GetWorld(WorldKey.Primary);
 
 		Assert.Equal((Fixed64)4, target.Resources.Get(3, gold));
-		Assert.Equal((Fixed64)7, target.Resources.Get(3, new ResourceDef("ore") { IsGlobal = true }));
 		Assert.Equal((Fixed64)5, restored.Resources.Get(3, ore));
+		Assert.True(target.TryGetPlayer(3, out var player));
+		Assert.False(player.TryGetGlobalResource("ore", out _));
+	}
+
+	[Fact]
+	public async Task SnapshotApplyRejectsPendingResourceChanges()
+	{
+		using var source = new GameCore();
+		source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		source.Pause();
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore();
+		target.Pause();
+		var gold = new ResourceDef("gold") { IsGlobal = true };
+		target.Resources.Add(1, gold, (Fixed64)1);
+
+		Assert.Throws<InvalidOperationException>(() => snapshot.Apply(target));
+		Assert.True(target.Resources.HasPendingChanges);
 	}
 
 	[Fact]

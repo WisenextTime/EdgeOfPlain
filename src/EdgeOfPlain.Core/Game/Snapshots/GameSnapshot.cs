@@ -56,6 +56,8 @@ public sealed class GameSnapshot
 	{
 		ArgumentNullException.ThrowIfNull(core);
 		if (!core.IsPaused) throw new InvalidOperationException("Pause the game before applying a snapshot.");
+		if (core.Resources.HasPendingChanges)
+			throw new InvalidOperationException("Apply queued resource changes before applying a snapshot.");
 		var types = ComponentRegistry.TypeToComponentType.Keys.ToDictionary(ComponentSnapshotCodec.Signature);
 		var prepared = new List<GameWorld>();
 		try

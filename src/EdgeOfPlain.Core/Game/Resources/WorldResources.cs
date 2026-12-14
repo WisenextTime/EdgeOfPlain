@@ -44,7 +44,6 @@ public sealed class WorldResources
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		EnsureGlobalBucket(playerId, resource);
 		return TryGetLocalAmount(playerId, resource.Id, out var amount) ? amount : Fixed64.Zero;
 	}
 
@@ -52,7 +51,6 @@ public sealed class WorldResources
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		EnsureGlobalBucket(playerId, resource);
 		return TryGetLocalAmount(playerId, resource.Id, out amount);
 	}
 
@@ -60,7 +58,6 @@ public sealed class WorldResources
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		EnsureGlobalBucket(playerId, resource);
 		_pending.Add(new PendingLocalChange(playerId, resource, delta, false));
 	}
 
@@ -75,7 +72,6 @@ public sealed class WorldResources
 	{
 		ValidatePlayerId(playerId);
 		ValidateLocalResource(resource);
-		EnsureGlobalBucket(playerId, resource);
 		_pending.Add(new PendingLocalChange(playerId, resource, amount, true));
 	}
 
@@ -99,29 +95,22 @@ public sealed class WorldResources
 	{
 		if (_pending.Count == 0) return 0;
 
+		var pending = _pending.ToArray();
+		_pending.Clear();
+
 		var applied = 0;
-		foreach (var change in _pending)
+		foreach (var change in pending)
 		{
 			var resource = change.Resource;
-			_manager.EnsureGlobalResource(change.PlayerId, resource.Id);
-
 			var current = TryGetLocalAmount(change.PlayerId, resource.Id, out var stored) ? stored : Fixed64.Zero;
 			var value = change.Set ? change.Amount : current + change.Amount;
 			if (!resource.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
-
-			if (resource.UnitHoldLimit > Fixed64.Zero && value > resource.UnitHoldLimit)
-			{
-				var overflow = value - resource.UnitHoldLimit;
-				value = resource.UnitHoldLimit;
-				if (overflow > Fixed64.Zero)
-					_manager.EnqueueGlobalChange(change.PlayerId, resource.Id, overflow, resource.CanBeNegative, false);
-			}
+			if (resource.UnitHoldLimit > Fixed64.Zero && value > resource.UnitHoldLimit) value = resource.UnitHoldLimit;
 
 			SetLocalAmount(change.PlayerId, resource.Id, value);
 			applied++;
 		}
 
-		_pending.Clear();
 		return applied;
 	}
 
@@ -154,11 +143,6 @@ public sealed class WorldResources
 			}
 			resources.Add(resourceId, Fixed64.FromRaw(rawAmount));
 		}
-	}
-
-	private void EnsureGlobalBucket(int playerId, ResourceDef resource)
-	{
-		_manager.EnsureGlobalResource(playerId, resource.Id);
 	}
 
 	private bool TryGetLocalAmount(int playerId, string resourceId, out Fixed64 amount)

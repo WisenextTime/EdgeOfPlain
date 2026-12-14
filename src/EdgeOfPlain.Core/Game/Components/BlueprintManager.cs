@@ -231,7 +231,7 @@ public static class BlueprintManager
 
 		foreach (var (traitType, globalTrait) in globalTraits)
 		{
-			if (entityTraitTypes.Contains(traitType)) continue;
+			if (entityTraitTypes.Any(type => traitType.IsAssignableFrom(type))) continue;
 
 			ContributeTrait(definition, globalTrait.Trait, components, binders, isGlobal: true);
 		}

@@ -251,6 +251,25 @@ public sealed class ContentSerializerTests
 	}
 
 	[Fact]
+	public void ResourceDefRoundTripsHoldLimitThroughToml()
+	{
+		RegistryProbes.Ensure(typeof(ResourceDef));
+		ContentSerializer.ResetOptions();
+
+		var toml = """
+		           type = "resource"
+		           id = "ore"
+		           unitHoldLimit = 5.5
+		           """;
+
+		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
+
+		var resource = Assert.IsType<ResourceDef>(restored);
+		Assert.Equal("ore", resource.Id);
+		Assert.Equal((Fixed64)5.5, resource.UnitHoldLimit);
+	}
+
+	[Fact]
 	public void ContentDefToStringContainsTypeAndId()
 	{
 		RegistryProbes.Ensure(typeof(DuplicateProbeDef));

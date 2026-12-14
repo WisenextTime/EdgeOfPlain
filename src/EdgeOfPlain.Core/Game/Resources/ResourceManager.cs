@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EdgeOfPlain.Core.Definitions;
 using FixedMathSharp;
 
@@ -52,7 +53,6 @@ public sealed class ResourceManager
 		ValidatePlayerId(playerId);
 		ArgumentNullException.ThrowIfNull(resource);
 		RequireGlobal(resource);
-		EnsureGlobalResource(playerId, resource.Id);
 		_pending.Add(new PendingGlobalChange(playerId, resource.Id, delta, resource.CanBeNegative, false));
 	}
 
@@ -68,7 +68,6 @@ public sealed class ResourceManager
 		ValidatePlayerId(playerId);
 		ArgumentNullException.ThrowIfNull(resource);
 		RequireGlobal(resource);
-		EnsureGlobalResource(playerId, resource.Id);
 		_pending.Add(new PendingGlobalChange(playerId, resource.Id, amount, resource.CanBeNegative, true));
 	}
 
@@ -76,8 +75,11 @@ public sealed class ResourceManager
 	{
 		if (_pending.Count == 0) return 0;
 
+		var pending = _pending.ToArray();
+		_pending.Clear();
+
 		var applied = 0;
-		foreach (var change in _pending)
+		foreach (var change in pending)
 		{
 			var player = _players.GetOrCreate(change.PlayerId);
 			player.EnsureGlobalResource(change.ResourceId);
@@ -89,7 +91,6 @@ public sealed class ResourceManager
 			applied++;
 		}
 
-		_pending.Clear();
 		return applied;
 	}
 
@@ -97,12 +98,6 @@ public sealed class ResourceManager
 	{
 		ValidatePlayerId(playerId);
 		return _players.GetOrCreate(playerId).EnsureGlobalResource(resourceId);
-	}
-
-	internal void EnqueueGlobalChange(int playerId, string resourceId, Fixed64 delta, bool canBeNegative, bool set)
-	{
-		ValidatePlayerId(playerId);
-		_pending.Add(new PendingGlobalChange(playerId, resourceId, delta, canBeNegative, set));
 	}
 
 	internal void ClearPending() => _pending.Clear();
