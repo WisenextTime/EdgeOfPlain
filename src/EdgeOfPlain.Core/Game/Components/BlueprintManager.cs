@@ -15,14 +15,14 @@ public static class BlueprintManager
 
 	private abstract class TraitBinderAdapter
 	{
-		public abstract void Contribute(EntityDef definition, TraitDef trait);
+		public abstract void Contribute(EntityDef definition, TraitDef trait, EntityBlueprintBuilder components);
 	}
 
 	private sealed class TraitBinderAdapter<TTrait>(ITraitBinder<TTrait> binder) : TraitBinderAdapter
 		where TTrait : TraitDef
 	{
-		public override void Contribute(EntityDef definition, TraitDef trait)
-			=> binder.Contribute(definition, (TTrait)trait);
+		public override void Contribute(EntityDef definition, TraitDef trait, EntityBlueprintBuilder components)
+			=> binder.Contribute(definition, (TTrait)trait, components);
 	}
 
 	private static readonly Dictionary<Type, PendingBinder> _pending = [];
@@ -40,21 +40,21 @@ public static class BlueprintManager
 	{
 		if (IsSealed) return;
 
-		_binders.Clear();
+		var binders = new Dictionary<Type, TraitBinderAdapter>(_pending.Count);
 
-		foreach (var (traitType, pending) in _pending)
+		foreach (var (traitType, pending) in _pending) binders.Add(traitType, pending.Adapter);
+
+		lock (_blueprintGate)
 		{
-			if (_binders.ContainsKey(traitType))
-				throw new InvalidOperationException(
-					$"Trait binder for '{traitType.Name}' is already registered by '{pending.Owner}'.");
+			foreach (var definition in ContentStore.All<EntityDef>().ToArray()) GetOrBuild(definition, binders);
 
-			_binders.Add(traitType, pending.Adapter);
+			_binders.Clear();
+
+			foreach (var (traitType, adapter) in binders) _binders.Add(traitType, adapter);
+
+			_pending.Clear();
+			IsSealed = true;
 		}
-
-		_pending.Clear();
-		IsSealed = true;
-
-		foreach (var definition in ContentStore.All<EntityDef>().ToArray()) GetBlueprint(definition);
 	}
 
 	public static EntityBlueprint GetBlueprint(EntityDef definition)
@@ -62,14 +62,16 @@ public static class BlueprintManager
 		ArgumentNullException.ThrowIfNull(definition);
 		ThrowIfNotSealed();
 
-		lock (_blueprintGate)
-		{
-			if (_blueprints.TryGetValue(definition, out var blueprint)) return blueprint;
+		lock (_blueprintGate) return GetOrBuild(definition, _binders);
+	}
 
-			blueprint = Build(definition);
-			_blueprints.Add(definition, blueprint);
-			return blueprint;
-		}
+	private static EntityBlueprint GetOrBuild(EntityDef definition, IReadOnlyDictionary<Type, TraitBinderAdapter> binders)
+	{
+		if (_blueprints.TryGetValue(definition, out var blueprint)) return blueprint;
+
+		blueprint = Build(definition, binders);
+		_blueprints.Add(definition, blueprint);
+		return blueprint;
 	}
 
 	public static Entity Create(World world, EntityDef definition)
@@ -108,31 +110,25 @@ public static class BlueprintManager
 		_blueprints.Clear();
 	}
 
-	private static EntityBlueprint Build(EntityDef definition)
+	private static EntityBlueprint Build(EntityDef definition, IReadOnlyDictionary<Type, TraitBinderAdapter> binders)
 	{
-		var baseComponents = CreateBaseComponents(definition);
-
-		definition.ResetComponents();
+		var components = CreateBaseComponents(definition);
 
 		foreach (var trait in definition.Traits)
 		{
 			if (trait is null)
 				throw new InvalidOperationException($"Entity '{definition.Id}' contains a null trait.");
 
-			var binder = FindBinder(trait);
+			var binder = FindBinder(binders, trait);
 
 			if (binder is null)
 				throw new InvalidOperationException(
 					$"No trait binder is registered for trait '{trait.GetType().Name}' on entity '{definition.Id}'.");
 
-			binder.Contribute(definition, trait);
+			binder.Contribute(definition, trait, components);
 		}
 
-		var entries = new List<EntityBlueprintBuilder.Entry>(
-			baseComponents.Entries.Count + definition.Components.Entries.Count);
-		entries.AddRange(baseComponents.Entries);
-		entries.AddRange(definition.Components.Entries);
-
+		var entries = components.Entries;
 		var types = new ComponentType[entries.Count];
 		var appliers = new Action<Entity>[entries.Count];
 		var seen = new HashSet<Type>(entries.Count);
@@ -169,10 +165,10 @@ public static class BlueprintManager
 		return components;
 	}
 
-	private static TraitBinderAdapter? FindBinder(TraitDef trait)
+	private static TraitBinderAdapter? FindBinder(IReadOnlyDictionary<Type, TraitBinderAdapter> binders, TraitDef trait)
 	{
 		for (var type = trait.GetType(); type is not null; type = type.BaseType)
-			if (_binders.TryGetValue(type, out var binder))
+			if (binders.TryGetValue(type, out var binder))
 				return binder;
 
 		return null;

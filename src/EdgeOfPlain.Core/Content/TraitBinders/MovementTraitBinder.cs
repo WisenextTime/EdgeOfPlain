@@ -6,9 +6,9 @@ namespace EdgeOfPlain.Core.Content.TraitBinders;
 
 public sealed class MovementTraitBinder : ITraitBinder<MovementTrait>
 {
-	public void Contribute(EntityDef entityDef, MovementTrait traitDef)
+	public void Contribute(EntityDef entityDef, MovementTrait traitDef, EntityBlueprintBuilder components)
 	{
-		entityDef.AddComponent(new VelocityComponent
+		components.Add(new VelocityComponent
 		{
 			MaxVelocity = traitDef.MaxVelocity,
 			Acceleration = traitDef.Acceleration,

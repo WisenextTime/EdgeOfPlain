@@ -34,21 +34,4 @@ public class EntityDef(string id) : ContentDef(id)
 	public PassageMask MoveType { get; set; } = PassageMask.Ground;
 
 	public List<TraitDef> Traits { get; set; } = [];
-
-	[TomlIgnore]
-	public EntityBlueprintBuilder Components { get; } = new();
-
-	public EntityDef AddComponent<T>(T component) where T : unmanaged
-	{
-		Components.Add(component);
-		return this;
-	}
-
-	public EntityDef AddComponent<T>(Func<EntityDef, T> factory) where T : unmanaged
-	{
-		Components.Add(factory);
-		return this;
-	}
-
-	internal void ResetComponents() => Components.Clear();
 }

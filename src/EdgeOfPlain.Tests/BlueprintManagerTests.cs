@@ -119,6 +119,23 @@ public sealed class BlueprintManagerTests
 	}
 
 	[Fact]
+	public void SealCanBeRetriedAfterAFailedBuild()
+	{
+		TestBlueprints.Reset();
+		var definition = TestBlueprints.Building("tower");
+		definition.SourceMod = new ModInfo("test", new Version(1, 0, 0));
+		ContentStore.Add(definition);
+
+		Assert.Throws<InvalidOperationException>(() => BlueprintManager.Seal());
+		Assert.False(BlueprintManager.IsSealed);
+
+		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
+		BlueprintManager.Seal();
+
+		Assert.True(BlueprintManager.IsSealed);
+	}
+
+	[Fact]
 	public void OneDefinitionCanCreateIndependentEntities()
 	{
 		TestBlueprints.ResetAndSeal();
@@ -141,16 +158,16 @@ public sealed class BlueprintManagerTests
 
 	private sealed class HealthMarkerBinder : ITraitBinder<TestTrait>
 	{
-		public void Contribute(EntityDef entityDef, TestTrait traitDef)
-			=> entityDef.AddComponent(definition => new HealthMarkerComponent { Value = definition.MaxHealth });
+		public void Contribute(EntityDef entityDef, TestTrait traitDef, EntityBlueprintBuilder components)
+			=> components.Add(definition => new HealthMarkerComponent { Value = definition.MaxHealth });
 	}
 
 	private sealed class DuplicateBinder : ITraitBinder<TestTrait>
 	{
-		public void Contribute(EntityDef entityDef, TestTrait traitDef)
+		public void Contribute(EntityDef entityDef, TestTrait traitDef, EntityBlueprintBuilder components)
 		{
-			entityDef.AddComponent(new HealthMarkerComponent());
-			entityDef.AddComponent(new HealthMarkerComponent());
+			components.Add(new HealthMarkerComponent());
+			components.Add(new HealthMarkerComponent());
 		}
 	}
 }

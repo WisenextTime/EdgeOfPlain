@@ -6,9 +6,9 @@ namespace EdgeOfPlain.Core.Content.TraitBinders;
 
 public sealed class BuildingTraitBinder : ITraitBinder<BuildingTrait>
 {
-	public void Contribute(EntityDef entityDef, BuildingTrait traitDef)
+	public void Contribute(EntityDef entityDef, BuildingTrait traitDef, EntityBlueprintBuilder components)
 	{
-		entityDef.AddComponent(new BuildingComponent
+		components.Add(new BuildingComponent
 		{
 			Construction = traitDef.Construction,
 			Collision = traitDef.Collision,

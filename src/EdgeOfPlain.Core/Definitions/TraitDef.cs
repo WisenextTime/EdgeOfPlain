@@ -7,5 +7,5 @@ public abstract class TraitDef;
 
 public interface ITraitBinder<in TTrait> where TTrait : TraitDef
 {
-	void Contribute(EntityDef entityDef, TTrait traitDef);
+	void Contribute(EntityDef entityDef, TTrait traitDef, EntityBlueprintBuilder components);
 }

@@ -28,8 +28,8 @@ public sealed class TraitBinderTests
 
 	private sealed class MarkerBinder : ITraitBinder<TestTrait>
 	{
-		public void Contribute(EntityDef entityDef, TestTrait traitDef)
-			=> entityDef.AddComponent(new MarkerComponent { Value = traitDef.Bonus });
+		public void Contribute(EntityDef entityDef, TestTrait traitDef, EntityBlueprintBuilder components)
+			=> components.Add(new MarkerComponent { Value = traitDef.Bonus });
 	}
 
 	[Fact]

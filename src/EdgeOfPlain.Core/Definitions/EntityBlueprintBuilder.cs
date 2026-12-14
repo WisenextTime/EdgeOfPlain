@@ -8,7 +8,6 @@ namespace EdgeOfPlain.Core.Definitions;
 
 public sealed class EntityBlueprintBuilder
 {
-	private static readonly HashSet<Type> _registeredTypes = [];
 	private static readonly Lock _registrationGate = new();
 
 	private readonly List<Entry> _entries = [];
@@ -29,13 +28,11 @@ public sealed class EntityBlueprintBuilder
 		_entries.Add(new Entry(typeof(T), componentType, (definition, entity) => entity.Set(factory(definition))));
 	}
 
-	internal void Clear() => _entries.Clear();
-
 	private static ComponentType Register<T>() where T : unmanaged
 	{
 		lock (_registrationGate)
 		{
-			if (_registeredTypes.Add(typeof(T)) && !ComponentRegistry.Has<T>()) ArrayRegistry.Add<T>();
+			ArrayRegistry.Add<T>();
 			return ComponentRegistry.Add<T>();
 		}
 	}
