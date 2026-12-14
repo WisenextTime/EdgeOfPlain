@@ -1,10 +1,10 @@
 using System;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Behaviors.Systems;
-using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Components;
 
 namespace EdgeOfPlain.Core.Content;
 
@@ -17,18 +17,15 @@ public class Base : Mod
 		typeof(TerrainDef),
 		typeof(TilesetDef),
 		typeof(TileRendererDef),
-		typeof(UnitDef),
-		typeof(BuildingDef),
+		typeof(EntityDef),
+		typeof(BuildingTrait),
+		typeof(MovementTrait),
 	];
 
 	public override void InitMod(ModContext context)
 	{
-		context.AddComponent(HealthComponent.CreateComponent);
-		context.AddComponent(TransformComponent.CreateComponent);
-		context.AddComponent(OwnerComponent.CreateComponent);
-		context.AddComponent(MoveTypeComponent.CreateComponent);
-		context.AddComponent(CollisionComponent.CreateComponent);
-		context.AddComponent(VelocityComponent.CreateComponent, ComponentScope<UnitDef>.ForDefType());
+		context.AddTraitBinder(new MovementTraitBinder());
+		context.AddTraitBinder(new BuildingTraitBinder());
 
 		context.AddQueue(new EntityDeathQueueSystem());
 

@@ -5,6 +5,7 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Behaviors.Systems;
 using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game;
@@ -25,24 +26,17 @@ public abstract class PathSystemTestBase : IDisposable
 		Movement = new MovementSystem(Pathfinding);
 		CommandRegistry.Reset();
 		ContentStore.Reset();
-		ComponentManager.Reset();
-
-		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(CollisionComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(
-			VelocityComponent.CreateComponent,
-			ComponentScope<UnitDef>.ForDefType(),
-			"test");
-		ComponentManager.Seal();
+		BlueprintManager.Reset();
+		BlueprintManager.StageBinder(new MovementTraitBinder(), "test");
+		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
+		BlueprintManager.Seal();
 	}
 
 	public void Dispose()
 	{
 		CommandRegistry.Reset();
 		ContentStore.Reset();
+		BlueprintManager.Reset();
 	}
 
 	protected void RegisterSystems(GameWorld game)
@@ -53,13 +47,8 @@ public abstract class PathSystemTestBase : IDisposable
 		CommandRegistry.RegisterFrameSystem(Movement);
 	}
 
-	protected static UnitDef FastUnit(string id) => new(id)
-	{
-		MaxHealth = 10,
-		MaxVelocity = (Fixed64)60,
-		Acceleration = (Fixed64)100,
-		RotationalVelocity = (Fixed64)10,
-	};
+	protected static EntityDef FastUnit(string id)
+		=> TestBlueprints.Unit(id, maxVelocity: 60, acceleration: 100, rotationalVelocity: 10);
 
 	protected static Vector2d V(float x, float y) => new((Fixed64)x, (Fixed64)y);
 

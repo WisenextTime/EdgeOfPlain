@@ -4,12 +4,10 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Net;
 using FixedMathSharp;
 using Xunit;
@@ -21,12 +19,7 @@ public sealed class EntityCommandTests
 {
 	public EntityCommandTests()
 	{
-		ComponentManager.Reset();
-		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
-		ComponentManager.Seal();
+		TestBlueprints.ResetAndSeal();
 	}
 
 	[Fact]
@@ -34,7 +27,8 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("testUnit") { MaxHealth = 40, InitHealth = (Fixed64)0.5 };
+		var def = TestBlueprints.Unit("testUnit", maxHealth: 40);
+		def.InitHealth = (Fixed64)0.5;
 		var transform = new TransformComponent
 		{
 			Position = new Vector2d((Fixed64)3, (Fixed64)4),
@@ -59,7 +53,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("ownedUnit");
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent())
 		{
 			PlayerId = 7,
@@ -74,7 +68,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new BuildingDef("tower") { MaxHealth = 100 };
+		var def = TestBlueprints.Building("tower", maxHealth: 100);
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		Assert.Equal(1, world.Size);
@@ -89,7 +83,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("testUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("testUnit");
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		var handle = new EntityHandle(SingleEntity(world));
@@ -104,7 +98,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("ownedUnit");
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent())
 		{
 			PlayerId = 1,
@@ -122,7 +116,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("testUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("testUnit");
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		new DeleteEntityApplier().Apply(world, new DeleteEntityCommand(new UnitId(999)));
@@ -135,7 +129,7 @@ public sealed class EntityCommandTests
 	{
 		using var world = World.Create();
 
-		var def = new UnitDef("testUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("testUnit");
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
 		var entity = SingleEntity(world);
@@ -154,7 +148,8 @@ public sealed class EntityCommandTests
 		ContentStore.Reset();
 		try
 		{
-			var def = new UnitDef("networkUnit") { SourceMod = TestMods.Base, MaxHealth = 10 };
+			var def = TestBlueprints.Unit("networkUnit");
+			def.SourceMod = TestMods.Base;
 			ContentStore.Add(def);
 			CommandRegistry.RegisterApplier(new SpawnEntityApplier());
 			CommandRegistry.RegisterApplier(new DeleteEntityApplier());
@@ -198,7 +193,7 @@ public sealed class EntityCommandTests
 		using var game = new GameWorld(GameMap.Build(new Map(2, 2)));
 		game.Dispatcher.Register(new SpawnEntityApplier());
 
-		var def = new UnitDef("testUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("testUnit");
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,

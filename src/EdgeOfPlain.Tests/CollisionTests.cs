@@ -20,8 +20,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void DefinitionsAndNewComponentsHaveCollisionEnabledWithRadius16()
 	{
-		var unit = new UnitDef("unit");
-		var building = new BuildingDef("building");
+		var unit = TestBlueprints.Unit("unit");
+		var building = TestBlueprints.Building("building");
 		Assert.True(unit.EnableCollision);
 		Assert.Equal(16, unit.Radius);
 		Assert.True(building.EnableCollision);
@@ -34,13 +34,13 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void TomlSettingsAndDefaultsReachTheSpawnedComponent()
 	{
-		RegistryProbes.Ensure(typeof(UnitDef));
-		var defaults = Assert.IsType<UnitDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'unit'\nid = 'default'\nmaxHealth = 10\ntexture = 'unit'"));
+		RegistryProbes.Ensure(typeof(EntityDef));
+		var defaults = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
+			"type = 'entity'\nid = 'default'\nmaxHealth = 10\ntexture = 'unit'"));
 		Assert.True(defaults.EnableCollision);
 		Assert.Equal(16, defaults.Radius);
-		var definition = Assert.IsType<UnitDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'unit'\nid = 'custom'\nmaxHealth = 10\ntexture = 'unit'\nenableCollision = false\nradius = 29"));
+		var definition = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
+			"type = 'entity'\nid = 'custom'\nmaxHealth = 10\ntexture = 'unit'\nenableCollision = false\nradius = 29"));
 		using var game = new GameWorld(PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind));
 		var entity = Spawn(game, definition, V(80, 80));
 		var collision = entity.Get<CollisionComponent>();
@@ -51,7 +51,7 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void NegativeRadiiAreRejected()
 	{
-		Assert.Throws<ArgumentOutOfRangeException>(() => new UnitDef("invalid") { Radius = -1 });
+		Assert.Throws<ArgumentOutOfRangeException>(() => new EntityDef("invalid") { Radius = -1 });
 		Assert.Throws<ArgumentOutOfRangeException>(() => new CollisionComponent(true, -1));
 	}
 
@@ -134,7 +134,7 @@ public sealed class CollisionTests : PathSystemTestBase
 		var map = PathTestMaps.Build(9, 3,
 			(_, y) => y == 1 ? PathTestMaps.GroundKind : PathTestMaps.CliffKind);
 		using var game = new GameWorld(map);
-		Spawn(game, new BuildingDef("wall") { MaxHealth = 100 }, map.TileCenter(4, 1));
+		Spawn(game, TestBlueprints.Building("wall", maxHealth: 100), map.TileCenter(4, 1));
 		var solid = Spawn(game, FastUnit("solid"), map.TileCenter(1, 1));
 		var ghostDef = FastUnit("ghost");
 		ghostDef.EnableCollision = false;
@@ -153,7 +153,7 @@ public sealed class CollisionTests : PathSystemTestBase
 	{
 		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind);
 		using var game = new GameWorld(map);
-		var building = Spawn(game, new BuildingDef("wide") { MaxHealth = 100, Radius = 48 }, map.TileCenter(4, 4));
+		var building = Spawn(game, TestBlueprints.Building("wide", maxHealth: 100, radius: 48), map.TileCenter(4, 4));
 		Assert.Equal(48, building.Get<CollisionComponent>().Radius);
 		var occupancy = game.Pathfinding.Occupancy;
 		Assert.True(occupancy.IsOccupied(3, 4));
@@ -172,10 +172,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	{
 		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind);
 		using var game = new GameWorld(map);
-		Spawn(game, new BuildingDef("ghost")
-		{
-			MaxHealth = 100, EnableCollision = false, Radius = 64, Collision = new Footprint(2, 2, 2, 2),
-		}, map.TileCenter(4, 4));
+		Spawn(game, TestBlueprints.Building("ghost", maxHealth: 100, radius: 64,
+			enableCollision: false, collision: new Footprint(2, 2, 2, 2)), map.TileCenter(4, 4));
 		for (var y = 0; y < map.Height; y++)
 		for (var x = 0; x < map.Width; x++)
 			Assert.False(game.Pathfinding.Occupancy.IsOccupied(x, y));
@@ -202,7 +200,9 @@ public sealed class CollisionTests : PathSystemTestBase
 		definition.Radius = radius;
 		definition.EnableCollision = selfEnabled;
 		var entity = Spawn(game, definition, V(160, 160));
-		EntityDef obstacle = stationary ? new BuildingDef("obstacle") { MaxHealth = 100 } : FastUnit("obstacle");
+		EntityDef obstacle = stationary
+			? TestBlueprints.Building("obstacle", maxHealth: 100)
+			: FastUnit("obstacle");
 		obstacle.Radius = otherRadius;
 		obstacle.EnableCollision = otherEnabled;
 		Spawn(game, obstacle, overlap ? V(160, 160) : V(205, 178));

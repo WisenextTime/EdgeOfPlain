@@ -1,7 +1,6 @@
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
@@ -13,13 +12,14 @@ public sealed class SpawnEntityApplier : ICommandApplier<SpawnEntityCommand>
 {
 	public void Apply(World world, in SpawnEntityCommand command)
 	{
-		var entity = ComponentManager.CreateEntity(world, command.Definition);
+		var entity = BlueprintManager.Create(world, command.Definition);
 		entity.Set(command.Transform);
 		entity.Set(new OwnerComponent(command.PlayerId));
-		entity.Set(MoveTypeComponent.CreateComponent(command.Definition));
 		UnitRegistry.GetOrCreate(world).Register(entity);
 
-		if (command.Definition is not BuildingDef { EnableCollision: true } building) return;
+		if (!command.Definition.EnableCollision) return;
+		if (!entity.TryGet<BuildingComponent>(out var building)) return;
+		if (!entity.TryGet<CollisionComponent>(out var collision) || !collision.EnableCollision) return;
 
 		var pathfinding = WorldPathfinding.TryGet(world);
 		if (pathfinding is null) return;
@@ -28,7 +28,7 @@ public sealed class SpawnEntityApplier : ICommandApplier<SpawnEntityCommand>
 			new EntityHandle(entity),
 			building.Collision,
 			command.Transform.Position,
-			building.Radius,
+			collision.Radius,
 			pathfinding.Map);
 	}
 }

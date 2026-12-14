@@ -5,7 +5,6 @@ using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Waypoint;
@@ -96,14 +95,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		using var game = new GameWorld(map);
 		RegisterSystems(game);
 
-		var def = new UnitDef("aligner")
-		{
-			MaxHealth = 10,
-			MaxVelocity = (Fixed64)60,
-			Acceleration = (Fixed64)100,
-			RotationalVelocity = (Fixed64)10,
-			AlignBeforeTurn = true,
-		};
+		var def = TestBlueprints.Unit("aligner", alignBeforeTurn: true);
 		var start = V(16f, 16f);
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
@@ -135,15 +127,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		using var game = new GameWorld(map);
 		RegisterSystems(game);
 
-		var def = new UnitDef("au")
-		{
-			MaxHealth = 10,
-			MoveType = PassageMask.Air,
-			AlignBeforeTurn = false,
-			MaxVelocity = (Fixed64)60,
-			Acceleration = (Fixed64)100,
-			RotationalVelocity = (Fixed64)10,
-		};
+		var def = TestBlueprints.Unit("au", moveType: PassageMask.Air);
 		var start = V(16f, 16f);
 
 		game.Commands.Enqueue(new SpawnEntityCommand(
@@ -174,14 +158,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 		using var game = new GameWorld(map);
 		RegisterSystems(game);
 
-		var def = new UnitDef("turner")
-		{
-			MaxHealth = 10,
-			MaxVelocity = (Fixed64)60,
-			Acceleration = (Fixed64)100,
-			RotationalVelocity = (Fixed64)10,
-			AlignBeforeTurn = true,
-		};
+		var def = TestBlueprints.Unit("turner", alignBeforeTurn: true);
 		game.Commands.Enqueue(new SpawnEntityCommand(
 			def,
 			new TransformComponent { Position = V(16f, 16f), Rotation = (Fixed64)MathF.PI }));
@@ -307,7 +284,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 
 		var blocked = V(3 * 32f + 16f, 3 * 32f + 16f);
 		game.Commands.Enqueue(new SpawnEntityCommand(
-			new BuildingDef("tower") { MaxHealth = 100, Collision = new Footprint(0, 0, 0, 0) },
+			TestBlueprints.Building("tower", maxHealth: 100, collision: new Footprint(0, 0, 0, 0)),
 			new TransformComponent { Position = blocked }));
 		game.Step();
 

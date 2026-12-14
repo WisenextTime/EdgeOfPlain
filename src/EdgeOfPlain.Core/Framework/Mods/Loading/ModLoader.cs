@@ -145,7 +145,7 @@ public static class ModLoader
 		ModResourceLoader.LoadAll(LoadedMods);
 		BundlersManager.LoadAll();
 		ContentStore.Seal();
-		ComponentManager.Seal();
+		BlueprintManager.Seal();
 		CommandRegistry.Seal();
 		IconManager.Seal();
 		if (FileIO.TryGetMounted(FileIO.Assets, out var mounted) && mounted is ModFileSystem)

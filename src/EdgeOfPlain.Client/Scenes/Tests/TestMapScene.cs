@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -54,7 +56,7 @@ public sealed class TestMapScene : Scene
 	private SpriteBatch? _uiSprites;
 	private SpriteBatch? _unitSprites;
 	private UiRoot? _ui;
-	private UnitDef? _unitDef;
+	private EntityDef? _unitDef;
 	private UPath? _unitTexture;
 	private SceneContext? _context;
 	private EventSubscription _resizeSubscription;
@@ -208,10 +210,10 @@ public sealed class TestMapScene : Scene
 		}
 	}
 
-	private static UnitDef? FindUnitDefinition()
+	private static EntityDef? FindUnitDefinition()
 	{
-		foreach (var def in ContentStore.All<UnitDef>()) return def;
-		return null;
+		return ContentStore.All<EntityDef>().FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
+
 	}
 
 	private void QueueSpawn(GameWorld world, IInputState input)

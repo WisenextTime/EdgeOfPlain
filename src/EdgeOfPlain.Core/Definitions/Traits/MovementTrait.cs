@@ -1,10 +1,10 @@
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
-namespace EdgeOfPlain.Core.Definitions;
+namespace EdgeOfPlain.Core.Definitions.Traits;
 
-[ContentTypeName("unit")]
-public class UnitDef(string id) : EntityDef(id)
+[ContentTypeName("movementTrait")]
+public class MovementTrait : TraitDef
 {
 	[TomlConverter(typeof(Fixed64Converter))]
 	public Fixed64 MaxVelocity { get; set; } = (Fixed64)120;
@@ -14,6 +14,6 @@ public class UnitDef(string id) : EntityDef(id)
 
 	[TomlConverter(typeof(Fixed64Converter))]
 	public Fixed64 RotationalVelocity { get; set; } = (Fixed64)5;
-	public bool AlignBeforeTurn { get; set; }
 
+	public bool AlignBeforeTurn { get; set; }
 }

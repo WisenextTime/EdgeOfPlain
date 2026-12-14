@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Traits;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.PathFinding;

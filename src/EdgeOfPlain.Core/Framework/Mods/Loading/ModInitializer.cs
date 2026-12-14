@@ -42,6 +42,7 @@ internal static class ModInitializer
 		}
 		catch(Exception e)
 		{
+			context.Return();
 			LogUtils.Logger(typeof(ModInitializer))
 				.LogError("Mod '{ModInfoId}' failed to initialize: {Exception}", mod.ModInfo.Id, e.ToString());
 			throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,

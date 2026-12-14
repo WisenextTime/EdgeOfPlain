@@ -43,8 +43,13 @@ public sealed class MovementSystem(PathfindingSystem pathfinding) : IFrameSystem
 				continue;
 			}
 
-			var transform = entity.Get<TransformComponent>();
-			var velocity = entity.Get<VelocityComponent>();
+			if (!entity.TryGet<TransformComponent>(out var transform) ||
+			    !entity.TryGet<VelocityComponent>(out var velocity))
+			{
+				_stuckFrames.Remove(handle);
+				_goalDistances.Remove(handle);
+				continue;
+			}
 
 			var waypoint = path.Waypoints[path.Index];
 			var direction = waypoint - transform.Position;

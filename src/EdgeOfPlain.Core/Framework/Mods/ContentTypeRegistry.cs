@@ -31,8 +31,8 @@ public static class ContentTypeRegistry
 	{
 		ArgumentNullException.ThrowIfNull(t);
 
-		if (t == typeof(ContentDef) || !typeof(ContentDef).IsAssignableFrom(t))
-			throw new ArgumentException($"'{t}' is not a content definition type", nameof(t));
+		if (!typeof(ContentDef).IsAssignableFrom(t) && !typeof(TraitDef).IsAssignableFrom(t))
+			throw new ArgumentException($"'{t}' is not a content or trait definition type", nameof(t));
 		if (t.IsAbstract || t.IsGenericTypeDefinition)
 			throw new ArgumentException($"'{t}' must be a concrete type", nameof(t));
 
@@ -73,7 +73,12 @@ public static class ContentTypeRegistry
 	}
 
 	public static IReadOnlyList<TomlDerivedType> BuildDerivedTypes()
-		=> [.. ByType.Select(pair => new TomlDerivedType(pair.Key, pair.Value))];
+		=> BuildDerivedTypes<ContentDef>();
+
+	public static IReadOnlyList<TomlDerivedType> BuildDerivedTypes<TBase>()
+		=> [.. ByType
+			.Where(pair => typeof(TBase).IsAssignableFrom(pair.Key))
+			.Select(pair => new TomlDerivedType(pair.Key, pair.Value))];
 
 	internal static string Discriminator(Type t)
 		=> ByType.TryGetValue(t, out var name) ? name : ContentTypeName(t);

@@ -193,7 +193,7 @@ public sealed class ModPipelineTests
 		ContentSerializer.ResetOptions();
 		BundlersManager.Reset();
 		CommandRegistry.Reset();
-		ComponentManager.Reset();
+		BlueprintManager.Reset();
 		AssetsManager.Clear();
 		AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
 		AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);

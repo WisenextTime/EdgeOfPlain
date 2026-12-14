@@ -5,11 +5,9 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Components;
 using FixedMathSharp;
 using Xunit;
 
@@ -20,12 +18,7 @@ public sealed class GameCoreTests
 {
 	public GameCoreTests()
 	{
-		ComponentManager.Reset();
-		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
-		ComponentManager.Seal();
+		TestBlueprints.ResetAndSeal();
 	}
 
 	private readonly struct CorePingCommand(int value) : ICommand
@@ -72,7 +65,7 @@ public sealed class GameCoreTests
 		first.Dispatcher.Register(new SpawnEntityApplier());
 		second.Dispatcher.Register(new SpawnEntityApplier());
 
-		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("coreUnit");
 		var transform = new TransformComponent { Position = new Vector2d((Fixed64)1, (Fixed64)1) };
 
 		core.Enqueue(new SpawnEntityCommand(def, transform) { WorldKey = new WorldKey(2) });
@@ -104,7 +97,7 @@ public sealed class GameCoreTests
 		using var core = new GameCore();
 		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
 
-		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("coreUnit");
 
 		Assert.Throws<InvalidOperationException>(() =>
 			core.Enqueue(new SpawnEntityCommand(def, new TransformComponent())));
@@ -136,7 +129,7 @@ public sealed class GameCoreTests
 		using var core = new GameCore();
 		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
 
-		var def = new UnitDef("coreUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("coreUnit");
 		var command = new SpawnEntityCommand(def, new TransformComponent()) { WorldKey = new WorldKey(7) };
 
 		Assert.Throws<InvalidOperationException>(() => core.Enqueue(command));
@@ -194,7 +187,7 @@ public sealed class GameCoreTests
 		var game = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4)));
 		game.Dispatcher.Register(new SpawnEntityApplier());
 
-		var def = new UnitDef("ownedUnit") { MaxHealth = 10 };
+		var def = TestBlueprints.Unit("ownedUnit");
 		core.Enqueue(new SpawnEntityCommand(def, new TransformComponent())
 		{
 			PlayerId = 7,

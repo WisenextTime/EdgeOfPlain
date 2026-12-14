@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
+using System.Linq;
 using Tomlyn;
 using Tomlyn.Serialization;
 
@@ -61,7 +62,8 @@ public static class TomlynUtils
 	{
 		var mappings = new Dictionary<Type, IReadOnlyList<TomlDerivedType>>
 		{
-			[typeof(ContentDef)] = ContentTypeRegistry.BuildDerivedTypes(),
+			[typeof(ContentDef)] = ContentTypeRegistry.BuildDerivedTypes<ContentDef>(),
+			[typeof(TraitDef)] = ContentTypeRegistry.BuildDerivedTypes<TraitDef>(),
 		};
 
 		return new TomlSerializerOptions

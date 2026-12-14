@@ -39,6 +39,7 @@
 		</EmbeddedResource>
 	</ItemGroup>
 	<ItemGroup>
+		<Folder Include="Content\TraitBinders\" />
 		<Folder Include="Net\Server\" />
 	</ItemGroup>
 

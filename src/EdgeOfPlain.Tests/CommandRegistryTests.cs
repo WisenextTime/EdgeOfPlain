@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
-using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Content.Behaviors;
-using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Resource;
@@ -38,13 +36,7 @@ public sealed class CommandRegistryTests : IDisposable
 	public CommandRegistryTests()
 	{
 		CommandRegistry.Reset();
-
-		ComponentManager.Reset();
-		ComponentManager.StageComponent(HealthComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(TransformComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(OwnerComponent.CreateComponent, "test");
-		ComponentManager.StageComponent(MoveTypeComponent.CreateComponent, "test");
-		ComponentManager.Seal();
+		TestBlueprints.ResetAndSeal();
 	}
 
 	public void Dispose() => CommandRegistry.Reset();
@@ -113,7 +105,7 @@ public sealed class CommandRegistryTests : IDisposable
 		TestIcons.RegisterResourceOperator();
 		IconManager.Reset();
 
-		ComponentManager.Reset();
+		BlueprintManager.Reset();
 		CommandRegistry.Reset();
 
 		var mod = new Base();

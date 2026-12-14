@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -48,6 +49,7 @@ public abstract class Launcher
 
 	protected virtual void InitTomlynConfig()
 	{
+		TomlynUtils.RegisterConverter(new Fixed64Converter());
 		TomlynUtils.RegisterConverter(new NineSliceSerializer());
 		TomlynUtils.RegisterConverter(new ColorFSerializer());
 	}

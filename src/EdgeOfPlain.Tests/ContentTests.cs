@@ -219,26 +219,35 @@ public sealed class ContentSerializerTests
 	}
 
 	[Fact]
-	public void BuildingDefRoundTripsThroughToml()
+	public void EntityDefRoundTripsThroughTomlWithTraits()
 	{
-		RegistryProbes.Ensure(typeof(BuildingDef));
+		RegistryProbes.Ensure(typeof(EntityDef));
+		RegistryProbes.Ensure(typeof(MovementTrait));
 		ContentSerializer.ResetOptions();
 
 		var toml = """
-		           type = "building"
+		           type = "entity"
 		           id = "tower"
 		           maxHealth = 200
 		           initHealth = 1.0
 		           texture = "Textures/Buildings/tower#tower"
+
+		           [[traits]]
+		           type = "movementTrait"
+		           maxVelocity = 50.0
+		           acceleration = 70.0
+		           rotationalVelocity = 5.0
 		           """;
 
 		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
 
-		var building = Assert.IsType<BuildingDef>(restored);
-		Assert.Equal("tower", building.Id);
-		Assert.Equal(200, building.MaxHealth);
-		Assert.Equal((Fixed64)1, building.InitHealth);
-		Assert.Equal("Textures/Buildings/tower#tower", building.Texture);
+		var entity = Assert.IsType<EntityDef>(restored);
+		Assert.Equal("tower", entity.Id);
+		Assert.Equal(200, entity.MaxHealth);
+		Assert.Equal((Fixed64)1, entity.InitHealth);
+		Assert.Equal("Textures/Buildings/tower#tower", entity.Texture);
+		var movement = Assert.IsType<MovementTrait>(Assert.Single(entity.Traits));
+		Assert.Equal((Fixed64)50, movement.MaxVelocity);
 	}
 
 	[Fact]

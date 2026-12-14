@@ -8,7 +8,6 @@ using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
-using SFML.Graphics;
 using Zio;
 
 namespace EdgeOfPlain.Client.Resource.Textures;

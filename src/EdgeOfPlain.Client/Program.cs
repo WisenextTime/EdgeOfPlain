@@ -125,9 +125,6 @@ public class Program : Launcher
 	{
 		const string basePath = "/assets/base/Themes/";
 
-		TomlynUtils.RegisterConverter(new ColorFSerializer());
-		TomlynUtils.RegisterConverter(new NineSliceSerializer());
-
 		LoadTheme("default");
 		return;
 

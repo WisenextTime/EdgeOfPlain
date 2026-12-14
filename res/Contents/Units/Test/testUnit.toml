@@ -1,5 +1,8 @@
-type = "unit"
+type = "entity"
 
 id = "testUnit"
 maxHealth = 100
 texture = "Textures/Units/Test/test#circle"
+
+[[traits]]
+type = "movementTrait"

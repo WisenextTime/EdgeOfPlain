@@ -16,6 +16,4 @@ public struct CollisionComponent
 		EnableCollision = enableCollision;
 		Radius = radius;
 	}
-
-	public static CollisionComponent CreateComponent(EntityDef def) => new(def.EnableCollision, def.Radius);
 }

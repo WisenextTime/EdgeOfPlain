@@ -1,0 +1,17 @@
+using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Traits;
+
+namespace EdgeOfPlain.Core.Content.TraitBinders;
+
+public sealed class BuildingTraitBinder : ITraitBinder<BuildingTrait>
+{
+	public void Contribute(EntityDef entityDef, BuildingTrait traitDef)
+	{
+		entityDef.AddComponent(new BuildingComponent
+		{
+			Construction = traitDef.Construction,
+			Collision = traitDef.Collision,
+		});
+	}
+}

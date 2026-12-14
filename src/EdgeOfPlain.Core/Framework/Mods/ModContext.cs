@@ -12,7 +12,7 @@ namespace EdgeOfPlain.Core.Framework.Mods;
 
 public class ModContext : IDisposable
 {
-	private readonly List<Type> _registeredComponents = [];
+	private readonly List<Type> _registeredTraitBinders = [];
 	private readonly List<ContentDef> _registeredDefs = [];
 	private readonly List<Type> _registeredAppliers = [];
 	private readonly List<Type> _registeredCoreAppliers = [];
@@ -37,18 +37,13 @@ public class ModContext : IDisposable
 		_registeredDefs.Add(content);
 	}
 
-	public void AddComponent<T>(Func<EntityDef, T> factory) where T : unmanaged
-		=> AddComponent(factory, ComponentScope<EntityDef>.All);
-
-	public void AddComponent<TDef, T>(Func<TDef, T> factory, ComponentScope<TDef> scope)
-		where TDef : EntityDef where T : unmanaged
+	public void AddTraitBinder<TTrait>(ITraitBinder<TTrait> binder) where TTrait : TraitDef
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
-		ArgumentNullException.ThrowIfNull(factory);
-		ArgumentNullException.ThrowIfNull(scope);
+		ArgumentNullException.ThrowIfNull(binder);
 
-		ComponentManager.StageComponent(factory, scope, SourceMod.ModInfo.Id);
-		_registeredComponents.Add(typeof(T));
+		BlueprintManager.StageBinder(binder, SourceMod.ModInfo.Id);
+		_registeredTraitBinders.Add(typeof(TTrait));
 	}
 
 	public void AddApplier<TCommand>(ICommandApplier<TCommand> applier) where TCommand : struct, ICommand
@@ -96,8 +91,8 @@ public class ModContext : IDisposable
 
 	internal void Return()
 	{
-		foreach (var component in _registeredComponents)
-			ComponentManager.TryUnstageComponent(component);
+		foreach (var traitType in _registeredTraitBinders)
+			BlueprintManager.TryUnstageBinder(traitType);
 
 		foreach (var def in _registeredDefs)
 			ContentStore.TryRemove(def);
@@ -117,7 +112,7 @@ public class ModContext : IDisposable
 
 	private void Clear()
 	{
-		_registeredComponents.Clear();
+		_registeredTraitBinders.Clear();
 		_registeredDefs.Clear();
 		_registeredAppliers.Clear();
 		_registeredCoreAppliers.Clear();
