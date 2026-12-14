@@ -13,6 +13,8 @@ namespace EdgeOfPlain.Core.Framework.Mods;
 public class ModContext : IDisposable
 {
 	private readonly List<Type> _registeredTraitBinders = [];
+	private readonly List<Type> _registeredGlobalComponents = [];
+	private readonly List<Type> _registeredGlobalTraits = [];
 	private readonly List<ContentDef> _registeredDefs = [];
 	private readonly List<Type> _registeredAppliers = [];
 	private readonly List<Type> _registeredCoreAppliers = [];
@@ -44,6 +46,32 @@ public class ModContext : IDisposable
 
 		BlueprintManager.StageBinder(binder, SourceMod.ModInfo.Id);
 		_registeredTraitBinders.Add(typeof(TTrait));
+	}
+
+	public void AddGlobalComponent<T>(T component) where T : unmanaged
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+		BlueprintManager.StageGlobalComponent(component, SourceMod.ModInfo.Id);
+		_registeredGlobalComponents.Add(typeof(T));
+	}
+
+	public void AddGlobalComponent<T>(Func<EntityDef, T> factory) where T : unmanaged
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(factory);
+
+		BlueprintManager.StageGlobalComponent(factory, SourceMod.ModInfo.Id);
+		_registeredGlobalComponents.Add(typeof(T));
+	}
+
+	public void AddGlobalTrait<TTrait>(TTrait trait) where TTrait : TraitDef
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(trait);
+
+		BlueprintManager.StageGlobalTrait(trait, SourceMod.ModInfo.Id);
+		_registeredGlobalTraits.Add(trait.GetType());
 	}
 
 	public void AddApplier<TCommand>(ICommandApplier<TCommand> applier) where TCommand : struct, ICommand
@@ -94,6 +122,12 @@ public class ModContext : IDisposable
 		foreach (var traitType in _registeredTraitBinders)
 			BlueprintManager.TryUnstageBinder(traitType);
 
+		foreach (var componentType in _registeredGlobalComponents)
+			BlueprintManager.TryUnstageGlobalComponent(componentType);
+
+		foreach (var traitType in _registeredGlobalTraits)
+			BlueprintManager.TryUnstageGlobalTrait(traitType);
+
 		foreach (var def in _registeredDefs)
 			ContentStore.TryRemove(def);
 
@@ -113,6 +147,8 @@ public class ModContext : IDisposable
 	private void Clear()
 	{
 		_registeredTraitBinders.Clear();
+		_registeredGlobalComponents.Clear();
+		_registeredGlobalTraits.Clear();
 		_registeredDefs.Clear();
 		_registeredAppliers.Clear();
 		_registeredCoreAppliers.Clear();

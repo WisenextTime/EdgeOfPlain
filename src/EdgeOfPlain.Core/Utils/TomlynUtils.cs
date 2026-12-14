@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
-using System.Linq;
 using Tomlyn;
 using Tomlyn.Serialization;
 
