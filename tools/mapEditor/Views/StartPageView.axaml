@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EdgeOfPlain.MapEditor.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="640"
+             x:Class="EdgeOfPlain.MapEditor.Views.StartPageView"
+             x:DataType="vm:MainViewModel">
+
+	<Design.DataContext>
+		<vm:MainViewModel />
+	</Design.DataContext>
+
+	<Grid Margin="36,26,36,26">
+		<StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" MaxWidth="820">
+
+			<!-- Header: plain title, no marketing copy. -->
+			<TextBlock Classes="pageTitle" Text="{DynamicResource Start.Title}" />
+
+			<!-- Primary actions, sized like toolbar buttons. -->
+			<StackPanel Orientation="Horizontal" Spacing="10" Margin="0,18,0,0">
+				<Button Theme="{StaticResource ToolButton}"
+				        Width="196"
+				        Command="{Binding NewMapCommand}">
+					<Grid ColumnDefinitions="Auto,*,Auto">
+						<Path Data="{StaticResource IconPlus}"
+						      Width="14" Height="14"
+						      Stretch="Uniform"
+						      Stroke="{StaticResource AccentBrush}"
+						      StrokeThickness="2"
+						      StrokeLineCap="Round"
+						      VerticalAlignment="Center" />
+						<TextBlock Grid.Column="1" Margin="10,0,0,0"
+						           Text="{DynamicResource Start.New}"
+						           FontSize="12.5"
+						           VerticalAlignment="Center" />
+						<TextBlock Grid.Column="2" Classes="meta" Text="Ctrl N" VerticalAlignment="Center" />
+					</Grid>
+				</Button>
+
+				<Button Theme="{StaticResource ToolButton}"
+				        Width="196"
+				        Command="{Binding OpenMapCommand}">
+					<Grid ColumnDefinitions="Auto,*,Auto">
+						<Path Data="{StaticResource IconFolder}"
+						      Width="15" Height="15"
+						      Stretch="Uniform"
+						      Stroke="{StaticResource TextSecondaryBrush}"
+						      StrokeThickness="1.7"
+						      StrokeLineCap="Round" StrokeJoin="Round"
+						      VerticalAlignment="Center" />
+						<TextBlock Grid.Column="1" Margin="10,0,0,0"
+						           Text="{DynamicResource Start.Open}"
+						           FontSize="12.5"
+						           VerticalAlignment="Center" />
+						<TextBlock Grid.Column="2" Classes="meta" Text="Ctrl O" VerticalAlignment="Center" />
+					</Grid>
+				</Button>
+			</StackPanel>
+
+			<!-- Recent maps: a plain list with a header row, like any dev tool. -->
+			<Grid Margin="0,30,0,0" RowDefinitions="Auto,Auto">
+				<Grid ColumnDefinitions="Auto,*">
+					<TextBlock Classes="sectionLabel" Text="{DynamicResource Start.Recent}" VerticalAlignment="Center" />
+					<Border Grid.Column="1" Height="1" Margin="12,0,0,0"
+					        Background="{StaticResource BorderSubtleBrush}"
+					        VerticalAlignment="Center" />
+				</Grid>
+
+				<Border Grid.Row="1" Margin="0,8,0,0"
+				        MinHeight="124"
+				        CornerRadius="10"
+				        BorderThickness="1"
+				        BorderBrush="{StaticResource BorderSubtleBrush}"
+				        Background="#0C1015">
+					<Grid RowDefinitions="28,1,*">
+						<Grid ColumnDefinitions="*,1.6*" Margin="14,0">
+							<TextBlock Classes="sectionLabel" Text="{DynamicResource Start.ColumnName}" FontSize="9.5" VerticalAlignment="Center" />
+							<TextBlock Grid.Column="1" Classes="sectionLabel" Text="{DynamicResource Start.ColumnPath}" FontSize="9.5" VerticalAlignment="Center" />
+						</Grid>
+
+						<Border Grid.Row="1" Height="1" Background="{StaticResource BorderSubtleBrush}" />
+
+						<StackPanel Grid.Row="2"
+						            IsVisible="{Binding !HasRecentMaps}"
+						            Margin="14,0"
+						            Spacing="3"
+						            HorizontalAlignment="Left" VerticalAlignment="Center">
+							<TextBlock Text="{DynamicResource Start.Empty}"
+							           FontSize="12"
+							           Foreground="{StaticResource TextMutedBrush}" />
+							<TextBlock Text="{DynamicResource Start.EmptyHint}"
+							           FontSize="11"
+							           Foreground="#535F6F" />
+						</StackPanel>
+
+						<ScrollViewer Grid.Row="2"
+						              IsVisible="{Binding HasRecentMaps}"
+						              VerticalScrollBarVisibility="Auto"
+						              HorizontalScrollBarVisibility="Disabled">
+							<ItemsControl ItemsSource="{Binding RecentMaps}">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate x:DataType="vm:RecentMapEntry">
+										<Button Theme="{StaticResource GhostRowButton}"
+										        Command="{Binding OpenCommand}"
+										        Padding="14,5"
+										        HorizontalAlignment="Stretch"
+										        ToolTip.Tip="{Binding FilePath}">
+											<Grid ColumnDefinitions="*,1.6*">
+												<TextBlock Text="{Binding FileName}"
+												           FontSize="12.5"
+												           Foreground="{StaticResource TextPrimaryBrush}"
+												           TextTrimming="CharacterEllipsis" />
+												<TextBlock Grid.Column="1"
+												           Text="{Binding Folder}"
+												           Classes="mono"
+												           VerticalAlignment="Center"
+												           TextTrimming="CharacterEllipsis" />
+											</Grid>
+										</Button>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+					</Grid>
+				</Border>
+			</Grid>
+
+		</StackPanel>
+	</Grid>
+</UserControl>

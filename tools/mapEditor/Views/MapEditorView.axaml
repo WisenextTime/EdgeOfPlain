@@ -1,0 +1,136 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EdgeOfPlain.MapEditor.ViewModels"
+             xmlns:controls="using:EdgeOfPlain.MapEditor.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="700"
+             x:Class="EdgeOfPlain.MapEditor.Views.MapEditorView"
+             x:DataType="vm:MapEditorViewModel">
+
+	<Grid RowDefinitions="Auto,*">
+
+		<!-- ============ Tool strip ============ -->
+		<Border Grid.Row="0"
+		        Height="44"
+		        Background="{StaticResource SurfaceBrush}"
+		        BorderBrush="{StaticResource BorderSubtleBrush}"
+		        BorderThickness="0,0,0,1">
+			<Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,12,0">
+
+				<StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Paint}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Paint"
+					              IsChecked="{Binding IsPaint, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Erase}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Erase"
+					              IsChecked="{Binding IsErase, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Fill}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Fill"
+					              IsChecked="{Binding IsFill, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Pick}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Pick"
+					              IsChecked="{Binding IsPick, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Line}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Line"
+					              IsChecked="{Binding IsLine, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Rectangle}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Rectangle"
+					              IsChecked="{Binding IsRectangle, Mode=OneWay}" />
+
+					<Border Classes="sep" />
+
+					<Button Theme="{StaticResource ToolButton}" Content="−"
+					        Height="28" MinWidth="32" Padding="8,0"
+					        Command="{Binding ZoomOutCommand}" />
+					<Button Theme="{StaticResource ToolButton}" Content="{Binding ZoomText}"
+					        Height="28" MinWidth="58" Padding="8,0"
+					        FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+					        Command="{Binding ZoomResetCommand}" />
+					<Button Theme="{StaticResource ToolButton}" Content="+"
+					        Height="28" MinWidth="32" Padding="8,0"
+					        Command="{Binding ZoomInCommand}" />
+					<Button Theme="{StaticResource ToolButton}" Content="{DynamicResource Editor.Fit}"
+					        Height="28" Padding="10,0"
+					        Margin="4,0,0,0"
+					        Command="{Binding FitViewCommand}" />
+
+					<Border Classes="sep" />
+
+					<CheckBox Content="{DynamicResource Editor.Grid}" IsChecked="{Binding ShowGrid}"
+					          FontSize="12" Margin="2,0"
+					          Foreground="{StaticResource TextSecondaryBrush}" />
+					<CheckBox Content="{DynamicResource Editor.Chunks}" IsChecked="{Binding ShowChunkBorders}"
+					          FontSize="12" Margin="2,0"
+					          Foreground="{StaticResource TextSecondaryBrush}" />
+				</StackPanel>
+
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+					<TextBlock Classes="mono" Text="{Binding SelectedTileText}" VerticalAlignment="Center" />
+					<Button Theme="{StaticResource ToolButton}" Content="{DynamicResource Editor.Save}"
+					        Height="28" Padding="14,0"
+					        Command="{Binding SaveCommand}" />
+				</StackPanel>
+			</Grid>
+		</Border>
+
+		<!-- ============ Palette + canvas ============ -->
+		<Grid Grid.Row="1" ColumnDefinitions="252,*">
+
+			<Border Grid.Column="0"
+			        Background="{StaticResource SurfaceBrush}"
+			        BorderBrush="{StaticResource BorderSubtleBrush}"
+			        BorderThickness="0,0,1,0">
+				<Grid RowDefinitions="Auto,*">
+					<TextBlock Grid.Row="0" Classes="sectionLabel" Text="{DynamicResource Editor.Tilesets}" Margin="14,12,14,8" />
+
+					<ScrollViewer Grid.Row="1" Padding="14,0,14,14" HorizontalScrollBarVisibility="Disabled">
+						<ItemsControl ItemsSource="{Binding Tilesets}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate x:DataType="vm:TilesetPalette">
+									<StackPanel Margin="0,0,0,16" Spacing="6">
+										<TextBlock Text="{Binding Header}"
+										           FontSize="11.5" FontWeight="SemiBold"
+										           Foreground="{StaticResource TextPrimaryBrush}" />
+										<TextBlock Classes="meta" Text="{Binding Detail}" FontSize="10" />
+
+										<ItemsControl ItemsSource="{Binding Tiles}">
+											<ItemsControl.ItemsPanel>
+												<ItemsPanelTemplate>
+													<WrapPanel />
+												</ItemsPanelTemplate>
+											</ItemsControl.ItemsPanel>
+											<ItemsControl.ItemTemplate>
+												<DataTemplate x:DataType="vm:TilePaletteItem">
+													<Button Theme="{StaticResource TileButton}"
+													        Margin="0,0,4,4"
+													        BorderBrush="{Binding OutlineBrush}"
+													        Command="{Binding SelectCommand}"
+													        ToolTip.Tip="{Binding ToolTip}">
+														<Image Source="{Binding Thumbnail}"
+														       Width="28" Height="28"
+														       RenderOptions.BitmapInterpolationMode="None" />
+													</Button>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</StackPanel>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</ScrollViewer>
+				</Grid>
+			</Border>
+
+			<Border Grid.Column="1" Background="#0A0E13" ClipToBounds="True">
+				<controls:TileCanvas x:Name="Canvas"
+				                     Document="{Binding Document}"
+				                     Tool="{Binding Tool}"
+				                     SelectedGid="{Binding SelectedGid}"
+				                     ShowGrid="{Binding ShowGrid}"
+				                     ShowChunkBorders="{Binding ShowChunkBorders}"
+				                     Zoom="{Binding Zoom, Mode=TwoWay}" />
+			</Border>
+		</Grid>
+	</Grid>
+</UserControl>

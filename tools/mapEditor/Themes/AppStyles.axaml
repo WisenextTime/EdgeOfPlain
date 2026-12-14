@@ -1,0 +1,57 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+	<!-- Typography -->
+	<Style Selector="TextBlock.pageTitle">
+		<Setter Property="FontSize" Value="22" />
+		<Setter Property="FontWeight" Value="SemiBold" />
+		<Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+	</Style>
+
+	<Style Selector="TextBlock.mono">
+		<Setter Property="FontFamily" Value="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" />
+		<Setter Property="FontSize" Value="10.5" />
+		<Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+	</Style>
+
+	<Style Selector="TextBlock.sectionLabel">
+		<Setter Property="FontSize" Value="10.5" />
+		<Setter Property="FontWeight" Value="Bold" />
+		<Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+	</Style>
+
+	<Style Selector="TextBlock.meta">
+		<Setter Property="FontSize" Value="11" />
+		<Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+	</Style>
+
+	<!-- Thin vertical rule used to group toolbar buttons. -->
+	<Style Selector="Border.sep">
+		<Setter Property="Width" Value="1" />
+		<Setter Property="Height" Value="18" />
+		<Setter Property="Margin" Value="8,0" />
+		<Setter Property="Background" Value="{StaticResource BorderStrongBrush}" />
+		<Setter Property="VerticalAlignment" Value="Center" />
+	</Style>
+
+	<!-- Top menu bar: quiet until hovered, then it lifts off the chrome. -->
+	<Style Selector="Menu">
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="Padding" Value="0" />
+	</Style>
+
+	<Style Selector="Menu > MenuItem">
+		<Setter Property="Padding" Value="10,5" />
+		<Setter Property="FontSize" Value="12.5" />
+		<Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+	</Style>
+
+	<Style Selector="Menu > MenuItem:pointerover">
+		<Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+	</Style>
+
+	<Style Selector="Menu > MenuItem:selected">
+		<Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+	</Style>
+
+</Styles>

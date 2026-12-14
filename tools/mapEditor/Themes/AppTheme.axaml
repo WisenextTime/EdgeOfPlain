@@ -1,0 +1,188 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+	<!-- ============================================================
+	     Palette
+	     ============================================================ -->
+	<SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0E1116" />
+	<SolidColorBrush x:Key="TopBarBackgroundBrush" Color="#0B0E13" />
+	<SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#0A0D11" />
+	<SolidColorBrush x:Key="SurfaceBrush" Color="#12161D" />
+	<SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#161B24" />
+	<SolidColorBrush x:Key="CardBackgroundBrush" Color="#12161D" />
+	<SolidColorBrush x:Key="CardHoverBackgroundBrush" Color="#171D27" />
+	<SolidColorBrush x:Key="CardBorderBrush" Color="#202835" />
+	<SolidColorBrush x:Key="CardHoverBorderBrush" Color="#324256" />
+	<SolidColorBrush x:Key="BorderSubtleBrush" Color="#1C232E" />
+	<SolidColorBrush x:Key="BorderStrongBrush" Color="#2A3442" />
+	<SolidColorBrush x:Key="TextPrimaryBrush" Color="#E9EEF7" />
+	<SolidColorBrush x:Key="TextSecondaryBrush" Color="#A6B1C2" />
+	<SolidColorBrush x:Key="TextMutedBrush" Color="#6C7889" />
+	<SolidColorBrush x:Key="AccentBrush" Color="#5CC0FF" />
+	<SolidColorBrush x:Key="AccentSoftBrush" Color="#16293A" />
+	<SolidColorBrush x:Key="OnAccentBrush" Color="#06121C" />
+
+	<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+		<GradientStop Offset="0" Color="#9BDDFF" />
+		<GradientStop Offset="1" Color="#3FA6F2" />
+	</LinearGradientBrush>
+
+	<!-- ============================================================
+	     Icons (24 x 24 view box, drawn with strokes)
+	     ============================================================ -->
+	<StreamGeometry x:Key="IconPlus">M12 5 V19 M5 12 H19</StreamGeometry>
+	<StreamGeometry x:Key="IconFolder">M3.5 7 A2.5 2.5 0 0 1 6 4.5 H9.4 L11.6 7.2 H18 A2.5 2.5 0 0 1 20.5 9.7 V17 A2.5 2.5 0 0 1 18 19.5 H6 A2.5 2.5 0 0 1 3.5 17 Z</StreamGeometry>
+
+	<!-- ============================================================
+	     Command button (one-off actions: New map, Open map, dialog buttons)
+	     ============================================================ -->
+	<ControlTheme x:Key="ToolButton" TargetType="Button">
+		<Setter Property="Cursor" Value="Hand" />
+		<Setter Property="Background" Value="#141A24" />
+		<Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+		<Setter Property="BorderBrush" Value="#252E3C" />
+		<Setter Property="Padding" Value="12,0" />
+		<Setter Property="Height" Value="36" />
+		<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+		<Setter Property="VerticalContentAlignment" Value="Center" />
+		<Setter Property="Template">
+			<ControlTemplate>
+				<Border Name="Chrome"
+				        CornerRadius="8"
+				        Background="{TemplateBinding Background}"
+				        BorderBrush="{TemplateBinding BorderBrush}"
+				        BorderThickness="1">
+					<ContentPresenter Name="PART_ContentPresenter"
+					                  Content="{TemplateBinding Content}"
+					                  ContentTemplate="{TemplateBinding ContentTemplate}"
+					                  Margin="{TemplateBinding Padding}"
+					                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+					                  VerticalContentAlignment="Center" />
+				</Border>
+			</ControlTemplate>
+		</Setter>
+		<Style Selector="^:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#1A2230" />
+			<Setter Property="BorderBrush" Value="#33445A" />
+		</Style>
+		<Style Selector="^:pressed /template/ Border#Chrome">
+			<Setter Property="Background" Value="#10161F" />
+		</Style>
+		<Style Selector="^:focus-visible /template/ Border#Chrome">
+			<Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+		</Style>
+		<Style Selector="^:disabled">
+			<Setter Property="Opacity" Value="0.45" />
+		</Style>
+	</ControlTheme>
+
+	<!-- ============================================================
+	     Flat row (recent-file entries, menu-like lists)
+	     ============================================================ -->
+	<ControlTheme x:Key="GhostRowButton" TargetType="Button">
+		<Setter Property="Cursor" Value="Hand" />
+		<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="Padding" Value="9,6" />
+		<Setter Property="Template">
+			<ControlTemplate>
+				<Border Name="Chrome"
+				        Background="Transparent"
+				        CornerRadius="6"
+				        Padding="{TemplateBinding Padding}">
+					<ContentPresenter Name="PART_ContentPresenter"
+					                  Content="{TemplateBinding Content}"
+					                  ContentTemplate="{TemplateBinding ContentTemplate}"
+					                  HorizontalContentAlignment="Stretch"
+					                  VerticalContentAlignment="Center" />
+				</Border>
+			</ControlTemplate>
+		</Setter>
+		<Style Selector="^:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#14FFFFFF" />
+		</Style>
+		<Style Selector="^:pressed /template/ Border#Chrome">
+			<Setter Property="Background" Value="#1FFFFFFF" />
+		</Style>
+	</ControlTheme>
+
+	<!-- ============================================================
+	     Toolbar chip (one editor tool out of six)
+	     ============================================================ -->
+	<ControlTheme x:Key="ToolChip" TargetType="ToggleButton">
+		<Setter Property="Cursor" Value="Hand" />
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+		<Setter Property="BorderBrush" Value="Transparent" />
+		<Setter Property="Padding" Value="11,0" />
+		<Setter Property="Height" Value="28" />
+		<Setter Property="FontSize" Value="12" />
+		<Setter Property="Template">
+			<ControlTemplate>
+				<Border Name="Chrome"
+				        CornerRadius="6"
+				        Background="{TemplateBinding Background}"
+				        BorderBrush="{TemplateBinding BorderBrush}"
+				        BorderThickness="1">
+					<ContentPresenter Name="PART_ContentPresenter"
+					                  Content="{TemplateBinding Content}"
+					                  ContentTemplate="{TemplateBinding ContentTemplate}"
+					                  Margin="{TemplateBinding Padding}"
+					                  HorizontalAlignment="Center"
+					                  VerticalAlignment="Center" />
+				</Border>
+			</ControlTemplate>
+		</Setter>
+		<Style Selector="^:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#14FFFFFF" />
+		</Style>
+		<Style Selector="^:checked">
+			<Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+			<Setter Property="BorderBrush" Value="#2F4B66" />
+			<Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+			<Setter Property="FontWeight" Value="SemiBold" />
+		</Style>
+		<Style Selector="^:checked:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#1B2E42" />
+		</Style>
+		<Style Selector="^:pressed">
+			<Setter Property="Background" Value="#10161F" />
+		</Style>
+	</ControlTheme>
+
+	<!-- ============================================================
+	     Tile swatch (one tile of the tileset palette)
+	     ============================================================ -->
+	<ControlTheme x:Key="TileButton" TargetType="Button">
+		<Setter Property="Cursor" Value="Hand" />
+		<Setter Property="Background" Value="#0F141B" />
+		<Setter Property="BorderBrush" Value="#232B38" />
+		<Setter Property="BorderThickness" Value="1.5" />
+		<Setter Property="Padding" Value="1" />
+		<Setter Property="Width" Value="34" />
+		<Setter Property="Height" Value="34" />
+		<Setter Property="Template">
+			<ControlTemplate>
+				<Border Name="Chrome"
+				        CornerRadius="6"
+				        Background="{TemplateBinding Background}"
+				        BorderBrush="{TemplateBinding BorderBrush}"
+				        BorderThickness="{TemplateBinding BorderThickness}">
+					<ContentPresenter Name="PART_ContentPresenter"
+					                  Content="{TemplateBinding Content}"
+					                  ContentTemplate="{TemplateBinding ContentTemplate}"
+					                  Margin="{TemplateBinding Padding}"
+					                  HorizontalAlignment="Center"
+					                  VerticalAlignment="Center" />
+				</Border>
+			</ControlTemplate>
+		</Setter>
+		<Style Selector="^:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#1A2230" />
+		</Style>
+		<Style Selector="^:pressed /template/ Border#Chrome">
+			<Setter Property="Background" Value="#10161F" />
+		</Style>
+	</ControlTheme>
+
+</ResourceDictionary>

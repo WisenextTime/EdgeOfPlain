@@ -1,0 +1,103 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="using:System">
+
+	<!-- Sentinel: lets LocalizationService find and replace the active string dictionary. -->
+	<sys:String x:Key="__localization">en</sys:String>
+
+	<!-- Product -->
+	<sys:String x:Key="App.Name">Edge of Plain Map Editor</sys:String>
+	<sys:String x:Key="App.Brand">Edge of Plain</sys:String>
+	<sys:String x:Key="App.Subtitle">Map Editor</sys:String>
+	<sys:String x:Key="Window.Title">{0} — {1}</sys:String>
+
+	<!-- Main menu -->
+	<sys:String x:Key="Menu.File">File</sys:String>
+	<sys:String x:Key="Menu.File.New">New map</sys:String>
+	<sys:String x:Key="Menu.File.Open">Open map…</sys:String>
+	<sys:String x:Key="Menu.File.Save">Save</sys:String>
+	<sys:String x:Key="Menu.File.SaveAs">Save as…</sys:String>
+	<sys:String x:Key="Menu.File.Close">Close map</sys:String>
+	<sys:String x:Key="Menu.File.Export">Export image…</sys:String>
+	<sys:String x:Key="Menu.File.Exit">Exit</sys:String>
+
+	<sys:String x:Key="Menu.Edit">Edit</sys:String>
+	<sys:String x:Key="Menu.Edit.Undo">Undo</sys:String>
+	<sys:String x:Key="Menu.Edit.Redo">Redo</sys:String>
+	<sys:String x:Key="Menu.Edit.FillSelected">Fill with selected tile</sys:String>
+	<sys:String x:Key="Menu.Edit.ClearAll">Clear all tiles</sys:String>
+	<sys:String x:Key="Menu.Edit.Resize">Resize map…</sys:String>
+
+	<sys:String x:Key="Menu.View">View</sys:String>
+	<sys:String x:Key="Menu.View.ZoomIn">Zoom in</sys:String>
+	<sys:String x:Key="Menu.View.ZoomOut">Zoom out</sys:String>
+	<sys:String x:Key="Menu.View.ZoomReset">Reset zoom</sys:String>
+	<sys:String x:Key="Menu.View.Fit">Fit map</sys:String>
+	<sys:String x:Key="Menu.View.Grid">Show tile grid</sys:String>
+	<sys:String x:Key="Menu.View.Chunks">Show chunk borders</sys:String>
+	<sys:String x:Key="Menu.View.UiScale">Interface scale</sys:String>
+
+	<sys:String x:Key="Menu.Tools">Tools</sys:String>
+	<sys:String x:Key="Menu.Tools.AddTileset">Add tileset to map…</sys:String>
+	<sys:String x:Key="Menu.Tools.ContentRoot">Set content root…</sys:String>
+
+	<sys:String x:Key="Menu.Settings">Settings</sys:String>
+	<sys:String x:Key="Menu.Settings.Language">Language</sys:String>
+	<sys:String x:Key="Menu.Settings.Preferences">Preferences…</sys:String>
+
+	<sys:String x:Key="Menu.Help">Help</sys:String>
+	<sys:String x:Key="Menu.Help.About">About Edge of Plain Map Editor</sys:String>
+
+	<!-- Start page -->
+	<sys:String x:Key="Start.Title">Map Editor</sys:String>
+	<sys:String x:Key="Start.New">New map…</sys:String>
+	<sys:String x:Key="Start.Open">Open map…</sys:String>
+	<sys:String x:Key="Start.Recent">RECENT MAPS</sys:String>
+	<sys:String x:Key="Start.ColumnName">NAME</sys:String>
+	<sys:String x:Key="Start.ColumnPath">PATH</sys:String>
+	<sys:String x:Key="Start.Empty">No recent maps yet.</sys:String>
+	<sys:String x:Key="Start.EmptyHint">A map is a plain .toml file — open one and it shows up here.</sys:String>
+
+	<!-- Editor chrome -->
+	<sys:String x:Key="Editor.Paint">Paint</sys:String>
+	<sys:String x:Key="Editor.Erase">Erase</sys:String>
+	<sys:String x:Key="Editor.Fill">Fill</sys:String>
+	<sys:String x:Key="Editor.Pick">Pick</sys:String>
+	<sys:String x:Key="Editor.Line">Line</sys:String>
+	<sys:String x:Key="Editor.Rectangle">Rectangle</sys:String>
+	<sys:String x:Key="Editor.Fit">Fit</sys:String>
+	<sys:String x:Key="Editor.Grid">Grid</sys:String>
+	<sys:String x:Key="Editor.Chunks">Chunks</sys:String>
+	<sys:String x:Key="Editor.Save">Save</sys:String>
+	<sys:String x:Key="Editor.Tilesets">TILESETS</sys:String>
+	<sys:String x:Key="Editor.TileLabel">tile</sys:String>
+	<sys:String x:Key="Editor.Empty">empty</sys:String>
+	<sys:String x:Key="Editor.Untitled">Untitled</sys:String>
+	<sys:String x:Key="Editor.TilesetDetail">gid {0}–{1} · {2}×{3} tiles</sys:String>
+	<sys:String x:Key="Editor.TileTooltip">{0} · local {1} · gid {2} · {3}</sys:String>
+	<sys:String x:Key="Editor.TileNoData">no tile data</sys:String>
+	<sys:String x:Key="Editor.TileTerrain">terrain {0}</sys:String>
+	<sys:String x:Key="Editor.TileRenderer">renderer {0}</sys:String>
+
+	<!-- Status bar -->
+	<sys:String x:Key="Status.Ready">Ready</sys:String>
+	<sys:String x:Key="Status.NewMap">New {0}×{1} map with {2} tileset(s).</sys:String>
+	<sys:String x:Key="Status.NewMapNoContent">New {0}×{1} map — no content root found, so no tilesets are available.</sys:String>
+	<sys:String x:Key="Status.OpenCancelled">Open cancelled.</sys:String>
+	<sys:String x:Key="Status.Opened">Opened {0} — {1}×{2}, {3} tileset(s).</sys:String>
+	<sys:String x:Key="Status.OpenFailed">Could not open {0}: {1}</sys:String>
+	<sys:String x:Key="Status.TilesetSkipped">Tileset {0} skipped: {1}</sys:String>
+	<sys:String x:Key="Status.Saved">Saved {0}.</sys:String>
+	<sys:String x:Key="Status.UnsavedClose">Unsaved changes — save the map before closing it.</sys:String>
+	<sys:String x:Key="Status.UnsavedExit">Unsaved changes — save the map before closing the editor.</sys:String>
+	<sys:String x:Key="Status.Closed">Map closed.</sys:String>
+	<sys:String x:Key="Status.LanguageChanged">Language: {0}</sys:String>
+	<sys:String x:Key="Status.UiScaleChanged">Interface scale: {0}</sys:String>
+	<sys:String x:Key="Status.About">{0} {1} · Avalonia · {2}</sys:String>
+
+	<!-- File dialogs -->
+	<sys:String x:Key="Dialog.OpenTitle">Open map</sys:String>
+	<sys:String x:Key="Dialog.SaveTitle">Save map as</sys:String>
+	<sys:String x:Key="Dialog.MapFileType">Edge of Plain map</sys:String>
+
+</ResourceDictionary>
