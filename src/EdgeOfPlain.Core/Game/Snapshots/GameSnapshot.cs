@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
 using Tomlyn;

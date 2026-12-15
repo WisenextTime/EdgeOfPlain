@@ -8,9 +8,9 @@ using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Xunit;
 

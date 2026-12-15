@@ -4,7 +4,7 @@ using System.Drawing;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Xunit;
 

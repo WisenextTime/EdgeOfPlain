@@ -8,7 +8,7 @@ using EdgeOfPlain.Core.Game.PathFinding;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
-using EntityHandle = EdgeOfPlain.Core.Game.EntityHandle;
+using EntityHandle = EdgeOfPlain.Core.Game.Worlds.EntityHandle;
 
 namespace EdgeOfPlain.Core.Content.Behaviors.Systems;
 

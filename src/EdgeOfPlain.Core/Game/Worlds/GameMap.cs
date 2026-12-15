@@ -10,7 +10,7 @@ using EdgeOfPlain.Core.Framework.Mods;
 using FixedMathSharp;
 using Zio;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class GameMap
 {

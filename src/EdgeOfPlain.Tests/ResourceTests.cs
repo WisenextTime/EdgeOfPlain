@@ -2,11 +2,10 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
-using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Snapshots;
+using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Xunit;
 

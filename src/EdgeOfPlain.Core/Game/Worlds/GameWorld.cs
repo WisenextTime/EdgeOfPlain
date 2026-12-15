@@ -5,7 +5,7 @@ using EdgeOfPlain.Core.Game.PathFinding;
 using EdgeOfPlain.Core.Game.Resources;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public class GameWorld : IDisposable
 {

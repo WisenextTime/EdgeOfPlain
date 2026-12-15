@@ -1,7 +1,7 @@
 using System;
 using LiteNetLib.Utils;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public struct UnitId(int value) : INetSerializable, IEquatable<UnitId>, IComparable<UnitId>
 {

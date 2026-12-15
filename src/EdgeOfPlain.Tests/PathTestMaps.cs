@@ -2,7 +2,7 @@ using System;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Tests;
 
@@ -63,12 +63,15 @@ internal static class PathTestMaps
 				Height = 80,
 				TileWidth = 16,
 				TileHeight = 16,
+				TileData =
+				{
+					["0"] = new TileData { Terrain = "ground" },
+					["1"] = new TileData { Terrain = "water" },
+					["2"] = new TileData { Terrain = "cliff" },
+					["3"] = new TileData { Terrain = "pond" },
+					["4"] = new TileData { Terrain = "mud" },
+				},
 			};
-			tileset.TileData["0"] = new TileData { Terrain = "ground" };
-			tileset.TileData["1"] = new TileData { Terrain = "water" };
-			tileset.TileData["2"] = new TileData { Terrain = "cliff" };
-			tileset.TileData["3"] = new TileData { Terrain = "pond" };
-			tileset.TileData["4"] = new TileData { Terrain = "mud" };
 			ContentStore.Add(tileset);
 		}
 

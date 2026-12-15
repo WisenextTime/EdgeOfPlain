@@ -1,5 +1,5 @@
 using EdgeOfPlain.Core.Definitions.Worlds;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Net.Client;
 

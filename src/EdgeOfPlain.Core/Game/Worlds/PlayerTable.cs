@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class PlayerTable
 {

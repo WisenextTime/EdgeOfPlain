@@ -1,8 +1,8 @@
 using System;
 using Arch.Core;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.PathFinding;
+using EdgeOfPlain.Core.Game.Worlds;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

@@ -5,7 +5,7 @@ using System.Text;
 using EdgeOfPlain.Core.Definitions;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class PlayerData
 {

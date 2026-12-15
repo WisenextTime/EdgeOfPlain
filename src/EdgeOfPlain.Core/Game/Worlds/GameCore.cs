@@ -5,8 +5,7 @@ using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Resources;
 using FixedMathSharp;
 
-
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class GameCore : IDisposable, ICommandSink
 {

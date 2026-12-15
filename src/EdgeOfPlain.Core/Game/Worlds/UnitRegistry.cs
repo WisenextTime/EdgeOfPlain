@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Arch.Core;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class UnitRegistry
 {
@@ -11,9 +11,7 @@ public sealed class UnitRegistry
 	private readonly Dictionary<UnitId, Entity> _entityById = [];
 	private readonly Dictionary<Entity, UnitId> _idByEntity = [];
 
-	private UnitRegistry()
-	{
-	}
+	private UnitRegistry() { }
 
 	public int Count => _entityById.Count;
 	internal int LastIssuedId { get; private set; } = UnitId.None;

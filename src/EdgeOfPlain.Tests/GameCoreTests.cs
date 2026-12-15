@@ -6,8 +6,8 @@ using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions.Worlds;
-using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Xunit;
 

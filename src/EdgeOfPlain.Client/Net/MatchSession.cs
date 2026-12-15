@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Time;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Net.Ai;
 using EdgeOfPlain.Core.Net.Client;

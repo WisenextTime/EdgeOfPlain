@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Game.Snapshots;
 

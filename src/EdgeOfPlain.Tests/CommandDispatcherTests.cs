@@ -4,9 +4,9 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Behaviors.Systems;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game.Worlds;
 using LiteNetLib.Utils;
 using Xunit;
 

@@ -1,7 +1,7 @@
 using System;
 using Arch.Core;
 
-namespace EdgeOfPlain.Core.Game;
+namespace EdgeOfPlain.Core.Game.Worlds;
 
 public readonly struct EntityHandle : IEquatable<EntityHandle>, IComparable<EntityHandle>
 {

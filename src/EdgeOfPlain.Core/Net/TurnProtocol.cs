@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using EdgeOfPlain.Core.Definitions.Worlds;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Utils;
 using LiteNetLib;
 using LiteNetLib.Utils;

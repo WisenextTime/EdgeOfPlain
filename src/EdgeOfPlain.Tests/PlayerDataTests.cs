@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Worlds;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
