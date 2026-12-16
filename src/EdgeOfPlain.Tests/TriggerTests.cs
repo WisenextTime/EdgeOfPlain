@@ -13,7 +13,6 @@ using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Game.Worlds.Triggers;
-using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
@@ -55,12 +54,11 @@ public sealed class TriggerTests : IDisposable
 		MapSchemaRegistry.Reset();
 	}
 
-	private static EntityDef AddUnit(string id = "triggerUnit")
+	private static void AddUnit(string id = "triggerUnit")
 	{
 		var definition = TestBlueprints.Unit(id);
 		definition.SourceMod = TestMods.Base;
 		ContentStore.Add(definition);
-		return definition;
 	}
 
 	private static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
@@ -172,7 +170,7 @@ public sealed class TriggerTests : IDisposable
 		],
 		TriggerMode.Once,
 		conditions: [Compare("count", TriggerComparison.GreaterOrEqual, TriggerValue.FromInt(5))]));
-		map.Triggers.Add(Never("sub", [Spawn("spawn", owner: 7, rotation: 1)]));
+		map.Triggers.Add(Never("sub", [Spawn(owner: 7, rotation: 1)]));
 
 		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
 		Assert.Contains("mode = \"once\"", toml);
@@ -219,7 +217,7 @@ public sealed class TriggerTests : IDisposable
 		AddUnit();
 		var map = new Map(2, 2);
 		map.Regions.Add(PointRegion("spawn", 64, 96));
-		map.Triggers.Add(MapStart("spawn", [Spawn("spawn", owner: 3, rotation: 1)]));
+		map.Triggers.Add(MapStart("spawn", [Spawn(owner: 3, rotation: 1)]));
 
 		using var core = new GameCore();
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
@@ -580,8 +578,8 @@ public sealed class TriggerTests : IDisposable
 	public void CustomConditionAndActionCanBeRegisteredAtRuntime()
 	{
 		using var context = new ModContext(new Base());
-		context.AddTriggerCondition<ConstantConditionDef>(new ConstantConditionCompiler());
-		context.AddTriggerAction<SetBoolActionDef>(new SetBoolActionCompiler());
+		context.AddTriggerCondition(new ConstantConditionCompiler());
+		context.AddTriggerAction(new SetBoolActionCompiler());
 
 		var map = new Map(2, 2);
 		map.Variables.Add(new VariableDef { Id = "done", InitialValue = TriggerValue.FromBool(false) });
@@ -610,8 +608,8 @@ public sealed class TriggerTests : IDisposable
 	public void ModContextReturnsCustomTriggerRegistrations()
 	{
 		using var context = new ModContext(new Base());
-		context.AddTriggerCondition<ConstantConditionDef>(new ConstantConditionCompiler());
-		context.AddTriggerAction<SetBoolActionDef>(new SetBoolActionCompiler());
+		context.AddTriggerCondition(new ConstantConditionCompiler());
+		context.AddTriggerAction(new SetBoolActionCompiler());
 		context.Return();
 
 		var map = new Map(2, 2);
@@ -724,7 +722,7 @@ public sealed class TriggerTests : IDisposable
 
 	private sealed class ConstantConditionCompiler : ITriggerConditionCompiler<ConstantConditionDef>
 	{
-		public ITriggerCondition? Compile(ConstantConditionDef definition, TriggerCompileContext context)
+		public ITriggerCondition Compile(ConstantConditionDef definition, TriggerCompileContext context)
 			=> new ConstantCondition(definition.Expected);
 	}
 
