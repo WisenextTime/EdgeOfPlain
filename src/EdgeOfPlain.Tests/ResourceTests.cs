@@ -3,9 +3,9 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 using Xunit;
 

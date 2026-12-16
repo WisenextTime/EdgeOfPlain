@@ -1,8 +1,8 @@
 using System;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 
 namespace EdgeOfPlain.Tests;
 

@@ -3,6 +3,7 @@ using Arch.Core;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.PathFinding;
 using EdgeOfPlain.Core.Game.Resources;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Worlds;
@@ -34,12 +35,15 @@ public class GameWorld : IDisposable
 		_resourceManager = resourceManager ?? new ResourceManager(new PlayerTable());
 		Resources = WorldResources.Create(World, _resourceManager);
 		Dispatcher = new CommandDispatcher(Commands);
+		Triggers = new TriggerRuntime(Map.Program);
 	}
 
 	public WorldKey Key { get; }
 
 	public GameMap Map { get; private set; }
 	public bool IsPaused { get; internal set; }
+	public long Tick { get; private set; }
+	public TriggerRuntime Triggers { get; private set; }
 
 	public World World { get; private set; } = World.Create();
 
@@ -112,6 +116,8 @@ public class GameWorld : IDisposable
 	{
 		if (IsPaused) return 0;
 		RunFrameSystems(delta);
+		Tick++;
+		Triggers.Step(this);
 		var applied = ApplyCommands();
 		Resources.Settle();
 		if (_ownsResourceManager) _resourceManager.Settle();
@@ -129,9 +135,18 @@ public class GameWorld : IDisposable
 		_resourceManager = state._resourceManager;
 		_ownsResourceManager = state._ownsResourceManager;
 		Map = state.Map;
+		Tick = state.Tick;
+		Triggers = state.Triggers;
 		Commands.Clear();
 		_ownsWorld = true;
 		state._ownsWorld = false;
+	}
+
+	internal void RestoreSimulationState(long tick, TriggerRuntimeState triggerState)
+	{
+		if (tick < 0) throw new ArgumentOutOfRangeException(nameof(tick), tick, "Tick must be non-negative.");
+		Triggers.RestoreState(triggerState);
+		Tick = tick;
 	}
 
 	public void Dispose()

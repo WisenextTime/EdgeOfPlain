@@ -1,6 +1,6 @@
 using System;
 
-namespace EdgeOfPlain.Core.Definitions.Worlds;
+namespace EdgeOfPlain.Core.Game.Worlds.Maps;
 
 [Flags]
 public enum PassageMask

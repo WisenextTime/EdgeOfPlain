@@ -1,10 +1,10 @@
 using System;
 using EdgeOfPlain.Client.Net;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;

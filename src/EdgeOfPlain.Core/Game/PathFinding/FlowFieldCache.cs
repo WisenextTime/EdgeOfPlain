@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 
 namespace EdgeOfPlain.Core.Game.PathFinding;
 

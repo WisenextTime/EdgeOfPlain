@@ -1,0 +1,619 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Arch.Core;
+using EdgeOfPlain.Core.Content.Behaviors.Applier;
+using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Exceptions;
+using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Snapshots;
+using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
+using EdgeOfPlain.Core.Utils;
+using FixedMathSharp;
+using Tomlyn;
+using Xunit;
+
+namespace EdgeOfPlain.Tests;
+
+[Collection("ComponentManager")]
+public sealed class TriggerTests
+{
+	public TriggerTests()
+	{
+		TestBlueprints.ResetAndSeal();
+	}
+
+	private static EntityDef AddUnit(string id = "triggerUnit")
+	{
+		var definition = TestBlueprints.Unit(id);
+		definition.SourceMod = TestMods.Base;
+		ContentStore.Add(definition);
+		return definition;
+	}
+
+	private static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
+
+	private static RegionDef PointRegion(string id, int x, int y) => new()
+	{
+		Id = id,
+		Shape = new PointRegionShapeDef { Position = P(x, y) },
+	};
+
+	private static SpawnUnitActionDef Spawn(
+		string at = "spawn",
+		string entity = "triggerUnit",
+		int owner = 0,
+		int rotation = 0) => new()
+	{
+		At = at,
+		Entity = entity,
+		Owner = owner,
+		Rotation = (Fixed64)rotation,
+	};
+
+	private static SetVariableActionDef Set(string variable, TriggerValue value) => new()
+	{
+		Variable = variable,
+		Value = value,
+	};
+
+	private static CallTriggerActionDef Call(string target) => new() { Trigger = target };
+
+	private static VariableCompareConditionDef Compare(
+		string variable,
+		TriggerComparison comparison,
+		TriggerValue value) => new()
+	{
+		Variable = variable,
+		Operator = comparison,
+		Value = value,
+	};
+
+	private static TriggerDef Trigger(
+		string id,
+		TriggerEventDef[] events,
+		TriggerActionDef[] actions,
+		TriggerMode mode = TriggerMode.Repeatable,
+		bool enabled = true,
+		TriggerConditionDef[]? conditions = null) => new()
+	{
+		Id = id,
+		Mode = mode,
+		Enabled = enabled,
+		Events = [.. events],
+		Conditions = conditions is null ? [] : [.. conditions],
+		Actions = [.. actions],
+	};
+
+	private static TriggerDef MapStart(
+		string id,
+		TriggerActionDef[] actions,
+		TriggerMode mode = TriggerMode.Repeatable,
+		bool enabled = true,
+		TriggerConditionDef[]? conditions = null)
+		=> Trigger(id, [new MapStartEventDef()], actions, mode, enabled, conditions);
+
+	private static TriggerDef Never(
+		string id,
+		TriggerActionDef[] actions,
+		TriggerMode mode = TriggerMode.Repeatable,
+		bool enabled = true,
+		TriggerConditionDef[]? conditions = null)
+		=> Trigger(id, [new NeverEventDef()], actions, mode, enabled, conditions);
+
+	private static int TriggerIndex(GameWorld world, string id)
+		=> world.Map.Program.Triggers.First(trigger => trigger.Id == id).Index;
+
+	private static int VariableIndex(GameWorld world, string id)
+		=> world.Map.Program.Variables.First(variable => variable.Id == id).Index;
+
+	private static Entity SingleEntity(GameWorld world)
+	{
+		var entities = new Entity[1];
+		var query = new QueryDescription();
+		world.World.GetEntities(in query, entities);
+		return entities[0];
+	}
+
+	[Fact]
+	public void TomlRoundTripPreservesTriggerSchemaAndBuildsProgram()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 64, 96));
+		map.Regions.Add(new RegionDef
+		{
+			Id = "area",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(32, 32) },
+		});
+		map.Regions.Add(new RegionDef
+		{
+			Id = "range",
+			Shape = new CircleRegionShapeDef { Position = P(16, 16), Radius = (Fixed64)8 },
+		});
+		map.Variables.Add(new VariableDef { Id = "enabled", InitialValue = TriggerValue.FromBool(false) });
+		map.Variables.Add(new VariableDef { Id = "count", InitialValue = TriggerValue.FromInt(5) });
+		map.Triggers.Add(Trigger("caller", [new MapStartEventDef()],
+		[
+			new SetVariableActionDef { Variable = "enabled", Value = TriggerValue.FromBool(true) },
+			new CallTriggerActionDef { Trigger = "sub" },
+		],
+		TriggerMode.Once,
+		conditions: [Compare("count", TriggerComparison.GreaterOrEqual, TriggerValue.FromInt(5))]));
+		map.Triggers.Add(Never("sub", [Spawn("spawn", owner: 7, rotation: 1)]));
+
+		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		Assert.Contains("mode = \"once\"", toml);
+		Assert.Contains("type = \"mapStart\"", toml);
+		Assert.Contains("type = \"never\"", toml);
+		Assert.Contains("operator = \">=\"", toml);
+		Assert.Contains("type = \"spawnUnit\"", toml);
+		Assert.Contains("type = \"setVariable\"", toml);
+		Assert.Contains("type = \"callTrigger\"", toml);
+		Assert.Contains("rotation = 1", toml);
+
+		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
+		Assert.Equal(3, restored.Regions.Count);
+		Assert.Equal(2, restored.Variables.Count);
+		Assert.Equal(2, restored.Triggers.Count);
+		Assert.IsType<RectRegionShapeDef>(restored.Regions[1].Shape);
+		Assert.IsType<CircleRegionShapeDef>(restored.Regions[2].Shape);
+		Assert.Equal(TriggerValue.FromBool(false), restored.Variables[0].InitialValue);
+		Assert.Equal(TriggerValue.FromInt(5), restored.Variables[1].InitialValue);
+		Assert.Equal(TriggerMode.Once, restored.Triggers[0].Mode);
+		var compare = Assert.IsType<VariableCompareConditionDef>(Assert.Single(restored.Triggers[0].Conditions));
+		Assert.Equal(TriggerComparison.GreaterOrEqual, compare.Operator);
+
+		var gameMap = GameMap.Build(restored);
+		Assert.Equal(2, gameMap.Program.Triggers.Count);
+		Assert.Equal(2, gameMap.Program.Variables.Count);
+		Assert.Equal(3, gameMap.Program.Regions.Count);
+		Assert.Empty(gameMap.Program.Warnings);
+
+		var exported = gameMap.Export();
+		Assert.Equal(3, exported.Regions.Count);
+		Assert.Equal(2, exported.Triggers.Count);
+		Assert.Equal(2, exported.Variables.Count);
+
+		var roundTrip = TomlSerializer.Serialize(exported, TomlynUtils.Options);
+		var again = TomlSerializer.Deserialize<Map>(roundTrip, TomlynUtils.Options);
+		Assert.Equal(2, again.Triggers.Count);
+		Assert.Equal(TriggerMode.Once, again.Triggers[0].Mode);
+	}
+
+	[Fact]
+	public void MapStartSpawnsUnitAtPointAndDoesNotFireAgain()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 64, 96));
+		map.Triggers.Add(MapStart("spawn", [Spawn("spawn", owner: 3, rotation: 1)]));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		world.Dispatcher.Register(new SpawnEntityApplier());
+
+		core.Step();
+
+		Assert.Equal(1, world.Tick);
+		Assert.Equal(1, world.World.Size);
+		var entity = SingleEntity(world);
+		var transform = world.World.Get<TransformComponent>(entity);
+		Assert.Equal(new Vector2d((Fixed64)64, (Fixed64)96), transform.Position);
+		Assert.Equal((Fixed64)1, transform.Rotation);
+		Assert.Equal(3, world.World.Get<OwnerComponent>(entity).PlayerId);
+		var index = TriggerIndex(world, "spawn");
+		Assert.Equal(1, world.Triggers.GetState(index).FiredCount);
+		Assert.True(world.Triggers.IsEnabled(index));
+
+		core.Step();
+
+		Assert.Equal(2, world.Tick);
+		Assert.Equal(1, world.World.Size);
+		Assert.Equal(1, world.Triggers.GetState(index).FiredCount);
+	}
+
+	[Fact]
+	public void TomlRejectsMissingRequiredTriggerFields()
+	{
+		const string missingOwner = """
+			width = 2
+			height = 2
+
+			[[regions]]
+			id = "spawn"
+
+			[regions.shape]
+			type = "point"
+			position = [0, 0]
+
+			[[triggers]]
+			id = "t"
+
+			[[triggers.events]]
+			type = "mapStart"
+
+			[[triggers.actions]]
+			type = "spawnUnit"
+			entity = "unit"
+			at = "spawn"
+			""";
+		Assert.ThrowsAny<Exception>(() =>
+			TomlSerializer.Deserialize<Map>(missingOwner, TomlynUtils.Options));
+
+		const string missingInitialValue = """
+			width = 2
+			height = 2
+
+			[[variables]]
+			id = "x"
+			""";
+		Assert.ThrowsAny<Exception>(() =>
+			TomlSerializer.Deserialize<Map>(missingInitialValue, TomlynUtils.Options));
+	}
+
+	[Fact]
+	public void CallTriggerSkipsTargetConditionsAndCanBeReused()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(Never("sub", [Spawn()], conditions:
+		[
+			Compare("flag", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+		]));
+		map.Triggers.Add(MapStart("caller", [Call("sub"), Call("sub")], TriggerMode.Once));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		world.Dispatcher.Register(new SpawnEntityApplier());
+
+		core.Step();
+
+		var sub = TriggerIndex(world, "sub");
+		var caller = TriggerIndex(world, "caller");
+		Assert.Equal(2, world.World.Size);
+		Assert.Equal(2, world.Triggers.GetState(sub).FiredCount);
+		Assert.True(world.Triggers.IsEnabled(sub));
+		Assert.False(world.Triggers.GetVariable(VariableIndex(world, "flag")).AsBool);
+		Assert.Equal(1, world.Triggers.GetState(caller).FiredCount);
+		Assert.False(world.Triggers.IsEnabled(caller));
+	}
+
+	[Fact]
+	public void CallTriggerRunsInlineAndHonorsOnceAndEnabled()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Variables.Add(new VariableDef { Id = "order", InitialValue = TriggerValue.FromInt(0) });
+		map.Triggers.Add(Never("sub", [Set("order", TriggerValue.FromInt(1))], TriggerMode.Once));
+		map.Triggers.Add(Never("disabled", [Set("order", TriggerValue.FromInt(9))], enabled: false));
+		map.Triggers.Add(MapStart("caller",
+		[
+			Call("sub"),
+			Set("order", TriggerValue.FromInt(2)),
+			Call("disabled"),
+		], TriggerMode.Once));
+		map.Triggers.Add(MapStart("caller2", [Call("sub")], TriggerMode.Once));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+
+		core.Step();
+
+		Assert.Equal(2, world.Triggers.GetVariable(VariableIndex(world, "order")).AsInt);
+		var sub = TriggerIndex(world, "sub");
+		Assert.Equal(1, world.Triggers.GetState(sub).FiredCount);
+		Assert.False(world.Triggers.IsEnabled(sub));
+		var disabled = TriggerIndex(world, "disabled");
+		Assert.Equal(0, world.Triggers.GetState(disabled).FiredCount);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, "caller")).FiredCount);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, "caller2")).FiredCount);
+	}
+
+	[Fact]
+	public void ConditionsAreCombinedAndEvaluatedInDeclarationOrder()
+	{
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "enabled", InitialValue = TriggerValue.FromBool(false) });
+		map.Variables.Add(new VariableDef { Id = "before", InitialValue = TriggerValue.FromInt(0) });
+		map.Variables.Add(new VariableDef { Id = "after", InitialValue = TriggerValue.FromInt(0) });
+		map.Variables.Add(new VariableDef { Id = "n", InitialValue = TriggerValue.FromInt(5) });
+		foreach (var name in new[] { "eq", "neq", "gt", "ge", "lt", "le", "wrong" })
+			map.Variables.Add(new VariableDef { Id = name, InitialValue = TriggerValue.FromInt(0) });
+
+		map.Triggers.Add(MapStart("gateBefore", [Set("before", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("enabled", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+		]));
+		map.Triggers.Add(MapStart("setEnabled", [Set("enabled", TriggerValue.FromBool(true))]));
+		map.Triggers.Add(MapStart("gateAfter", [Set("after", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("enabled", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+			Compare("n", TriggerComparison.Equal, TriggerValue.FromInt(5)),
+		]));
+		map.Triggers.Add(MapStart("eq", [Set("eq", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.Equal, TriggerValue.FromInt(5)),
+		]));
+		map.Triggers.Add(MapStart("neq", [Set("neq", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.NotEqual, TriggerValue.FromInt(5)),
+		]));
+		map.Triggers.Add(MapStart("gt", [Set("gt", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.Greater, TriggerValue.FromInt(4)),
+		]));
+		map.Triggers.Add(MapStart("ge", [Set("ge", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.GreaterOrEqual, TriggerValue.FromInt(5)),
+		]));
+		map.Triggers.Add(MapStart("lt", [Set("lt", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.Less, TriggerValue.FromInt(6)),
+		]));
+		map.Triggers.Add(MapStart("le", [Set("le", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.LessOrEqual, TriggerValue.FromInt(5)),
+		]));
+		map.Triggers.Add(MapStart("wrong", [Set("wrong", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.Greater, TriggerValue.FromInt(5)),
+		]));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		core.Step();
+
+		long Value(string id) => world.Triggers.GetVariable(VariableIndex(world, id)).AsInt;
+		Assert.True(world.Triggers.GetVariable(VariableIndex(world, "enabled")).AsBool);
+		Assert.Equal(0, Value("before"));
+		Assert.Equal(1, Value("after"));
+		Assert.Equal(1, Value("eq"));
+		Assert.Equal(0, Value("neq"));
+		Assert.Equal(1, Value("gt"));
+		Assert.Equal(1, Value("ge"));
+		Assert.Equal(1, Value("lt"));
+		Assert.Equal(1, Value("le"));
+		Assert.Equal(0, Value("wrong"));
+		Assert.Equal(0, world.Triggers.GetState(TriggerIndex(world, "gateBefore")).FiredCount);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, "gateAfter")).FiredCount);
+	}
+
+	[Fact]
+	public void RepeatedEventsFireInOrderAndOnceStopsAtFirstSuccess()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(Trigger("multi", [new MapStartEventDef(), new MapStartEventDef()], [Spawn()]));
+		map.Triggers.Add(Trigger("single", [new MapStartEventDef(), new MapStartEventDef()], [Spawn()],
+			TriggerMode.Once));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		world.Dispatcher.Register(new SpawnEntityApplier());
+
+		core.Step();
+
+		Assert.Equal(3, world.World.Size);
+		var multi = TriggerIndex(world, "multi");
+		var single = TriggerIndex(world, "single");
+		Assert.Equal(2, world.Triggers.GetState(multi).FiredCount);
+		Assert.True(world.Triggers.IsEnabled(multi));
+		Assert.Equal(1, world.Triggers.GetState(single).FiredCount);
+		Assert.False(world.Triggers.IsEnabled(single));
+	}
+
+	[Fact]
+	public void CallDepthGuardStopsRunawayChains()
+	{
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "reached", InitialValue = TriggerValue.FromInt(0) });
+		for (var i = 0; i <= TriggerRuntime.MaxCallDepth; i++)
+		{
+			map.Triggers.Add(Trigger(
+				$"t{i}",
+				[i == 0 ? new MapStartEventDef() : new NeverEventDef()],
+				[Call($"t{i + 1}")]));
+		}
+
+		map.Triggers.Add(Never($"t{TriggerRuntime.MaxCallDepth + 1}",
+			[Set("reached", TriggerValue.FromInt(1))]));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		core.Step();
+
+		Assert.Equal(0, world.Triggers.GetVariable(VariableIndex(world, "reached")).AsInt);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, "t0")).FiredCount);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, $"t{TriggerRuntime.MaxCallDepth}")).FiredCount);
+		Assert.Equal(0, world.Triggers.GetState(
+			TriggerIndex(world, $"t{TriggerRuntime.MaxCallDepth + 1}")).FiredCount);
+	}
+
+	[Fact]
+	public void BuildRejectsUnknownReferencesAndNonPointSpawnRegions()
+	{
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("badEntity", [Spawn(entity: "missing")]));
+		AssertBuildError(map, "未注册实体");
+
+		AddUnit();
+		map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("missingRegion", [Spawn(at: "missing")]));
+		AssertBuildError(map, "未定义区域");
+
+		map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "area",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(32, 32) },
+		});
+		map.Triggers.Add(MapStart("wrongShape", [Spawn(at: "area")]));
+		AssertBuildError(map, "必须是 point");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(MapStart("badCall", [Call("missing")]));
+		AssertBuildError(map, "未定义触发器");
+	}
+
+	[Fact]
+	public void BuildRejectsCyclesDuplicateIdsAndEmptyEvents()
+	{
+		var map = new Map(2, 2);
+		map.Triggers.Add(Never("a", [Call("b")]));
+		map.Triggers.Add(Never("b", [Call("a")]));
+		AssertBuildError(map, "a -> b -> a");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(Never("self", [Call("self")]));
+		AssertBuildError(map, "self -> self");
+
+		map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "x", InitialValue = TriggerValue.FromInt(0) });
+		map.Variables.Add(new VariableDef { Id = "x", InitialValue = TriggerValue.FromInt(1) });
+		map.Regions.Add(PointRegion("spawn", 1, 1));
+		map.Regions.Add(PointRegion("spawn", 2, 2));
+		map.Triggers.Add(Never("same", [Set("x", TriggerValue.FromInt(2))]));
+		map.Triggers.Add(Never("same", [Set("x", TriggerValue.FromInt(3))]));
+		map.Triggers.Add(Trigger("empty", [], []));
+		AssertBuildError(map, "重复的变量");
+		AssertBuildError(map, "重复的区域");
+		AssertBuildError(map, "重复的触发器");
+		AssertBuildError(map, "至少需要一个事件");
+	}
+
+	[Fact]
+	public void BuildRejectsTypeMismatchesBoolOrderingAndInvalidShapes()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(MapStart("boolOrder", [Set("flag", TriggerValue.FromBool(true))], conditions:
+		[
+			Compare("flag", TriggerComparison.Greater, TriggerValue.FromBool(false)),
+		]));
+		AssertBuildError(map, "只能使用 == 或 !=");
+
+		map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "n", InitialValue = TriggerValue.FromInt(0) });
+		map.Triggers.Add(MapStart("setWrong", [Set("n", TriggerValue.FromBool(true))]));
+		AssertBuildError(map, "类型不一致");
+
+		map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "n", InitialValue = TriggerValue.FromInt(0) });
+		map.Triggers.Add(MapStart("cmpWrong", [Set("n", TriggerValue.FromInt(1))], conditions:
+		[
+			Compare("n", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+		]));
+		AssertBuildError(map, "类型不一致");
+
+		map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "bad",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(-1, 4) },
+		});
+		AssertBuildError(map, "形状无效");
+
+		map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "bad",
+			Shape = new CircleRegionShapeDef { Position = P(0, 0), Radius = (Fixed64)(-1) },
+		});
+		AssertBuildError(map, "形状无效");
+	}
+
+	[Fact]
+	public void NeverOnlyUnreferencedTriggerProducesWarning()
+	{
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "x", InitialValue = TriggerValue.FromInt(0) });
+		map.Triggers.Add(Never("orphan", [Set("x", TriggerValue.FromInt(1))]));
+
+		var warnings = GameMap.Build(map).Program.Warnings;
+		Assert.Contains(warnings, warning => warning.Contains("never") && warning.Contains("orphan"));
+
+		map.Triggers.Add(MapStart("caller", [Call("orphan")], TriggerMode.Once));
+		Assert.Empty(GameMap.Build(map).Program.Warnings);
+	}
+
+	private static void AssertBuildError(Map map, string expectedMessage)
+	{
+		var exception = Assert.Throws<MapException>(() => GameMap.Build(map));
+		Assert.Contains(expectedMessage, exception.Message);
+	}
+
+	[Fact]
+	public async Task SnapshotPreservesTickTriggerStateAndVariables()
+	{
+		AddUnit();
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 64, 64));
+		map.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
+		map.Variables.Add(new VariableDef { Id = "counter", InitialValue = TriggerValue.FromInt(0) });
+		map.Triggers.Add(MapStart("parent",
+		[
+			Call("worker"),
+			Set("flag", TriggerValue.FromBool(true)),
+			Spawn(owner: 2),
+		], TriggerMode.Once));
+		map.Triggers.Add(Never("worker", [Set("counter", TriggerValue.FromInt(42))]));
+
+		using var source = new GameCore();
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		sourceWorld.Dispatcher.Register(new SpawnEntityApplier());
+		source.Step();
+
+		Assert.Equal(1, sourceWorld.Tick);
+		Assert.Equal(1, sourceWorld.World.Size);
+		Assert.True(sourceWorld.Triggers.GetVariable(VariableIndex(sourceWorld, "flag")).AsBool);
+		Assert.Equal(42, sourceWorld.Triggers.GetVariable(VariableIndex(sourceWorld, "counter")).AsInt);
+		Assert.Equal(1, sourceWorld.Triggers.GetState(TriggerIndex(sourceWorld, "parent")).FiredCount);
+		Assert.False(sourceWorld.Triggers.IsEnabled(TriggerIndex(sourceWorld, "parent")));
+		Assert.Equal(1, sourceWorld.Triggers.GetState(TriggerIndex(sourceWorld, "worker")).FiredCount);
+
+		source.Pause();
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore();
+		var retained = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Same(retained, target.GetWorld(WorldKey.Primary));
+		Assert.Equal(1, retained.Tick);
+		Assert.Equal(1, retained.World.Size);
+		var restoredFlag = retained.Triggers.GetVariable(VariableIndex(retained, "flag")).AsBool;
+		Assert.True(restoredFlag);
+		Assert.Equal(42, retained.Triggers.GetVariable(VariableIndex(retained, "counter")).AsInt);
+		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "parent")).FiredCount);
+		Assert.False(retained.Triggers.IsEnabled(TriggerIndex(retained, "parent")));
+		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "worker")).FiredCount);
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+
+		retained.Dispatcher.Register(new SpawnEntityApplier());
+		source.Resume();
+		target.Resume();
+		source.Step();
+		target.Step();
+
+		Assert.Equal(2, sourceWorld.Tick);
+		Assert.Equal(2, retained.Tick);
+		Assert.Equal(1, retained.World.Size);
+		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "parent")).FiredCount);
+		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "worker")).FiredCount);
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+	}
+}

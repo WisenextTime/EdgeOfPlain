@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

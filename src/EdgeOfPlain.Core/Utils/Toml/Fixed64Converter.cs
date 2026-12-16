@@ -1,7 +1,7 @@
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
-namespace EdgeOfPlain.Core.Definitions;
+namespace EdgeOfPlain.Core.Utils.Toml;
 
 public sealed class Fixed64Converter : TomlConverter<Fixed64>
 {

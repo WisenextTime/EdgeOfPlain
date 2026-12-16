@@ -4,9 +4,10 @@ using System.Drawing;
 using System.Globalization;
 using System.Numerics;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Exceptions;
 using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using FixedMathSharp;
 using Zio;
 
@@ -20,6 +21,9 @@ public sealed class GameMap
 	private readonly ushort[,] _tiles;
 	private readonly MapTileset[] _tilesets;
 	private readonly TileRendererDef[] _renderers;
+	private readonly RegionDef[] _regions;
+	private readonly TriggerDef[] _triggers;
+	private readonly VariableDef[] _variables;
 	private Version _mapVersion = Map.DefaultMapVersion;
 
 	private GameMap(
@@ -27,11 +31,19 @@ public sealed class GameMap
 		MapTileset[] tilesets,
 		TileRendererDef[] renderers,
 		MapChunk[] chunks,
-		int chunkSize)
+		int chunkSize,
+		TriggerProgram program,
+		RegionDef[] regions,
+		TriggerDef[] triggers,
+		VariableDef[] variables)
 	{
 		_tiles = tiles;
 		_tilesets = tilesets;
 		_renderers = renderers;
+		_regions = regions;
+		_triggers = triggers;
+		_variables = variables;
+		Program = program;
 		Chunks = chunks;
 		ChunkSize = chunkSize;
 		Bounds = new RectangleF(0f, 0f, Width * (float)TileSize, Height * (float)TileSize);
@@ -44,6 +56,7 @@ public sealed class GameMap
 	public IReadOnlyList<MapTileset> Tilesets => _tilesets;
 	public IReadOnlyList<TileRendererDef> Renderers => _renderers;
 	public IReadOnlyList<MapChunk> Chunks { get; }
+	public TriggerProgram Program { get; }
 
 	public static GameMap Build(Map map, int chunkSize = DefaultChunkSize)
 	{
@@ -57,8 +70,14 @@ public sealed class GameMap
 
 		ValidateTiles(tiles, tilesets);
 
+		var triggerProgram = TriggerProgram.Compile(map);
+		RegionDef[] regions = map.Regions is null ? [] : [.. map.Regions];
+		TriggerDef[] triggers = map.Triggers is null ? [] : [.. map.Triggers];
+		VariableDef[] variables = map.Variables is null ? [] : [.. map.Variables];
+
 		var chunks = BuildChunks(tiles.GetLength(0), tiles.GetLength(1), chunkSize);
-		return new GameMap(tiles, tilesets, renderers, chunks, chunkSize) { _mapVersion = map.MapVersion };
+		return new GameMap(tiles, tilesets, renderers, chunks, chunkSize, triggerProgram,
+			regions, triggers, variables) { _mapVersion = map.MapVersion };
 	}
 
 	public Map Export()
@@ -66,6 +85,9 @@ public sealed class GameMap
 		var map = new Map(0, 0) { Tiles = (ushort[,])_tiles.Clone(), MapVersion = _mapVersion };
 		foreach (var tileset in _tilesets)
 			map.Tilesets.Add(new TileSetData { FirstGid = tileset.FirstGid, TileSet = tileset.Definition.FullId });
+		foreach (var region in _regions) map.Regions.Add(region);
+		foreach (var trigger in _triggers) map.Triggers.Add(trigger);
+		foreach (var variable in _variables) map.Variables.Add(variable);
 		return map;
 	}
 

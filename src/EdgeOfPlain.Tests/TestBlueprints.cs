@@ -1,8 +1,8 @@
 using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Tests;

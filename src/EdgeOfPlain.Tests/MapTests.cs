@@ -1,5 +1,5 @@
 using System;
-using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Utils;
 using Tomlyn;
 using Xunit;

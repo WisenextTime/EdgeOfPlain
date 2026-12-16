@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

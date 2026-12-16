@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.PathFinding;

@@ -1,4 +1,4 @@
-using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 
 namespace EdgeOfPlain.Core.Content.Components;
 

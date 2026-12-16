@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using Tomlyn;
 using Tomlyn.Serialization;
 
@@ -15,18 +16,23 @@ public static class TomlynUtils
 	private static readonly List<TomlConverter> _converters = [];
 	private static TomlSerializerOptions _options = CreateOptions();
 	private static int _contentVersion = ContentTypeRegistry.Version;
+	private static int _schemaVersion = MapSchemaRegistry.Version;
 
 	public static TomlSerializerOptions Options
 	{
 		get
 		{
-			var version = ContentTypeRegistry.Version;
-			if (version == Volatile.Read(ref _contentVersion))
+			var contentVersion = ContentTypeRegistry.Version;
+			var schemaVersion = MapSchemaRegistry.Version;
+			if (contentVersion == Volatile.Read(ref _contentVersion) &&
+			    schemaVersion == Volatile.Read(ref _schemaVersion))
 				return Volatile.Read(ref _options);
 
 			lock (_gate)
 			{
-				if (version != _contentVersion) RebuildLocked();
+				if (ContentTypeRegistry.Version != _contentVersion ||
+				    MapSchemaRegistry.Version != _schemaVersion)
+					RebuildLocked();
 				return _options;
 			}
 		}
@@ -55,6 +61,7 @@ public static class TomlynUtils
 	{
 		_options = CreateOptions();
 		_contentVersion = ContentTypeRegistry.Version;
+		_schemaVersion = MapSchemaRegistry.Version;
 	}
 
 	private static TomlSerializerOptions CreateOptions()
@@ -63,6 +70,10 @@ public static class TomlynUtils
 		{
 			[typeof(ContentDef)] = ContentTypeRegistry.BuildDerivedTypes<ContentDef>(),
 			[typeof(TraitDef)] = ContentTypeRegistry.BuildDerivedTypes<TraitDef>(),
+			[typeof(RegionShapeDef)] = MapSchemaRegistry.BuildDerivedTypes<RegionShapeDef>(),
+			[typeof(TriggerEventDef)] = MapSchemaRegistry.BuildDerivedTypes<TriggerEventDef>(),
+			[typeof(TriggerConditionDef)] = MapSchemaRegistry.BuildDerivedTypes<TriggerConditionDef>(),
+			[typeof(TriggerActionDef)] = MapSchemaRegistry.BuildDerivedTypes<TriggerActionDef>(),
 		};
 
 		return new TomlSerializerOptions

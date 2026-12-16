@@ -5,7 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using Tomlyn.Serialization;
 
-namespace EdgeOfPlain.Core.Definitions.Worlds;
+namespace EdgeOfPlain.Core.Game.Worlds.Maps;
 
 [method: TomlConstructor]
 public struct Map(int width, int height)
@@ -17,6 +17,9 @@ public struct Map(int width, int height)
 	[TomlConverter(typeof(TileGridConverter))]
 	public ushort[,] Tiles { get; set; } = new ushort[width, height];
 	public List<TileSetData> Tilesets { get; set; } = [];
+	public List<RegionDef> Regions { get; set; } = [];
+	public List<TriggerDef> Triggers { get; set; } = [];
+	public List<VariableDef> Variables { get; set; } = [];
 	public int Width => Tiles.GetLength(0);
 	public int Height => Tiles.GetLength(1);
 }

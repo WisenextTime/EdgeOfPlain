@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Net;
 using Xunit;
 using static EdgeOfPlain.Tests.NetworkTestSession;

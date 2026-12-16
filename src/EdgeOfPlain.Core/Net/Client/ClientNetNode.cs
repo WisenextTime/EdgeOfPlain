@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
 using LiteNetLib;

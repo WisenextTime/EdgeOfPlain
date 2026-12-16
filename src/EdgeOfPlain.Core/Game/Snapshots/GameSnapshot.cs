@@ -10,8 +10,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Worlds;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
 using Tomlyn;
@@ -20,7 +21,7 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 7;
+	private const int FormatVersion = 8;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
 
@@ -120,6 +121,7 @@ public sealed class GameSnapshot
 						throw new InvalidDataException("Duplicate occupied entity.");
 				}
 				world.Pathfinding.Occupancy.Restore(occupied, state.OccupancyVersion);
+				world.RestoreSimulationState(state.Tick, state.Triggers);
 			}
 			core.ReplaceWorlds(prepared);
 			core.Players.Restore(_players.Select(player =>
@@ -163,7 +165,8 @@ public sealed class GameSnapshot
 		var occupancy = world.Pathfinding.Occupancy.Buildings.Select(pair =>
 			new OccupancyState(indices[pair.Key], pair.Value.ToArray())).ToArray();
 		return new WorldState(world.Key.Value, world.Map.Export(), world.Map.ChunkSize, world.Units.LastIssuedId,
-			world.Pathfinding.Occupancy.Version, saved, resources, storageLimits, paths, occupancy);
+			world.Pathfinding.Occupancy.Version, world.Tick, world.Triggers.CaptureState(), saved, resources,
+			storageLimits, paths, occupancy);
 	}
 
 	public static byte[] ComputeStateHash(GameCore core)
@@ -193,6 +196,8 @@ public sealed class GameSnapshot
 			writer.Write(world.ChunkSize);
 			writer.Write(world.LastUnitId);
 			writer.Write(world.OccupancyVersion);
+			writer.Write(world.Tick);
+			WriteTriggerState(writer, world.Triggers);
 			writer.Write(world.Entities.Length);
 			foreach (var entity in world.Entities)
 			{
@@ -290,6 +295,9 @@ public sealed class GameSnapshot
 			var lastUnitId = reader.ReadInt32();
 			var occupancyVersion = reader.ReadInt32();
 			if (chunkSize <= 0 || lastUnitId < 0) throw new InvalidDataException("Invalid world state.");
+			var tick = reader.ReadInt64();
+			if (tick < 0) throw new InvalidDataException("Invalid world tick.");
+			var triggers = ReadTriggerState(reader);
 			var entities = new EntityState[ReadCount(reader, 2 * sizeof(int))];
 			for (var j = 0; j < entities.Length; j++)
 			{
@@ -351,8 +359,8 @@ public sealed class GameSnapshot
 				for (var k = 0; k < tiles.Length; k++) tiles[k] = reader.ReadInt64();
 				buildings[j] = new OccupancyState(entity, tiles);
 			}
-			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, entities, resources,
-				storageLimits, paths, buildings);
+			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, tick, triggers,
+				entities, resources, storageLimits, paths, buildings);
 		}
 		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
 		var previousPlayerId = int.MinValue;
@@ -382,6 +390,62 @@ public sealed class GameSnapshot
 		return count;
 	}
 
+	private static void WriteTriggerState(BinaryWriter writer, TriggerRuntimeState state)
+	{
+		writer.Write(state.Enabled.Length);
+		foreach (var enabled in state.Enabled) writer.Write(enabled);
+		writer.Write(state.FiredCounts.Length);
+		foreach (var firedCount in state.FiredCounts) writer.Write(firedCount);
+		writer.Write(state.Variables.Length);
+		foreach (var variable in state.Variables)
+		{
+			writer.Write((byte)variable.Type);
+			switch (variable.Type)
+			{
+				case TriggerVariableType.Bool:
+					writer.Write(variable.BoolValue);
+					break;
+				case TriggerVariableType.Integer:
+					writer.Write(variable.IntValue);
+					break;
+				default:
+					throw new InvalidDataException("Invalid trigger variable state.");
+			}
+		}
+	}
+
+	private static TriggerRuntimeState ReadTriggerState(BinaryReader reader)
+	{
+		var enabled = new bool[ReadCount(reader, sizeof(bool))];
+		for (var i = 0; i < enabled.Length; i++)
+		{
+			var value = reader.ReadByte();
+			if (value > 1) throw new InvalidDataException("Invalid trigger enabled state.");
+			enabled[i] = value != 0;
+		}
+
+		var firedCounts = new long[ReadCount(reader, sizeof(long))];
+		for (var i = 0; i < firedCounts.Length; i++)
+		{
+			firedCounts[i] = reader.ReadInt64();
+			if (firedCounts[i] < 0) throw new InvalidDataException("Invalid trigger fired count.");
+		}
+
+		var variables = new TriggerValue[ReadCount(reader, sizeof(byte) + sizeof(bool))];
+		for (var i = 0; i < variables.Length; i++)
+		{
+			var rawType = reader.ReadByte();
+			variables[i] = rawType switch
+			{
+				0 => TriggerValue.FromBool(reader.ReadBoolean()),
+				1 => TriggerValue.FromInt(reader.ReadInt64()),
+				_ => throw new InvalidDataException("Invalid trigger variable state."),
+			};
+		}
+
+		return new TriggerRuntimeState(enabled, firedCounts, variables);
+	}
+
 	private static void RequireEntity(int index, int count)
 	{
 		if ((uint)index >= (uint)count) throw new InvalidDataException("Invalid entity reference.");
@@ -395,6 +459,7 @@ public sealed class GameSnapshot
 	private sealed record OccupancyState(int Entity, long[] Tiles);
 	private sealed record PlayerEntry(int PlayerId, byte[] Data);
 	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, int OccupancyVersion,
+		long Tick, TriggerRuntimeState Triggers,
 		EntityState[] Entities, ResourceState[] Resources, StorageLimitState[] StorageLimits, PathState[] Paths,
 		OccupancyState[] Occupancy);
 }
