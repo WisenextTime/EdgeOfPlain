@@ -13,6 +13,7 @@ using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
 using Tomlyn;
 using Xunit;
@@ -22,6 +23,12 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class TriggerTests
 {
+	static TriggerTests()
+	{
+		TomlynUtils.RegisterConverter<Fixed64Converter>();
+		TomlynUtils.RegisterConverter<Vector2DConverter>();
+	}
+
 	public TriggerTests()
 	{
 		TestBlueprints.ResetAndSeal();

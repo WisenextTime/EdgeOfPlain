@@ -1,5 +1,4 @@
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
@@ -15,7 +14,7 @@ public sealed class RegionDef
 }
 
 [TomlPolymorphic]
-public abstract class RegionShapeDef
+public closed class RegionShapeDef
 {
 	public abstract bool Contains(Vector2d point);
 }
@@ -23,7 +22,6 @@ public abstract class RegionShapeDef
 [ContentTypeName("point")]
 public sealed class PointRegionShapeDef : RegionShapeDef
 {
-	[TomlConverter(typeof(Vector2DConverter))]
 	public Vector2d Position { get; set; }
 
 	public override bool Contains(Vector2d point)
@@ -33,10 +31,8 @@ public sealed class PointRegionShapeDef : RegionShapeDef
 [ContentTypeName("rect")]
 public sealed class RectRegionShapeDef : RegionShapeDef
 {
-	[TomlConverter(typeof(Vector2DConverter))]
 	public Vector2d Position { get; set; }
 
-	[TomlConverter(typeof(Vector2DConverter))]
 	public Vector2d Size { get; set; }
 
 	public override bool Contains(Vector2d point)
@@ -47,10 +43,8 @@ public sealed class RectRegionShapeDef : RegionShapeDef
 [ContentTypeName("circle")]
 public sealed class CircleRegionShapeDef : RegionShapeDef
 {
-	[TomlConverter(typeof(Vector2DConverter))]
 	public Vector2d Position { get; set; }
 
-	[TomlConverter(typeof(Fixed64Converter))]
 	public Fixed64 Radius { get; set; }
 
 	public override bool Contains(Vector2d point)

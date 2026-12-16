@@ -69,7 +69,6 @@ public sealed class SpawnUnitActionDef : TriggerActionDef
 	[TomlRequired]
 	public int Owner { get; set; }
 
-	[TomlConverter(typeof(Fixed64Converter))]
 	public Fixed64 Rotation { get; set; }
 }
 
