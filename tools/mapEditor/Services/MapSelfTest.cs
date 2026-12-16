@@ -194,15 +194,15 @@ public static class MapSelfTest
 
         failures += RunUnknownFields();
         failures += RunTriggerLayer();
+        failures += RunTriggerCompatibility();
 
         Console.WriteLine(failures == 0 ? "tools     : OK" : $"tools     : {failures} failure(s)");
         return failures == 0 ? 0 : 1;
     }
 
     /// <summary>
-    /// Loads a map that carries entries the editor knows nothing about (a trigger layer added to
-    /// the format later), edits it and saves: the unknown entries must still be there, and the
-    /// known ones must reflect the edit.
+    /// Loads a map that carries entries the editor knows nothing about, edits it and saves: the
+    /// unknown entries must still be there, and the known ones must reflect the edit.
     /// </summary>
     private static int RunUnknownFields()
     {
@@ -450,6 +450,154 @@ public static class MapSelfTest
         {
             failures++;
             Console.WriteLine($"FAIL trigger layer test: {exception.GetType().Name}: {exception.Message}");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Leftover scratch files are harmless.
+            }
+        }
+
+        return failures;
+    }
+
+    private static int RunTriggerCompatibility()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "selftest-trigger-compat");
+        var failures = 0;
+
+        void Check(string name, bool ok)
+        {
+            if (!ok)
+            {
+                failures++;
+            }
+
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL"),-4} {name}");
+        }
+
+        static int Count(string text, string value)
+        {
+            var total = 0;
+            for (var index = text.IndexOf(value, StringComparison.Ordinal);
+                 index >= 0;
+                 index = text.IndexOf(value, index + 1, StringComparison.Ordinal))
+            {
+                total++;
+            }
+
+            return total;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "map.toml");
+            var copy = Path.Combine(folder, "copy.toml");
+            MapFileService.Save(MapDocument.CreateEmpty(4, 4), path);
+
+            File.AppendAllText(path, """
+
+                [[regions]]
+                id = "spawn"
+                futureRegion = "region-extra"
+                [regions.shape]
+                type = "point"
+                position = [16, 32]
+                futureShape = "shape-extra"
+
+                [[variables]]
+                id = "flag"
+                initialValue = true
+                futureVariable = "variable-extra"
+
+                [[triggers]]
+                id = "known"
+                futureTrigger = "trigger-extra"
+                [[triggers.events]]
+                type = "mapStart"
+                futureEvent = "event-extra"
+                [[triggers.conditions]]
+                type = "variableCompare"
+                variable = "flag"
+                operator = "=="
+                value = true
+                futureCondition = "condition-extra"
+                [[triggers.conditions]]
+                type = "futureCondition"
+                mixedConditionData = 7
+                [[triggers.actions]]
+                type = "setVariable"
+                variable = "flag"
+                value = true
+                futureAction = "action-extra"
+                [[triggers.actions]]
+                type = "futureAction"
+                mixedActionData = 8
+
+                [[triggers]]
+                id = "future"
+                [[triggers.events]]
+                type = "futureEvent"
+                futureEventData = 1
+                [[triggers.conditions]]
+                type = "futureCondition"
+                futureConditionData = 2
+                [[triggers.actions]]
+                type = "futureAction"
+                futureActionData = 3
+                """);
+
+            var loaded = MapFileService.Load(path, loadTextures: false);
+            Check("compat known and future triggers load", loaded.Triggers.Count == 2);
+            var future = loaded.Triggers.Single(trigger => trigger.Id == "future");
+            Check("compat unknown nested items are hidden",
+                future.Events.Count == 0 && future.Conditions.Count == 0 && future.Actions.Count == 0);
+            var known = loaded.Triggers.Single(trigger => trigger.Id == "known");
+            Check("compat known items survive mixed arrays",
+                known.Events.Count == 1 && known.Conditions.Count == 1 && known.Actions.Count == 1);
+            Check("compat hidden events do not fail validation", TriggerValidator.Validate(loaded).Count == 0);
+
+            loaded.Triggers.Single(trigger => trigger.Id == "known").Mode = TriggerMode.Once;
+            loaded.Variables[0].InitialValue = TriggerValue.FromBool(false);
+            MapFileService.Save(loaded, path);
+
+            var saved = File.ReadAllText(path);
+            var markers = new[]
+            {
+                "region-extra", "shape-extra", "variable-extra", "trigger-extra",
+                "event-extra", "condition-extra", "action-extra",
+                "futureEventData", "futureConditionData", "futureActionData",
+                "mixedConditionData", "mixedActionData",
+            };
+            Check("compat unknown fields survive save",
+                markers.All(marker => Count(saved, marker) == 1));
+            Check("compat unknown types survive save",
+                saved.Contains("type = \"futureEvent\"") &&
+                saved.Contains("type = \"futureCondition\"") &&
+                saved.Contains("type = \"futureAction\""));
+            Check("compat known edit is written", saved.Contains("mode = \"once\""));
+
+            var reloaded = MapFileService.Load(path, loadTextures: false);
+            var futureReloaded = reloaded.Triggers.Single(trigger => trigger.Id == "future");
+            Check("compat unknown nested items reload",
+                futureReloaded.Events.Count == 0 && futureReloaded.Conditions.Count == 0 &&
+                futureReloaded.Actions.Count == 0);
+            Check("compat reload still validates", TriggerValidator.Validate(reloaded).Count == 0);
+
+            MapFileService.Save(reloaded, copy);
+            var copyText = File.ReadAllText(copy);
+            Check("compat second save is stable", markers.All(marker => Count(copyText, marker) == 1));
+        }
+        catch (Exception exception)
+        {
+            failures++;
+            Console.WriteLine($"FAIL trigger compatibility test: {exception.GetType().Name}: {exception.Message}");
         }
         finally
         {

@@ -144,11 +144,12 @@ public sealed class MapDocument
     public Version MapVersion { get; set; }
 
     /// <summary>
-    /// The TOML table this map was loaded from. Saving uses it to update only the fields the
-    /// editor understands (size, version, tilesets) and keep every other entry — such as a
-    /// trigger layer from a newer game version — exactly as it was.
+    /// The TOML table this map was loaded from. Saving updates the fields the editor understands
+    /// and keeps unknown fields, including fields inside the trigger layer, from the original file.
     /// </summary>
     public TomlTable? SourceDocument { get; internal set; }
+
+    internal MapSourceInfo? SourceInfo { get; set; }
 
     public List<TilesetDocument> Tilesets { get; } = [];
 
@@ -160,6 +161,24 @@ public sealed class MapDocument
 
     /// <summary>Triggers evaluated by the game's trigger runtime.</summary>
     public List<TriggerDef> Triggers { get; }
+
+    internal bool HasHiddenTriggerEvents(TriggerDef trigger)
+    {
+        if (SourceInfo is not { } info || !info.TriggerDetails.TryGetValue(trigger, out var details))
+        {
+            return false;
+        }
+
+        foreach (var entry in details.Events)
+        {
+            if (entry.Known is null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public string? FilePath { get; set; }
 

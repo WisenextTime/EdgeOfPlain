@@ -62,6 +62,9 @@ jobs:
       - name: Build (map editor)
         run: dotnet build tools/mapEditor/EdgeOfPlain.MapEditor.csproj --configuration Release --no-restore
 
+      - name: Test (map editor)
+        run: dotnet tools/mapEditor/bin/Release/net11.0/EdgeOfPlain.MapEditor.dll --tools
+
       - name: Test (core)
         run: dotnet test src/EdgeOfPlain.Tests/EdgeOfPlain.Tests.csproj --configuration Release --no-build --no-restore
 

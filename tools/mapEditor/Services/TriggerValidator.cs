@@ -99,7 +99,7 @@ public static class TriggerValidator
                 issues.Add(LocalizationService.Format("Trigger.Issue.ModeInvalid", label));
             }
 
-            if (def.Events.Count == 0)
+            if (def.Events.Count == 0 && !document.HasHiddenTriggerEvents(def))
             {
                 issues.Add(LocalizationService.Format("Trigger.Issue.NoEvents", label));
             }
