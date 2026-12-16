@@ -28,7 +28,15 @@ public class EntityDef(string id) : ContentDef(id)
 	public int MaxHealth { get; set; }
 
 	[TomlConverter(typeof(Fixed64Converter))]
-	public Fixed64 InitHealth { get; set; } = (Fixed64)1;
+	public Fixed64 InitHealth
+	{
+		get;
+		set
+		{
+			if (value > 1 || value < 0) throw new ArgumentOutOfRangeException();
+			field = value;
+		}
+	} = (Fixed64)1;
 	[TomlRequired]
 	public string Texture { get; set; } = "";
 
