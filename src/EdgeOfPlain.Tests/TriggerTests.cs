@@ -1,18 +1,19 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
-using EdgeOfPlain.Core.Content;
+using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Exceptions;
 using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Game.Worlds.Triggers;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
@@ -24,6 +25,8 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class TriggerTests : IDisposable
 {
+	private readonly CultureInfo _previousLanguage = Globals.Language;
+
 	static TriggerTests()
 	{
 		TomlynUtils.RegisterConverter<Fixed64Converter>();
@@ -32,13 +35,18 @@ public sealed class TriggerTests : IDisposable
 
 	public TriggerTests()
 	{
+		Globals.Language = new CultureInfo("zh-CN");
 		TestBlueprints.ResetAndSeal();
 		ResetTriggerRegistries();
 		using var context = new ModContext(new Base());
 		Base.RegisterTriggerSchema(context);
 	}
 
-	public void Dispose() => ResetTriggerRegistries();
+	public void Dispose()
+	{
+		Globals.Language = _previousLanguage;
+		ResetTriggerRegistries();
+	}
 
 	private static void ResetTriggerRegistries()
 	{

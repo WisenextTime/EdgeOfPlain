@@ -5,6 +5,7 @@ using System.Linq;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 using Zio;
@@ -69,8 +70,8 @@ public static class ModResourceLoader
 				catch(Exception e)
 				{
 					LogUtils.Logger(typeof(ModResourceLoader)).LogError(
-						"Failed to load resources in '{ResourceDirectoryPath}': {EMessage}",
-						resourceDirectory.Path, e.Message);
+						"{Error}", BundlersManager.GetMessage("error-mod-load-resources-failed",
+							("path", $"{resourceDirectory.Path}"), ("error", e.Message)));
 				}
 			}
 		}
@@ -97,13 +98,16 @@ public static class ModResourceLoader
 			try
 			{
 				var content = ContentSerializer.Deserialize<ContentDef>(AssetsManager.LoadResource<string>(file)) ??
-				              throw new InvalidDataException("the file does not describe any content");
+				              throw new InvalidDataException(
+					              BundlersManager.GetMessage("error-mod-content-empty"));
 				content.SourceMod = directory.SourceMod;
 				ContentStore.Add(content);
 			}
 			catch(Exception e)
 			{
-				LogUtils.Logger(typeof(ModResourceLoader)).LogError("Failed to load '{File}': {EMessage}", file, e.Message);
+				LogUtils.Logger(typeof(ModResourceLoader)).LogError(
+					"{Error}", BundlersManager.GetMessage("error-mod-load-content-failed",
+						("file", $"{file}"), ("error", e.Message)));
 			}
 		}
 	}

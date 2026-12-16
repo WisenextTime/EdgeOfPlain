@@ -229,4 +229,75 @@ public sealed class BundlersManagerTests : IDisposable
 			Globals.Language = previous;
 		}
 	}
+
+	[Fact]
+	public void EmbeddedCoreMessagesAreAvailableBeforeBundlesAreLoaded()
+	{
+		var previous = Globals.Language;
+
+		try
+		{
+			BundlersManager.SetLanguage("en");
+			Assert.False(BundlersManager.TryGetBundle("en", out _));
+			Assert.Equal("Edge of Plain", BundlersManager.GetMessage("game-title"));
+			Assert.Equal("Mod \"a\" depends on \"b\", which was not loaded.",
+				BundlersManager.GetMessage("error-mod-dependency-not-loaded",
+					("mod", "a"), ("dependency", "b")));
+
+			BundlersManager.SetLanguage("zh-CN");
+			Assert.Equal("平原边缘", BundlersManager.GetMessage("game-title"));
+			Assert.Equal("模组 \"a\" 依赖 \"b\"，但该依赖尚未加载。",
+				BundlersManager.GetMessage("error-mod-dependency-not-loaded",
+					("mod", "a"), ("dependency", "b")));
+		}
+		finally
+		{
+			Globals.Language = previous;
+		}
+	}
+
+	[Fact]
+	public void LoadedBundleOverridesEmbeddedCoreMessages()
+	{
+		var previous = Globals.Language;
+
+		try
+		{
+			BundlersManager.SetLanguage("en");
+			BundlersManager.RegisterResource("en",
+				"error-mod-content-empty = Custom core message");
+			BundlersManager.LoadAll();
+
+			Assert.Equal("Custom core message",
+				BundlersManager.GetMessage("error-mod-content-empty"));
+		}
+		finally
+		{
+			Globals.Language = previous;
+		}
+	}
+
+	[Fact]
+	public void MissingMessageInLoadedBundleFallsBackToEmbeddedCoreMessages()
+	{
+		var previous = Globals.Language;
+
+		try
+		{
+			BundlersManager.SetLanguage("en");
+			BundlersManager.RegisterResource("en", "hello = Hello");
+			BundlersManager.LoadAll();
+
+			Assert.Equal("The file does not describe any content.",
+				BundlersManager.GetMessage("error-mod-content-empty"));
+
+			BundlersManager.SetLanguage("zh-CN");
+			Assert.Equal("该文件没有描述任何内容。",
+				BundlersManager.GetMessage("error-mod-content-empty"));
+		}
+		finally
+		{
+			Globals.Language = previous;
+		}
+	}
 }

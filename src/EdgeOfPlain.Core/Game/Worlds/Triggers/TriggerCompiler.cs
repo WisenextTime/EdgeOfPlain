@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Core.Exceptions;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Localizations;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Worlds.Triggers;
@@ -20,27 +21,25 @@ internal static class TriggerCompiler
 		for (var i = 0; i < variableDefs.Count; i++)
 		{
 			var def = variableDefs[i];
-			if (def is null)
-			{
-				errors.Add($"第 {i + 1} 个变量为空。");
-				continue;
-			}
 
 			if (string.IsNullOrWhiteSpace(def.Id))
 			{
-				errors.Add($"第 {i + 1} 个变量缺少 id。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-variable-id-missing", ("index", i + 1)));
 				continue;
 			}
 
 			if (variablesById.ContainsKey(def.Id))
 			{
-				errors.Add($"重复的变量 id \"{def.Id}\"。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-variable-duplicate", ("id", def.Id)));
 				continue;
 			}
 
 			if (!IsVariableType(def.InitialValue.Type))
 			{
-				errors.Add($"变量 \"{def.Id}\" 的值类型无效。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-variable-type-invalid", ("id", def.Id)));
 				continue;
 			}
 
@@ -54,33 +53,25 @@ internal static class TriggerCompiler
 		for (var i = 0; i < regionDefs.Count; i++)
 		{
 			var def = regionDefs[i];
-			if (def is null)
-			{
-				errors.Add($"第 {i + 1} 个区域为空。");
-				continue;
-			}
 
 			if (string.IsNullOrWhiteSpace(def.Id))
 			{
-				errors.Add($"第 {i + 1} 个区域缺少 id。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-region-id-missing", ("index", i + 1)));
 				continue;
 			}
 
 			if (regionsById.ContainsKey(def.Id))
 			{
-				errors.Add($"重复的区域 id \"{def.Id}\"。");
-				continue;
-			}
-
-			if (def.Shape is null)
-			{
-				errors.Add($"区域 \"{def.Id}\" 缺少形状。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-region-duplicate", ("id", def.Id)));
 				continue;
 			}
 
 			if (!ValidateShape(def.Shape, out var reason))
 			{
-				errors.Add($"区域 \"{def.Id}\" 形状无效：{reason}");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-region-invalid-shape", ("id", def.Id), ("reason", reason)));
 				continue;
 			}
 
@@ -100,39 +91,35 @@ internal static class TriggerCompiler
 		for (var i = 0; i < triggerDefs.Count; i++)
 		{
 			var def = triggerDefs[i];
-			if (def is null)
-			{
-				triggerIds[i] = "(null)";
-				errors.Add($"第 {i + 1} 个触发器为空。");
-				continue;
-			}
 
-			triggerIds[i] = string.IsNullOrWhiteSpace(def.Id) ? "(未命名)" : def.Id;
+			triggerIds[i] = string.IsNullOrWhiteSpace(def.Id)
+				? BundlersManager.GetMessage("error-trigger-label-unnamed", ("index", i + 1))
+				: BundlersManager.GetMessage("error-trigger-label-named", ("id", def.Id));
 
 			if (string.IsNullOrWhiteSpace(def.Id))
 			{
-				errors.Add($"第 {i + 1} 个触发器缺少 id。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-id-missing", ("index", i + 1)));
 				continue;
 			}
 
-			if (triggersById.ContainsKey(def.Id))
+			if (!triggersById.TryAdd(def.Id, i))
 			{
-				errors.Add($"重复的触发器 id \"{def.Id}\"。");
-				continue;
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-duplicate", ("id", def.Id)));
 			}
 
-			triggersById.Add(def.Id, i);
 		}
 
 		for (var i = 0; i < triggerDefs.Count; i++)
 		{
 			var def = triggerDefs[i];
-			if (def is null) continue;
 
-			var label = string.IsNullOrWhiteSpace(def.Id) ? $"第 {i + 1} 个触发器" : $"触发器 \"{def.Id}\"";
+			var label = triggerIds[i];
 
 			if (def.Mode is not (TriggerMode.Repeatable or TriggerMode.Once))
-				errors.Add($"{label} 的 mode 无效。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-mode-invalid", ("trigger", label)));
 
 			var compileContext = new TriggerCompileContext(
 				i,
@@ -147,17 +134,13 @@ internal static class TriggerCompiler
 				incomingCalls);
 
 			var events = new List<ITriggerEvent>();
-			var eventDefs = def.Events ?? new List<TriggerEventDef>();
+			var eventDefs = def.Events;
 			if (eventDefs.Count == 0)
-				errors.Add($"{label} 至少需要一个事件。");
+				errors.Add(BundlersManager.GetMessage(
+					"error-trigger-events-empty", ("trigger", label)));
 
 			foreach (var eventDef in eventDefs)
 			{
-				if (eventDef is null)
-				{
-					errors.Add($"{label} 包含空的事件。");
-					continue;
-				}
 
 				events.Add(eventDef switch
 				{
@@ -167,26 +150,24 @@ internal static class TriggerCompiler
 			}
 
 			var conditions = new List<ITriggerCondition>();
-			var conditionDefs = def.Conditions ?? new List<TriggerConditionDef>();
+			var conditionDefs = def.Conditions;
 			foreach (var conditionDef in conditionDefs)
 			{
-				if (conditionDef is null)
-				{
-					errors.Add($"{label} 包含空的 condition。");
-					continue;
-				}
 
 				var errorCount = errors.Count;
 				if (!TriggerConditionRegistry.TryCompile(conditionDef, compileContext, out var condition))
 				{
-					errors.Add($"{label} 包含不支持的 condition 类型 \"{conditionDef.GetType().Name}\"。");
+					errors.Add(BundlersManager.GetMessage(
+						"error-trigger-condition-unsupported",
+						("trigger", label), ("type", conditionDef.GetType().Name)));
 					continue;
 				}
 
 				if (condition is null)
 				{
 					if (errors.Count == errorCount)
-						errors.Add($"{label} 的 condition 编译失败。");
+						errors.Add(BundlersManager.GetMessage(
+							"error-trigger-condition-compile-failed", ("trigger", label)));
 					continue;
 				}
 
@@ -194,26 +175,24 @@ internal static class TriggerCompiler
 			}
 
 			var actions = new List<ITriggerAction>();
-			var actionDefs = def.Actions ?? new List<TriggerActionDef>();
+			var actionDefs = def.Actions;
 			foreach (var actionDef in actionDefs)
 			{
-				if (actionDef is null)
-				{
-					errors.Add($"{label} 包含空的 action。");
-					continue;
-				}
 
 				var errorCount = errors.Count;
 				if (!TriggerActionRegistry.TryCompile(actionDef, compileContext, out var action))
 				{
-					errors.Add($"{label} 包含不支持的 action 类型 \"{actionDef.GetType().Name}\"。");
+					errors.Add(BundlersManager.GetMessage(
+						"error-trigger-action-unsupported",
+						("trigger", label), ("type", actionDef.GetType().Name)));
 					continue;
 				}
 
 				if (action is null)
 				{
 					if (errors.Count == errorCount)
-						errors.Add($"{label} 的 action 编译失败。");
+						errors.Add(BundlersManager.GetMessage(
+							"error-trigger-action-compile-failed", ("trigger", label)));
 					continue;
 				}
 
@@ -261,19 +240,25 @@ internal static class TriggerCompiler
 		}
 
 		if (cycle is not null)
-			errors.Add($"callTrigger 形成循环调用：{string.Join(" -> ", cycle.Select(index => triggerIds[index]))}。");
+			errors.Add(BundlersManager.GetMessage(
+				"error-trigger-call-cycle",
+				("chain", string.Join(" -> ", cycle.Select(index =>
+					string.IsNullOrWhiteSpace(triggerDefs[index].Id) ? triggerIds[index] : triggerDefs[index].Id)))));
 
 		for (var i = 0; i < triggerDefs.Count; i++)
 		{
 			var def = triggerDefs[i];
-			if (def is null || incomingCalls[i] > 0) continue;
+			if (incomingCalls[i] > 0) continue;
 
 			if (def.Events is { Count: > 0 } eventDefs && eventDefs.All(eventDef => eventDef is NeverEventDef))
-				warnings.Add($"触发器 \"{def.Id}\" 只含 never 事件，且未被任何 callTrigger 引用。");
+				warnings.Add(BundlersManager.GetMessage(
+					"warning-trigger-only-never-unreferenced", ("id", def.Id)));
 		}
 
 		if (errors.Count > 0)
-			throw new MapException("Trigger 定义无效:\n - " + string.Join("\n - ", errors));
+			throw new MapException(
+				BundlersManager.GetMessage("error-trigger-invalid-definition") +
+				"\n - " + string.Join("\n - ", errors));
 
 		return new TriggerProgram(compiledRegions, compiledTriggers, compiledVariables, [.. warnings]);
 	}
@@ -284,10 +269,10 @@ internal static class TriggerCompiler
 		{
 			PointRegionShapeDef => string.Empty,
 			RectRegionShapeDef rect => rect.Size.X < Fixed64.Zero || rect.Size.Y < Fixed64.Zero
-				? "矩形尺寸必须非负。"
+				? BundlersManager.GetMessage("error-trigger-rect-size-negative")
 				: string.Empty,
 			CircleRegionShapeDef circle => circle.Radius < Fixed64.Zero
-				? "圆形半径必须非负。"
+				? BundlersManager.GetMessage("error-trigger-circle-radius-negative")
 				: string.Empty,
 		};
 		return reason.Length == 0;

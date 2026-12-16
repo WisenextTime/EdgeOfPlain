@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Tomlyn;
 using Zio;
@@ -75,15 +76,19 @@ public sealed class ModPackage : IDisposable
 			{
 				var parsed = TomlSerializer.Deserialize<ModInfo>(zip.ReadAllText(_manifestPath), TomlynUtils.Options);
 				if (string.IsNullOrEmpty(parsed.Id))
-					throw new InvalidDataException($"{ManifestName} in '{zipPath}' has a invalid id");
+					throw new InvalidDataException(BundlersManager.GetMessage(
+						"error-mod-manifest-invalid-id", ("file", zipPath), ("manifest", ManifestName)));
 				info = Normalize(parsed);
 			}
 
+			var idSource = modId ?? info?.Id ?? throw new InvalidDataException(BundlersManager.GetMessage(
+				"error-mod-manifest-missing", ("file", zipPath), ("manifest", ManifestName)));
 			var id = ModFileSystem.NormalizeNamespace(
-				modId ?? info?.Id ?? throw new InvalidDataException($"'{zipPath}' do not contain {ManifestName}."));
+				idSource);
 
 			if (ModFileSystem.ReservedNamespaces.Contains(id))
-				throw new InvalidDataException($"mod '{id}' use a invalid namespace");
+				throw new InvalidDataException(BundlersManager.GetMessage(
+					"error-mod-namespace-invalid", ("id", id)));
 
 			var overriders = new Dictionary<string, IFileSystem>(StringComparer.OrdinalIgnoreCase);
 			if (zip.DirectoryExists(_overriderPath))

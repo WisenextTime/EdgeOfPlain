@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -28,9 +29,8 @@ internal sealed class ModAssemblyRegistry
 					if (ReferenceEquals(existing, context)) continue;
 
 					LogUtils.Logger(typeof(ModAssemblyRegistry)).LogWarning(
-						"Assembly '{AssemblyName}' is shipped by both mod '{ExistingModId}' and mod '{ModId}';" +
-						" mods that do not declare a dependency will keep using the first one.",
-						name, existing.ModId, context.ModId);
+						"{Warning}", BundlersManager.GetMessage("warning-mod-duplicate-assembly",
+							("assembly", name), ("existing", existing.ModId), ("mod", context.ModId)));
 					continue;
 				}
 

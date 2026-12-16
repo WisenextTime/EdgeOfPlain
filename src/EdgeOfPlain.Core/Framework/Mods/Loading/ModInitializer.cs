@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +18,8 @@ internal static class ModInitializer
 			var missingDependency = FindMissingDependency(mod, loaded);
 			if (missingDependency is not null)
 				throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
-					$"Mod '{mod.ModInfo.Id}' depends on '{missingDependency}', which was not loaded.");
+					BundlersManager.GetMessage("error-mod-dependency-not-loaded",
+						("mod", mod.ModInfo.Id), ("dependency", missingDependency)));
 
 			InitializeCore(mod);
 
@@ -43,10 +45,12 @@ internal static class ModInitializer
 		catch(Exception e)
 		{
 			context.Return();
+			var message = BundlersManager.GetMessage("error-mod-initialize-failed",
+				("mod", mod.ModInfo.Id), ("error", e.Message));
 			LogUtils.Logger(typeof(ModInitializer))
-				.LogError("Mod '{ModInfoId}' failed to initialize: {Exception}", mod.ModInfo.Id, e.ToString());
+				.LogError("{Error}\n{Exception}", message, e.ToString());
 			throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
-				$"Mod '{mod.ModInfo.Id}' failed to initialize: {e.Message}", e);
+				message, e);
 		}
 		finally
 		{

@@ -36,21 +36,23 @@ public static class ModLoader
 
 	public static void Discover(bool loadPackages = true, IReadOnlyCollection<string>? skippedMods = null)
 	{
-		if (_discoveryStarted) throw new InvalidOperationException("Mod discovery has already run.");
+		if (_discoveryStarted)
+			throw new InvalidOperationException(BundlersManager.GetMessage("error-mod-discovery-already-run"));
 		Globals.ModChecksum = null;
 		_discoveryStarted = true;
 
 		if (!loadPackages)
 		{
 			LogUtils.Logger(typeof(ModLoader)).LogWarning(
-				"Mod package loading is disabled; only the core content will be loaded.");
+				"{Warning}", BundlersManager.GetMessage("warning-mod-package-loading-disabled"));
 			return;
 		}
 
 		var fileSystem = FileIO.Root;
 		if (!fileSystem.DirectoryExists(FileIO.Mods))
 		{
-			LogUtils.Logger(typeof(ModLoader)).LogWarning("Mod directory does not exist, no mod was loaded.");
+			LogUtils.Logger(typeof(ModLoader)).LogWarning(
+				"{Warning}", BundlersManager.GetMessage("warning-mod-directory-missing"));
 			return;
 		}
 
@@ -74,11 +76,13 @@ public static class ModLoader
 			}
 			catch(Exception e) when (e is not ModLoadException)
 			{
+				var message = BundlersManager.GetMessage("error-mod-open-package-failed",
+					("path", archive.FullName), ("error", e.Message));
 				LogUtils.Logger(typeof(ModLoader)).LogError(
-					"Failed to open mod package '{ArchivePath}': {Exception}", archive.FullName, e.ToString());
+					"{Error}\n{Exception}", message, e.ToString());
 
 				throw new ModLoadException(null, ModLoadPhase.Discovery, archive.FullName,
-					$"Failed to open mod package '{archive.FullName}': {e.Message}", e);
+					message, e);
 			}
 
 			if (skipped.Contains(entry.Info.Id))
@@ -100,13 +104,14 @@ public static class ModLoader
 			}
 			catch(Exception e) when (e is not ModLoadException)
 			{
+				var message = BundlersManager.GetMessage("error-mod-load-package-failed",
+					("file", Path.GetFileName(entry.Package.ZipPath)), ("mod", entry.Info.Id),
+					("error", e.Message));
 				LogUtils.Logger(typeof(ModLoader)).LogError(
-					"Failed to load mod package '{ArchivePath}': {Exception}",
-					entry.Package.ZipPath, e.ToString());
+					"{Error}\n{Exception}", message, e.ToString());
 
 				throw new ModLoadException(entry.Info.Id, ModLoadPhase.Discovery, entry.Package.ZipPath,
-					$"Failed to load mod package '{Path.GetFileName(entry.Package.ZipPath)}' as '{entry.Info.Id}': {e.Message}",
-					e);
+					message, e);
 			}
 		}
 
@@ -117,14 +122,16 @@ public static class ModLoader
 	public static void Commit(ModFileSystem assets)
 	{
 		ArgumentNullException.ThrowIfNull(assets);
-		if (_committed) throw new InvalidOperationException("Mods have already been committed.");
+		if (_committed)
+			throw new InvalidOperationException(BundlersManager.GetMessage("error-mod-already-committed"));
 		Globals.ModChecksum = null;
 		_committed = true;
 
 		var rejected = ModAssetMounter.MountAll(assets, _packages);
 		if (rejected.Count > 0)
 			throw new ModLoadException(rejected.Count == 1 ? rejected[0] : null, ModLoadPhase.Commit, null,
-				$"Failed to mount the assets of {rejected.Count} mod(s): {string.Join(", ", rejected)}.");
+				BundlersManager.GetMessage("error-mod-mount-assets-failed",
+					("count", rejected.Count), ("mods", string.Join(", ", rejected))));
 
 		LoadRegistered();
 
@@ -134,7 +141,8 @@ public static class ModLoader
 
 	internal static void LoadRegistered()
 	{
-		if (IsLoaded) throw new InvalidOperationException("Mods are already loaded.");
+		if (IsLoaded)
+			throw new InvalidOperationException(BundlersManager.GetMessage("error-mod-already-loaded"));
 		IsLoaded = true;
 
 		ModRegistry.Freeze();
@@ -160,7 +168,7 @@ public static class ModLoader
 	{
 		if (!FileIO.Root.TryGetPhysicalPath(sourcePath, out var zipPath))
 			throw new InvalidOperationException(
-				$"`{sourcePath}` is not backed by a physical file system, so mod packages cannot be opened from it.");
+				BundlersManager.GetMessage("error-mod-path-not-physical", ("path", $"{sourcePath}")));
 
 		ModPackage? package = null;
 
@@ -168,7 +176,9 @@ public static class ModLoader
 		{
 			package = ModPackage.Open(zipPath);
 			var info = package.Info
-			           ?? throw new InvalidDataException($"'{Path.GetFileName(zipPath)}' has no {ModPackage.ManifestName}.");
+			           ?? throw new InvalidDataException(BundlersManager.GetMessage(
+				              "error-mod-package-manifest-missing",
+				              ("file", Path.GetFileName(zipPath)), ("manifest", ModPackage.ManifestName)));
 
 			return (package, info);
 		}
@@ -227,7 +237,8 @@ public static class ModLoader
 
 		if (hasManagedAssemblies && mods.Count == 0)
 			throw new InvalidDataException(
-				$"'{Path.GetFileName(package.ZipPath)}' contains managed assemblies but no {nameof(Mod)} implementation.");
+				BundlersManager.GetMessage("error-mod-managed-entry-missing",
+					("file", Path.GetFileName(package.ZipPath)), ("entry", nameof(Mod))));
 
 		return mods.Count == 0 ? [new Mod()] : mods;
 	}

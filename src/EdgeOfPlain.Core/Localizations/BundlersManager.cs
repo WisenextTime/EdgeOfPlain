@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using EdgeOfPlain.Core.Utils;
@@ -18,6 +19,7 @@ public static class BundlersManager
 	private static readonly Lock _gate = new();
 	private static readonly Dictionary<string, List<string>> _resources = new(StringComparer.Ordinal);
 	private static Dictionary<string, IReadBundle> _bundles = [];
+	private static Dictionary<string, IReadBundle>? _fallbackBundles;
 	private static bool _loaded;
 
 	public static void RegisterResource(string lang, string text)
@@ -86,7 +88,7 @@ public static class BundlersManager
 		lock (_gate)
 		{
 			var found = _bundles.Count > 0 && !string.IsNullOrWhiteSpace(lang)
-				? FindBundle(NormalizeLanguage(lang))
+				? FindBundle(_bundles, NormalizeLanguage(lang))
 				: null;
 
 			bundle = found!;
@@ -98,33 +100,33 @@ public static class BundlersManager
 	{
 		lock (_gate)
 		{
-			var found = _bundles.Count > 0 ? FindBundle(culture) : null;
+			var found = _bundles.Count > 0 ? FindBundle(_bundles, culture) : null;
 
 			bundle = found!;
 			return found is not null;
 		}
 	}
 
-	private static IReadBundle? FindBundle(string language)
-	{
-		return _bundles.TryGetValue(language, out var candidate) ? candidate : FindBundle(TryResolveCulture(language));
+	private static IReadBundle? FindBundle(IReadOnlyDictionary<string, IReadBundle> bundles, string language)
+		=> bundles.TryGetValue(language, out var candidate) ? candidate : FindBundle(bundles, TryResolveCulture(language));
 
+	private static IReadBundle? FindBundle(IReadOnlyDictionary<string, IReadBundle> bundles, CultureInfo? culture)
+	{
+		if (TryMatchCulture(bundles, culture, out var language)) return bundles[language];
+
+		return bundles.GetValueOrDefault(DefaultLanguage);
 	}
 
-	private static IReadBundle? FindBundle(CultureInfo? culture)
-	{
-		if (TryMatchCulture(culture, out var language)) return _bundles[language];
-
-		return _bundles.GetValueOrDefault(DefaultLanguage);
-	}
-
-	private static bool TryMatchCulture(CultureInfo? culture, out string language)
+	private static bool TryMatchCulture(
+		IReadOnlyDictionary<string, IReadBundle> bundles,
+		CultureInfo? culture,
+		out string language)
 	{
 		// Walks en-US -> en, zh-Hans-CN -> zh-Hans -> zh, then stops at the invariant culture.
 		for (var current = culture; current is { Name.Length: > 0 }; current = current.Parent)
 		{
 			language = NormalizeLanguage(current.Name);
-			if (_bundles.ContainsKey(language)) return true;
+			if (bundles.ContainsKey(language)) return true;
 		}
 
 		language = string.Empty;
@@ -154,7 +156,7 @@ public static class BundlersManager
 	{
 		lock (_gate)
 		{
-			return _bundles.Count > 0 && TryMatchCulture(culture, out var language)
+			return _bundles.Count > 0 && TryMatchCulture(_bundles, culture, out var language)
 				? language
 				: DefaultLanguage;
 		}
@@ -197,21 +199,116 @@ public static class BundlersManager
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-		if (!TryGetBundle(Globals.Language, out var bundle))
+		string? message = null;
+		var hasLoadedBundle = false;
+		lock (_gate)
+		{
+			if (_bundles.Count > 0)
+			{
+				hasLoadedBundle = true;
+				var bundle = FindBundle(_bundles, Globals.Language);
+				if (bundle is not null && TryFormat(bundle, id, arguments, out var text)) message = text;
+			}
+
+			if (message is null)
+			{
+				var fallback = GetFallbackBundleLocked();
+				if (fallback is not null && TryFormat(fallback, id, arguments, out var fallbackText))
+					message = fallbackText;
+			}
+		}
+
+		if (message is not null) return message;
+
+		if (!hasLoadedBundle)
 		{
 			LogUtils.Logger(typeof(BundlersManager)).LogWarning(
 				"No localization is loaded; using the message id '{Id}' as text.", id);
 			return id;
 		}
 
-		var message = bundle.TryGetMessage(id, arguments, out _, out var text) ? text : null;
-		if (message is not null) return message;
-
 		LogUtils.Logger(typeof(BundlersManager)).LogWarning(
 			"Localization message '{Id}' is missing in language '{Language}'; using the id as text.",
 			id, Globals.Language.Name);
 
 		return id;
+	}
+
+	private static bool TryFormat(
+		IReadBundle bundle,
+		string id,
+		IDictionary<string, IFluentType>? arguments,
+		out string message)
+	{
+		if (bundle.TryGetMessage(id, arguments, out _, out var text))
+		{
+			message = text;
+			return true;
+		}
+
+		message = string.Empty;
+		return false;
+	}
+
+	private static IReadBundle? GetFallbackBundleLocked()
+	{
+		_fallbackBundles ??= BuildFallbackBundles();
+		return _fallbackBundles.Count > 0 ? FindBundle(_fallbackBundles, Globals.Language) : null;
+	}
+
+	private static Dictionary<string, IReadBundle> BuildFallbackBundles()
+	{
+		var bundles = new Dictionary<string, IReadBundle>(StringComparer.Ordinal);
+		var resources = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+		var assembly = typeof(BundlersManager).Assembly;
+		const string marker = ".Assets/Bundlers/";
+
+		foreach (var resourceName in assembly.GetManifestResourceNames())
+		{
+			var markerIndex = resourceName.IndexOf(marker, StringComparison.Ordinal);
+			if (markerIndex < 0) continue;
+
+			var relative = resourceName[(markerIndex + marker.Length)..];
+			if (relative.Contains('/') || !relative.EndsWith(".ftl", StringComparison.OrdinalIgnoreCase)) continue;
+
+			using var stream = assembly.GetManifestResourceStream(resourceName);
+			if (stream is null) continue;
+
+			using var reader = new StreamReader(stream);
+			var language = NormalizeLanguage(Path.GetFileNameWithoutExtension(relative));
+			if (!resources.TryGetValue(language, out var texts))
+			{
+				texts = [];
+				resources.Add(language, texts);
+			}
+
+			texts.Add(reader.ReadToEnd());
+		}
+
+		foreach (var (language, texts) in resources.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+		{
+			try
+			{
+				var (bundle, errors) = LinguiniBuilder.Builder()
+					.CultureInfo(ResolveCulture(language))
+					.AddResources(texts)
+					.Build();
+
+				if (errors is { Count: > 0 })
+					LogUtils.Logger(typeof(BundlersManager)).LogWarning(
+						"Embedded localization '{Language}' built with {ErrorCount} error(s): {Errors}",
+						language, errors.Count, string.Join("; ", errors));
+
+				bundles[language] = bundle.ToFrozenBundle();
+			}
+			catch(Exception exception)
+			{
+				LogUtils.Logger(typeof(BundlersManager)).LogError(
+					"Failed to build embedded localization '{Language}': {EMessage}", language, exception.Message);
+			}
+		}
+
+		return bundles;
 	}
 
 	private static Dictionary<string, IFluentType> ToArguments((string Name, object? Value)[] arguments)
@@ -272,6 +369,7 @@ public static class BundlersManager
 		{
 			_resources.Clear();
 			_bundles = [];
+			_fallbackBundles = null;
 			_loaded = false;
 		}
 	}

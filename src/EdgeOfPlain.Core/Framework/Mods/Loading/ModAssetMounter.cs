@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -22,8 +23,8 @@ public static class ModAssetMounter
 		{
 			if (!package.HasAssets)
 				LogUtils.Logger(typeof(ModAssetMounter)).LogWarning(
-					"mod '{PackageModId}' do not contain directory '{AssetDirectoryName}/'.",
-					package.ModId, ModPackage.AssetDirectoryName);
+					"{Warning}", BundlersManager.GetMessage("warning-mod-assets-directory-missing",
+						("mod", package.ModId), ("directory", ModPackage.AssetDirectoryName)));
 
 			try
 			{
@@ -31,9 +32,9 @@ public static class ModAssetMounter
 			}
 			catch(Exception e)
 			{
-				LogUtils.Logger(typeof(ModAssetMounter))
-					.LogError("Namespace of mod '{PackageModId}' mount failed.", package.ModId);
-				LogUtils.Logger(typeof(ModAssetMounter)).LogError("{error}", e.Message);
+				var message = BundlersManager.GetMessage("error-mod-mount-namespace-failed",
+					("mod", package.ModId), ("error", e.Message));
+				LogUtils.Logger(typeof(ModAssetMounter)).LogError("{Error}", message);
 				rejected.Add(package.ModId);
 			}
 		}
@@ -47,8 +48,9 @@ public static class ModAssetMounter
 				if (assets.AddOverrideLayer(target, layer, package.ModId)) continue;
 
 				LogUtils.Logger(typeof(ModAssetMounter)).LogError(
-					"{OverriderDirectoryName}/{Target}/ in mod '{PackageModId}' will be ignore, " +
-					"because of nonexistent target namespace", ModPackage.OverriderDirectoryName, target, package.ModId);
+					"{Error}", BundlersManager.GetMessage("error-mod-override-target-missing",
+						("directory", ModPackage.OverriderDirectoryName), ("target", target),
+						("mod", package.ModId)));
 			}
 		}
 

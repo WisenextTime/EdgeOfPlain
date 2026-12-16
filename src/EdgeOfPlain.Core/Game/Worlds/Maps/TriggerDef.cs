@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

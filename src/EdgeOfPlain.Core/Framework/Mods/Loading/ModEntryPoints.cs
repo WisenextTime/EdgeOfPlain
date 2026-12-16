@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -64,8 +65,8 @@ internal static class ModEntryPoints
 			catch(Exception e)
 			{
 				LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-					"Mod '{ModId}': failed to load assembly '{GetFileName}': {EMessage}",
-					modId, Path.GetFileName(assemblyPath), e.Message);
+					"{Error}", BundlersManager.GetMessage("error-mod-assembly-load-failed",
+						("mod", modId), ("assembly", Path.GetFileName(assemblyPath)), ("error", e.Message)));
 				continue;
 			}
 
@@ -81,8 +82,8 @@ internal static class ModEntryPoints
 				catch(Exception e)
 				{
 					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"Mod '{ModId}': failed to create entry point '{TypeFullName}': {EMessage}",
-						modId, type.FullName, e.Message);
+						"{Error}", BundlersManager.GetMessage("error-mod-entrypoint-create-failed",
+							("mod", modId), ("type", type.FullName ?? type.Name), ("error", e.Message)));
 				}
 			}
 		}
@@ -115,8 +116,9 @@ internal static class ModEntryPoints
 		if (bundled is null || provided is null || bundled == provided) return;
 
 		LogUtils.Logger(typeof(ModEntryPoints)).LogWarning(
-			"Mod '{ModId}' bundles '{AssemblyName}' {BundledVersion}, but dependency '{ProviderModId}' provides {ProvidedVersion}; the dependency version will be used.",
-			modId, assemblyName, bundled, provider.ModId, provided);
+			"{Warning}", BundlersManager.GetMessage("warning-mod-bundled-version-mismatch",
+				("mod", modId), ("assembly", assemblyName), ("bundled", $"{bundled}"),
+				("provider", provider.ModId), ("provided", $"{provided}")));
 	}
 
 	private static Version? ReadAssemblyVersion(string path)
@@ -195,8 +197,9 @@ internal static class ModEntryPoints
 			foreach (var loaderException in e.LoaderExceptions)
 				if (loaderException is not null)
 					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"Mod '{ModId}': type load error in '{Name}': {LoaderExceptionMessage}",
-						modId, assembly.GetName().Name, loaderException.Message);
+						"{Error}", BundlersManager.GetMessage("error-mod-type-load-failed",
+							("mod", modId), ("assembly", assembly.GetName().Name ?? string.Empty),
+							("error", loaderException.Message)));
 
 			return e.Types.Where(type => type is not null)!;
 		}

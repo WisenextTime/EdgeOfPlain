@@ -56,9 +56,9 @@ public class Base : Mod
 		context.AddMapSchemaType<MapStartEventDef>();
 		context.AddMapSchemaType<NeverEventDef>();
 
-		context.AddTriggerCondition<VariableCompareConditionDef>(new VariableCompareConditionCompiler());
-		context.AddTriggerAction<SpawnUnitActionDef>(new SpawnUnitActionCompiler());
-		context.AddTriggerAction<SetVariableActionDef>(new SetVariableActionCompiler());
-		context.AddTriggerAction<CallTriggerActionDef>(new CallTriggerActionCompiler());
+		context.AddTriggerCondition(new VariableCompareConditionCompiler());
+		context.AddTriggerAction(new SpawnUnitActionCompiler());
+		context.AddTriggerAction(new SetVariableActionCompiler());
+		context.AddTriggerAction(new CallTriggerActionCompiler());
 	}
 }

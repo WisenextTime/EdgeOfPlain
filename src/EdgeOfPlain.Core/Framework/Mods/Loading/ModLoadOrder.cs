@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Core.Content;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -41,19 +42,21 @@ internal static class ModLoadOrder
 			if (broken >= 0)
 			{
 				var mod = pending[broken];
-				LogUtils.Logger(typeof(ModLoadOrder)).LogError(
-					"Mod '{ModInfoId}' cannot be loaded: {Problem}.", mod.ModInfo.Id, problem);
+				var message = BundlersManager.GetMessage("error-mod-cannot-load",
+					("mod", mod.ModInfo.Id), ("problem", problem));
+				LogUtils.Logger(typeof(ModLoadOrder)).LogError("{Error}", message);
 
 				throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
-					$"Mod '{mod.ModInfo.Id}' cannot be loaded: {problem}.");
+					message);
 			}
 
 			var cycle = string.Join(", ", pending.Select(mod => mod.ModInfo.Id));
-			LogUtils.Logger(typeof(ModLoadOrder)).LogError(
-				"Cyclic mod dependency detected among: {Join}.", cycle);
+			var cycleMessage = BundlersManager.GetMessage("error-mod-dependency-cycle",
+				("mods", cycle));
+			LogUtils.Logger(typeof(ModLoadOrder)).LogError("{Error}", cycleMessage);
 
 			throw new ModLoadException(null, ModLoadPhase.Initialization, null,
-				$"Cyclic mod dependency detected among: {cycle}.");
+				cycleMessage);
 		}
 
 		LogUtils.Logger(typeof(ModLoadOrder)).LogInformation(
@@ -117,25 +120,29 @@ internal static class ModLoadOrder
 		{
 			if (string.IsNullOrEmpty(required.Id))
 			{
-				problem = "it declares a dependency without an id";
+				problem = BundlersManager.GetMessage("error-mod-dependency-id-missing");
 				return DependencyState.Broken;
 			}
 
 			if (!byId.TryGetValue(required.Id, out var provider))
 			{
-				problem = $"it depends on '{required.Id}', which is not registered";
+				problem = BundlersManager.GetMessage("error-mod-dependency-not-registered",
+					("dependency", required.Id));
 				return DependencyState.Broken;
 			}
 
 			if (provider.ModInfo.Version is null || required.Version is null)
 			{
-				problem = $"it depends on '{required.Id}', but a version is missing on one side";
+				problem = BundlersManager.GetMessage("error-mod-dependency-version-missing",
+					("dependency", required.Id));
 				return DependencyState.Broken;
 			}
 
 			if (provider.ModInfo.Version < required.Version)
 			{
-				problem = $"it requires '{required.Id}' >= {required.Version}, but {provider.ModInfo.Version} is registered";
+				problem = BundlersManager.GetMessage("error-mod-dependency-version-too-old",
+					("dependency", required.Id), ("required", $"{required.Version}"),
+					("actual", $"{provider.ModInfo.Version}"));
 				return DependencyState.Broken;
 			}
 
@@ -172,9 +179,9 @@ internal static class ModLoadOrder
 			var ready = FindReadyInfo(pending, byId, placed, getInfo);
 			if (ready < 0)
 			{
-				LogUtils.Logger(typeof(ModLoadOrder)).LogWarning(
-					"Cyclic mod dependency detected among packages: {Join}; they will be loaded in id order.",
-					string.Join(", ", pending.Select(item => getInfo(item).Id)));
+				var message = BundlersManager.GetMessage("warning-mod-package-dependency-cycle",
+					("mods", string.Join(", ", pending.Select(item => getInfo(item).Id))));
+				LogUtils.Logger(typeof(ModLoadOrder)).LogWarning("{Warning}", message);
 				break;
 			}
 

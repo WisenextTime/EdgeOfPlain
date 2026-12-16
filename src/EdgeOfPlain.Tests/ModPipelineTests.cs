@@ -134,7 +134,29 @@ public sealed class ModPipelineTests
 
 		Assert.Null(error.ModId);
 		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
-		Assert.Contains("Cyclic", error.Message);
+		Assert.Contains("cyc1", error.Message);
+		Assert.Contains("cyc2", error.Message);
+	}
+
+	[Fact]
+	public void ModLoadErrorsUseTheCurrentLanguage()
+	{
+		var previous = Globals.Language;
+
+		try
+		{
+			BundlersManager.SetLanguage("zh-CN");
+
+			var error = Assert.Throws<ModLoadException>(() =>
+				ModLoadOrder.Resolve([new TestMod(Info("ghost", ("missing", "1.0.0")))]));
+
+			Assert.Contains("未注册", error.Message);
+			Assert.Contains("missing", error.Message);
+		}
+		finally
+		{
+			Globals.Language = previous;
+		}
 	}
 
 	[Fact]

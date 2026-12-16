@@ -1,7 +1,7 @@
-using System;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Localizations;
 
 namespace EdgeOfPlain.Core.Game.Worlds.Triggers;
 
@@ -11,34 +11,42 @@ internal sealed class VariableCompareConditionCompiler : ITriggerConditionCompil
 	{
 		if (string.IsNullOrWhiteSpace(definition.Variable))
 		{
-			context.AddError($"{context.TriggerLabel} 的 variableCompare 缺少 variable。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-variable-compare-missing-variable",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		if (!context.TryGetVariable(definition.Variable, out var variable))
 		{
-			context.AddError($"{context.TriggerLabel} 的 variableCompare 引用了未定义变量 \"{definition.Variable}\"。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-variable-compare-undefined-variable",
+				("trigger", context.TriggerLabel), ("variable", definition.Variable)));
 			return null;
 		}
 
 		if (!IsComparison(definition.Operator))
 		{
-			context.AddError($"{context.TriggerLabel} 的 variableCompare 运算符无效。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-variable-compare-invalid-operator",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		if (variable.Type != definition.Value.Type)
 		{
-			context.AddError(
-				$"{context.TriggerLabel} 的 variableCompare 比较值类型与变量 \"{definition.Variable}\" 的类型不一致。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-variable-compare-value-type-mismatch",
+				("trigger", context.TriggerLabel), ("variable", definition.Variable)));
 			return null;
 		}
 
 		if (variable.Type == TriggerVariableType.Bool &&
 		    definition.Operator is not (TriggerComparison.Equal or TriggerComparison.NotEqual))
 		{
-			context.AddError(
-				$"{context.TriggerLabel} 的 bool 变量 \"{definition.Variable}\" 只能使用 == 或 != 比较。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-variable-compare-bool-operator",
+				("trigger", context.TriggerLabel), ("variable", definition.Variable)));
 			return null;
 		}
 
@@ -57,32 +65,42 @@ internal sealed class SpawnUnitActionCompiler : ITriggerActionCompiler<SpawnUnit
 	{
 		if (string.IsNullOrWhiteSpace(definition.Entity))
 		{
-			context.AddError($"{context.TriggerLabel} 的 spawnUnit 缺少 entity。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-spawn-unit-missing-entity",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		var entity = ContentStore.Get<EntityDef>(definition.Entity);
 		if (entity is null)
 		{
-			context.AddError($"{context.TriggerLabel} 的 spawnUnit 引用了未注册实体 \"{definition.Entity}\"。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-spawn-unit-entity-not-registered",
+				("trigger", context.TriggerLabel), ("entity", definition.Entity)));
 			return null;
 		}
 
 		if (string.IsNullOrWhiteSpace(definition.At))
 		{
-			context.AddError($"{context.TriggerLabel} 的 spawnUnit 缺少 at。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-spawn-unit-missing-at",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		if (!context.TryGetRegion(definition.At, out var region))
 		{
-			context.AddError($"{context.TriggerLabel} 的 spawnUnit 引用了未定义区域 \"{definition.At}\"。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-spawn-unit-undefined-region",
+				("trigger", context.TriggerLabel), ("at", definition.At)));
 			return null;
 		}
 
 		if (region.Shape is not PointRegionShapeDef point)
 		{
-			context.AddError($"{context.TriggerLabel} 的 spawnUnit 区域 \"{definition.At}\" 必须是 point 形状。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-spawn-unit-region-not-point",
+				("trigger", context.TriggerLabel), ("at", definition.At)));
 			return null;
 		}
 
@@ -96,20 +114,25 @@ internal sealed class SetVariableActionCompiler : ITriggerActionCompiler<SetVari
 	{
 		if (string.IsNullOrWhiteSpace(definition.Variable))
 		{
-			context.AddError($"{context.TriggerLabel} 的 setVariable 缺少 variable。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-set-variable-missing-variable",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		if (!context.TryGetVariable(definition.Variable, out var variable))
 		{
-			context.AddError($"{context.TriggerLabel} 的 setVariable 引用了未定义变量 \"{definition.Variable}\"。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-set-variable-undefined-variable",
+				("trigger", context.TriggerLabel), ("variable", definition.Variable)));
 			return null;
 		}
 
 		if (variable.Type != definition.Value.Type)
 		{
-			context.AddError(
-				$"{context.TriggerLabel} 的 setVariable 值类型与变量 \"{definition.Variable}\" 的类型不一致。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-set-variable-value-type-mismatch",
+				("trigger", context.TriggerLabel), ("variable", definition.Variable)));
 			return null;
 		}
 
@@ -123,13 +146,17 @@ internal sealed class CallTriggerActionCompiler : ITriggerActionCompiler<CallTri
 	{
 		if (string.IsNullOrWhiteSpace(definition.Trigger))
 		{
-			context.AddError($"{context.TriggerLabel} 的 callTrigger 缺少 trigger。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-call-trigger-missing-trigger",
+				("trigger", context.TriggerLabel)));
 			return null;
 		}
 
 		if (!context.TryGetTrigger(definition.Trigger, out var targetIndex))
 		{
-			context.AddError($"{context.TriggerLabel} 的 callTrigger 引用了未定义触发器 \"{definition.Trigger}\"。");
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-call-trigger-undefined-trigger",
+				("trigger", context.TriggerLabel), ("target", definition.Trigger)));
 			return null;
 		}
 

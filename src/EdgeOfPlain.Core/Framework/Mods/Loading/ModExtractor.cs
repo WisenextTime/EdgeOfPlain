@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 using Zio;
@@ -30,7 +31,7 @@ public static class ModExtractor
 
 		if (!fileSystem.TryGetPhysicalPath(target, out var directory))
 			throw new InvalidOperationException(
-				$"`{cacheRoot}` is not backed by a physical file system, so mod assemblies cannot be loaded from it.");
+				BundlersManager.GetMessage("error-mod-cache-not-physical", ("path", $"{cacheRoot}")));
 
 		var markerPath = target / CompleteMarker;
 		if (fileSystem.FileExists(markerPath))

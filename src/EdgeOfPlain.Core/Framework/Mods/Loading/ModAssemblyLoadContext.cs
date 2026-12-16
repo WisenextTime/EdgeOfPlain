@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Threading;
+using EdgeOfPlain.Core.Localizations;
 using EdgeOfPlain.Core.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -134,7 +135,8 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 				if (File.Exists(path)) return LoadFromPath(path);
 
 				LogUtils.Logger(typeof(ModAssemblyLoadContext)).LogError(
-					"Dependency manifest of mod '{ModId}' points to a missing file: {Path}", ModId, path);
+					"{Error}", BundlersManager.GetMessage("error-mod-dependency-file-missing",
+						("mod", ModId), ("path", path)));
 			}
 
 			var sibling = Path.Combine(_directory, name + ".dll");
