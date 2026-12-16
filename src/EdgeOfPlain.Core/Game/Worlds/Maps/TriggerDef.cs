@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Localizations;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
@@ -104,14 +105,14 @@ public sealed class TriggerModeConverter : TomlConverter<TriggerMode>
 	public override TriggerMode Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException("Trigger mode must be a string ('repeatable' or 'once').");
+			throw reader.CreateException(BundlersManager.GetMessage("error-trigger-mode-not-string"));
 
 		return reader.GetString() switch
 		{
 			"repeatable" => TriggerMode.Repeatable,
 			"once" => TriggerMode.Once,
 			var value => throw reader.CreateException(
-				$"Unknown trigger mode '{value}'. Expected 'repeatable' or 'once'."),
+				BundlersManager.GetMessage("error-trigger-mode-unknown", ("value", value))),
 		};
 	}
 
@@ -131,7 +132,7 @@ public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison
 	public override TriggerComparison Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException("Trigger comparison operator must be a string.");
+			throw reader.CreateException(BundlersManager.GetMessage("error-trigger-comparison-not-string"));
 
 		return reader.GetString() switch
 		{
@@ -142,7 +143,7 @@ public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison
 			"<" => TriggerComparison.Less,
 			"<=" => TriggerComparison.LessOrEqual,
 			var value => throw reader.CreateException(
-				$"Unknown trigger comparison operator '{value}'. Expected '==', '!=', '>', '>=', '<' or '<='."),
+				BundlersManager.GetMessage("error-trigger-comparison-unknown", ("value", value))),
 		};
 	}
 

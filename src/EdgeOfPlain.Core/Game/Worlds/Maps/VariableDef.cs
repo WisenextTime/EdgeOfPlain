@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using EdgeOfPlain.Core.Localizations;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Worlds.Maps;
@@ -58,7 +59,7 @@ public sealed class TriggerValueConverter : TomlConverter<TriggerValue>
 		{
 			TomlTokenType.Boolean => TriggerValue.FromBool(reader.GetBoolean()),
 			TomlTokenType.Integer => TriggerValue.FromInt(reader.GetInt64()),
-			_ => throw reader.CreateException("Trigger variable value must be a TOML boolean or integer."),
+			_ => throw reader.CreateException(BundlersManager.GetMessage("error-trigger-variable-value-invalid")),
 		};
 	}
 

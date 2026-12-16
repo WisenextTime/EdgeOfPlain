@@ -283,6 +283,92 @@ public sealed class TriggerTests : IDisposable
 	}
 
 	[Fact]
+	public void TomlTriggerParseErrorsUseCurrentLanguage()
+	{
+		const string invalidVariableValue = """
+			width = 2
+			height = 2
+
+			[[variables]]
+			id = "flag"
+			initialValue = "yes"
+			""";
+
+		const string invalidModeType = """
+			width = 2
+			height = 2
+
+			[[triggers]]
+			id = "t"
+			mode = 3
+			""";
+
+		const string unknownMode = """
+			width = 2
+			height = 2
+
+			[[triggers]]
+			id = "t"
+			mode = "sometimes"
+			""";
+
+		const string invalidComparisonType = """
+			width = 2
+			height = 2
+
+			[[variables]]
+			id = "flag"
+			initialValue = true
+
+			[[triggers]]
+			id = "t"
+
+			[[triggers.events]]
+			type = "mapStart"
+
+			[[triggers.conditions]]
+			type = "variableCompare"
+			variable = "flag"
+			operator = 1
+			value = true
+			""";
+
+		const string unknownComparison = """
+			width = 2
+			height = 2
+
+			[[variables]]
+			id = "flag"
+			initialValue = true
+
+			[[triggers]]
+			id = "t"
+
+			[[triggers.events]]
+			type = "mapStart"
+
+			[[triggers.conditions]]
+			type = "variableCompare"
+			variable = "flag"
+			operator = "~"
+			value = true
+			""";
+
+		AssertTriggerParseError(invalidVariableValue, "trigger 变量值必须是 TOML 布尔值或整数。");
+		AssertTriggerParseError(invalidModeType, "trigger 的 mode 必须是字符串");
+		AssertTriggerParseError(unknownMode, "未知的 trigger mode");
+		AssertTriggerParseError(invalidComparisonType, "trigger 的比较运算符必须是字符串");
+		AssertTriggerParseError(unknownComparison, "未知的 trigger 比较运算符");
+	}
+
+	private static void AssertTriggerParseError(string toml, string expectedMessage)
+	{
+		var exception = Assert.ThrowsAny<Exception>(() =>
+			TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options));
+		Assert.Contains(expectedMessage, exception.Message);
+	}
+
+	[Fact]
 	public void CallTriggerSkipsTargetConditionsAndCanBeReused()
 	{
 		AddUnit();
