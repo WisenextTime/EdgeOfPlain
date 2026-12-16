@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="EdgeOfPlain.MapEditor.Views.ModLoadErrorDialog"
+        Title="Mod loading failed"
+        Width="580"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBackgroundBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, sans-serif"
+        FontSize="12">
+	<LayoutTransformControl x:Name="ScaleHost">
+		<Border Padding="24" Background="{StaticResource SurfaceBrush}">
+			<StackPanel Spacing="10">
+				<TextBlock x:Name="HeadingText"
+				           TextWrapping="Wrap"
+				           Foreground="{StaticResource TextPrimaryBrush}"
+				           FontSize="16"
+				           FontWeight="SemiBold" />
+				<TextBlock x:Name="MessageText"
+				           TextWrapping="Wrap"
+				           Foreground="{StaticResource TextSecondaryBrush}" />
+				<Border Background="{StaticResource WindowBackgroundBrush}"
+				        BorderBrush="{StaticResource CardBorderBrush}"
+				        BorderThickness="1"
+				        CornerRadius="6"
+				        Padding="10"
+				        MaxHeight="240">
+					<ScrollViewer HorizontalScrollBarVisibility="Auto"
+					              VerticalScrollBarVisibility="Auto">
+						<SelectableTextBlock x:Name="DetailsText"
+						                     FontFamily="Consolas, Menlo, monospace"
+						                     FontSize="11"
+						                     Foreground="{StaticResource TextSecondaryBrush}" />
+					</ScrollViewer>
+				</Border>
+				<StackPanel Orientation="Horizontal"
+				            HorizontalAlignment="Right"
+				            Spacing="8"
+				            Margin="0,6,0,0">
+					<Button x:Name="OkButton"
+					        Theme="{StaticResource PrimaryButton}"
+					        Content="{DynamicResource Dialog.Ok}"
+					        MinWidth="88"
+					        IsDefault="True" />
+				</StackPanel>
+			</StackPanel>
+		</Border>
+	</LayoutTransformControl>
+</Window>

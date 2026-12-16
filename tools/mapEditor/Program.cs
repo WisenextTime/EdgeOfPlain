@@ -16,11 +16,23 @@ public static class Program
     {
         if (args.Length > 0 && args[0] is "--selftest" or "-t")
         {
+            if (!EditorBootstrap.TryInitialize(out var error))
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+
             return MapSelfTest.Run(args.Skip(1).ToArray());
         }
 
         if (args.Length > 0 && args[0] is "--tools" or "-T")
         {
+            if (!EditorBootstrap.TryInitialize(out var error))
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+
             return MapSelfTest.Run(["--tools"]);
         }
 

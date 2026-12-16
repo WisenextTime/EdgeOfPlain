@@ -112,6 +112,7 @@ public sealed partial class MapEditorViewModel : ObservableObject
         _picker = picker;
         IsDirty = document.IsDirty;
         BuildPalette();
+        TriggerLayer = new TriggerLayerViewModel(this, document);
         SelectGid(Tilesets.Count > 0 && Tilesets[0].Tiles.Count > 0 ? Tilesets[0].Tiles[0].Gid : 0);
     }
 
@@ -124,6 +125,9 @@ public sealed partial class MapEditorViewModel : ObservableObject
     public MapDocument Document { get; }
 
     public ObservableCollection<TilesetPalette> Tilesets { get; } = [];
+
+    /// <summary>Editing state for the map's regions, variables and triggers.</summary>
+    public TriggerLayerViewModel TriggerLayer { get; }
 
     [ObservableProperty]
     public partial MapTool Tool { get; set; } = MapTool.Paint;
@@ -138,7 +142,18 @@ public sealed partial class MapEditorViewModel : ObservableObject
     public partial bool ShowChunkBorders { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool ShowRegions { get; set; } = true;
+
+    /// <summary>Incremented whenever region shapes change so the canvas repaints its overlay.</summary>
+    [ObservableProperty]
+    public partial int RegionsVersion { get; set; }
+
+    [ObservableProperty]
     public partial double Zoom { get; set; } = ReferenceZoom;
+
+    /// <summary>Interface scale of the window; popups outside the layout transform use it themselves.</summary>
+    [ObservableProperty]
+    public partial double UiScale { get; set; } = 1;
 
     [ObservableProperty]
     public partial string CursorText { get; set; } = "—";
@@ -187,7 +202,11 @@ public sealed partial class MapEditorViewModel : ObservableObject
         {
             palette.RefreshLocalization();
         }
+
+        TriggerLayer.RefreshLocalization();
     }
+
+    public void NotifyRegionsChanged() => RegionsVersion++;
 
     public bool IsPaint => Tool == MapTool.Paint;
 

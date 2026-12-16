@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Utils;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
 using Tomlyn.Model;
@@ -12,11 +12,11 @@ namespace EdgeOfPlain.MapEditor.Services;
 /// <summary>Reads and writes <c>.toml</c> maps in the exact format the game serializes.</summary>
 public static class MapFileService
 {
-    private static readonly TomlSerializerOptions _options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
+    private static readonly string[] _triggerKeys = ["regions", "variables", "triggers"];
+
+    // The game's serializer options, which include the polymorphic map schema mappings
+    // (region shapes, trigger events/conditions/actions) once the content pipeline is up.
+    private static TomlSerializerOptions Options => TomlynUtils.Options;
 
     public static MapDocument Load(string mapPath, bool loadTextures = true)
     {
@@ -27,8 +27,8 @@ public static class MapFileService
         TomlTable? source;
         try
         {
-            map = TomlSerializer.Deserialize<Map>(text, _options);
-            source = TomlSerializer.Deserialize<TomlTable>(text, _options);
+            map = TomlSerializer.Deserialize<Map>(text, Options);
+            source = TomlSerializer.Deserialize<TomlTable>(text, Options);
         }
         catch (Exception exception)
         {
@@ -42,12 +42,11 @@ public static class MapFileService
             throw new InvalidDataException($"'{Path.GetFileName(fullPath)}' contains an empty tile grid.");
         }
 
-        var document = new MapDocument(tiles, map.MapVersion)
+        var document = new MapDocument(tiles, map.MapVersion, map.Regions, map.Variables, map.Triggers)
         {
             FilePath = fullPath,
             SourceDocument = source,
         };
-        var contentRoot = FindContentRoot(fullPath);
 
         foreach (var entry in map.Tilesets)
         {
@@ -56,15 +55,17 @@ public static class MapFileService
                 continue;
             }
 
-            if (contentRoot is null)
+            try
             {
-                // A map that lives outside a content root still loads: its tiles stay readable, the
-                // tilesets simply cannot be resolved and their cells render as missing tiles.
-                break;
+                var tileset = TilesetLibrary.Load(entry.TileSet, loadTextures);
+                document.Tilesets.Add(TilesetDocument.WithFirstGid(tileset, entry.FirstGid));
             }
-
-            var tileset = TilesetLibrary.Load(contentRoot, entry.TileSet, loadTextures);
-            document.Tilesets.Add(TilesetDocument.WithFirstGid(tileset, entry.FirstGid));
+            catch (Exception)
+            {
+                // The tileset comes from a mod that is missing or broken. Keep the map entry so a save
+                // does not drop it; its cells simply render as missing tiles.
+                document.Tilesets.Add(new TilesetDocument { Id = entry.TileSet, FirstGid = entry.FirstGid });
+            }
         }
 
         return document;
@@ -79,6 +80,10 @@ public static class MapFileService
         {
             map.Tilesets.Add(new TileSetData { TileSet = tileset.Id, FirstGid = tileset.FirstGid });
         }
+
+        map.Regions.AddRange(document.Regions);
+        map.Variables.AddRange(document.Variables);
+        map.Triggers.AddRange(document.Triggers);
 
         var text = Serialize(document, map);
 
@@ -100,20 +105,39 @@ public static class MapFileService
     /// </summary>
     private static string Serialize(MapDocument document, Map map)
     {
-        var known = TomlSerializer.Deserialize<TomlTable>(TomlSerializer.Serialize(map, _options), _options)
+        var known = TomlSerializer.Deserialize<TomlTable>(TomlSerializer.Serialize(map, Options), Options)
                     ?? new TomlTable();
         known["width"] = (long)document.Width;
         known["height"] = (long)document.Height;
 
+        // Empty lists would otherwise be written as `triggers = []` and similar lines into every map.
+        foreach (var key in _triggerKeys)
+        {
+            if (known.TryGetValue(key, out var value) && value is TomlArray { Count: 0 })
+            {
+                known.Remove(key);
+            }
+        }
+
         var source = document.SourceDocument;
         if (source is null)
         {
-            return TomlSerializer.Serialize(known, _options);
+            return TomlSerializer.Serialize(known, Options);
         }
 
         // A map loaded without a resolvable content root keeps its tilesets only in the file:
         // the editor could not list them, so it must not blank them out on save.
         var keepSourceTilesets = document.Tilesets.Count == 0 && source.ContainsKey("tilesets");
+
+        // The editor owns the trigger layer now: deleting every trigger/variable/region removes the
+        // corresponding entry from the source file instead of silently resurrecting it on save.
+        foreach (var key in _triggerKeys)
+        {
+            if (!known.ContainsKey(key))
+            {
+                source.Remove(key);
+            }
+        }
 
         foreach (var pair in known)
         {
@@ -125,7 +149,7 @@ public static class MapFileService
             source[pair.Key] = pair.Value;
         }
 
-        return TomlSerializer.Serialize(source, _options);
+        return TomlSerializer.Serialize(source, Options);
     }
 
     /// <summary>

@@ -48,9 +48,10 @@ if (-not $scriptRoot)
 	$scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 }
 
+$repoRoot = Split-Path -Parent (Split-Path -Parent $scriptRoot)
+
 if (-not $OutputDirectory)
 {
-	$repoRoot = Split-Path -Parent (Split-Path -Parent $scriptRoot)
 	$OutputDirectory = Join-Path $repoRoot '.export/windows-x64/'
 }
 
@@ -233,6 +234,34 @@ Get-ChildItem -LiteralPath $outputPath -Recurse -File -Filter '*.pdb' | Remove-I
 # layout obvious for mod authors.
 New-Item -ItemType Directory -Path (Join-Path $outputPath 'Mods') -Force | Out-Null
 
+# ---------------------------------------------------------------------------
+# Bundle the map editor next to the client, in Tools/MapEditor.
+# ---------------------------------------------------------------------------
+
+$editorProjectPath = Join-Path $repoRoot 'tools\mapEditor\EdgeOfPlain.MapEditor.csproj'
+$editorOutputPath = Join-Path $outputPath 'Tools\MapEditor'
+
+Write-Host "Publishing map editor ($runtimeIdentifier, framework-dependent)..." -ForegroundColor Cyan
+
+New-Item -ItemType Directory -Path $editorOutputPath -Force | Out-Null
+
+& dotnet publish $editorProjectPath `
+	--configuration Release `
+	--runtime $runtimeIdentifier `
+	--self-contained false `
+	--output $editorOutputPath `
+	-p:DebugType=none `
+	-p:GenerateDocumentationFile=false `
+	--nologo
+
+if ($LASTEXITCODE -ne 0)
+{
+	Remove-Item -LiteralPath $outputPath -Recurse -Force
+	throw "dotnet publish of the map editor failed with exit code $LASTEXITCODE."
+}
+
+Get-ChildItem -LiteralPath $editorOutputPath -Recurse -File -Filter '*.pdb' | Remove-Item -Force
+
 $rootFiles = Get-ChildItem -LiteralPath $outputPath -File
 $libFiles = Get-ChildItem -LiteralPath $libsPath -File
 $totalBytes = (Get-ChildItem -LiteralPath $outputPath -Recurse -File | Measure-Object -Property Length -Sum).Sum
@@ -242,6 +271,7 @@ Write-Host "Exported to: $outputPath" -ForegroundColor Green
 Write-Host ("  root: {0} file(s), Libs: {1} file(s), {2} manifest entries relocated, {3:N1} MB total" -f `
 		$rootFiles.Count, $libFiles.Count, $patchedAssets, ($totalBytes / 1MB))
 Write-Host "  entry: $assemblyName.exe (requires the .NET 11 runtime on the target machine)"
+Write-Host "  editor: Tools\MapEditor\EdgeOfPlain.MapEditor.exe"
 
 $hasRuntime = & dotnet --list-runtimes 2>$null | Select-String -Pattern '^Microsoft\.NETCore\.App 11\.'
 

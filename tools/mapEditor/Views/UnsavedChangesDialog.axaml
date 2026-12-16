@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="EdgeOfPlain.MapEditor.Views.UnsavedChangesDialog"
+        Title="Unsaved changes"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackgroundBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, sans-serif"
+        FontSize="12">
+	<LayoutTransformControl x:Name="ScaleHost">
+		<Border Padding="24" Background="{StaticResource SurfaceBrush}">
+			<StackPanel Spacing="10">
+				<TextBlock x:Name="HeadingText"
+				           TextWrapping="Wrap"
+				           Foreground="{StaticResource TextPrimaryBrush}"
+				           FontSize="16"
+				           FontWeight="SemiBold" />
+				<TextBlock x:Name="MessageText"
+				           TextWrapping="Wrap"
+				           Foreground="{StaticResource TextSecondaryBrush}" />
+				<StackPanel Orientation="Horizontal"
+				            HorizontalAlignment="Right"
+				            Spacing="8"
+				            Margin="0,12,0,0">
+					<Button x:Name="CancelButton"
+					        Theme="{StaticResource ToolButton}"
+					        Content="{DynamicResource Dialog.Cancel}"
+					        MinWidth="88" />
+					<Button x:Name="DiscardButton"
+					        Theme="{StaticResource ToolButton}"
+					        Content="{DynamicResource Dialog.DontSave}"
+					        MinWidth="88" />
+					<Button x:Name="SaveButton"
+					        Theme="{StaticResource PrimaryButton}"
+					        Content="{DynamicResource Dialog.Save}"
+					        MinWidth="88"
+					        IsDefault="True" />
+				</StackPanel>
+			</StackPanel>
+		</Border>
+	</LayoutTransformControl>
+</Window>

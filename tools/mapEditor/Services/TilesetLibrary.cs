@@ -1,54 +1,34 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Linq;
 using Avalonia.Media.Imaging;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Framework.Resource;
 using EdgeOfPlain.MapEditor.Models;
-using Tomlyn;
-using Tomlyn.Serialization;
+using Zio;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
 /// <summary>
-/// Loads <c>tileset</c> definitions straight from a content root (<c>res/Contents/Tilesets/**</c>)
-/// without going through the game's mod pipeline.
+/// Resolves <c>tileset</c> definitions through the game's content store (base content and mods alike)
+/// and decodes their textures from the virtual file system, including texture atlases.
 /// </summary>
-public static partial class TilesetLibrary
+public static class TilesetLibrary
 {
-    private static readonly TomlSerializerOptions _options = new()
+    /// <summary>
+    /// Loads a tileset by the reference stored on a map entry (a local id or a <c>mod:type/id</c>
+    /// reference). The reference becomes the document id, so saving keeps it resolvable.
+    /// </summary>
+    public static TilesetDocument Load(string reference, bool loadImage = true)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
-
-    public static TilesetDocument Load(string contentRoot, string id, bool loadImage = true)
-    {
-        var file = FindTilesetFile(contentRoot, id)
-                   ?? throw new FileNotFoundException(
-                       $"Tileset '{id}' was not found under '{Path.Combine(contentRoot, "Contents", "Tilesets")}'.");
-
-        var text = File.ReadAllText(file);
-        var dto = TomlSerializer.Deserialize<TilesetToml>(text, _options)
-                  ?? throw new InvalidDataException($"Tileset file '{file}' is empty.");
-
-        var texturePath = ResolveTexturePath(contentRoot, dto.Texture);
-        Bitmap? image = null;
-
-        if (loadImage)
-        {
-            if (texturePath is null || !File.Exists(texturePath))
-            {
-                throw new FileNotFoundException(
-                    $"Tileset '{id}' references texture '{dto.Texture}', which does not exist at " +
-                    $"'{texturePath ?? "<unresolved>"}'.");
-            }
-
-            image = new Bitmap(texturePath);
-        }
+        var definition = ContentStore.Get<TilesetDef>(reference)
+                         ?? throw new InvalidOperationException($"Tileset '{reference}' is not registered.");
 
         var tileData = new Dictionary<int, TileDataInfo>();
-        foreach (var (key, value) in dto.TileData ?? [])
+        foreach (var (key, value) in definition.TileData ?? [])
         {
             if (!int.TryParse(key, out var localId))
             {
@@ -57,176 +37,176 @@ public static partial class TilesetLibrary
 
             tileData[localId] = new TileDataInfo
             {
-                Terrain = value.Terrain ?? "ground",
-                Renderer = value.Renderer ?? string.Empty,
+                Terrain = value.Terrain,
+                Renderer = value.Renderer,
                 Random = value.Random,
                 Animation = value.Animation,
             };
         }
 
+        Bitmap? image = null;
+        var offsetX = 0;
+        var offsetY = 0;
+
+        if (loadImage && !string.IsNullOrWhiteSpace(definition.Texture))
+        {
+            try
+            {
+                (image, offsetX, offsetY) = LoadTexture(definition.ResolveResourcePath(definition.Texture));
+            }
+            catch (Exception)
+            {
+                // A broken texture should not stop the map from opening; cells render as missing tiles.
+                image = null;
+                offsetX = 0;
+                offsetY = 0;
+            }
+        }
+
         return new TilesetDocument
         {
-            Id = dto.Id ?? id,
+            Id = reference,
             FirstGid = 1,
-            TexturePath = texturePath ?? dto.Texture ?? string.Empty,
+            TexturePath = definition.Texture,
             Image = image,
-            ImageWidth = dto.Width,
-            ImageHeight = dto.Height,
-            TileWidth = dto.TileWidth > 0 ? dto.TileWidth : 32,
-            TileHeight = dto.TileHeight > 0 ? dto.TileHeight : 32,
-            LeftMargin = Math.Max(0, dto.LeftMargin),
-            TopMargin = Math.Max(0, dto.TopMargin),
-            RightMargin = Math.Max(0, dto.RightMargin),
-            BottomMargin = Math.Max(0, dto.BottomMargin),
-            HorizontalSpacing = Math.Max(0, dto.HorizontalSpacing),
-            VerticalSpacing = Math.Max(0, dto.VerticalSpacing),
+            ImageOffsetX = offsetX,
+            ImageOffsetY = offsetY,
+            ImageWidth = definition.Width,
+            ImageHeight = definition.Height,
+            TileWidth = definition.TileWidth > 0 ? definition.TileWidth : 32,
+            TileHeight = definition.TileHeight > 0 ? definition.TileHeight : 32,
+            LeftMargin = Math.Max(0, definition.LeftMargin),
+            TopMargin = Math.Max(0, definition.TopMargin),
+            RightMargin = Math.Max(0, definition.RightMargin),
+            BottomMargin = Math.Max(0, definition.BottomMargin),
+            HorizontalSpacing = Math.Max(0, definition.HorizontalSpacing),
+            VerticalSpacing = Math.Max(0, definition.VerticalSpacing),
             TileData = tileData,
         };
     }
 
-    /// <summary>Every tileset id declared under the content root, in file order.</summary>
-    public static IReadOnlyList<string> ListIds(string contentRoot)
+    /// <summary>
+    /// Every loaded tileset as a unique map reference: the plain id when it resolves unambiguously,
+    /// otherwise the fully qualified <c>mod:type/id</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ListIds()
     {
-        var directory = Path.Combine(contentRoot, "Contents", "Tilesets");
-        if (!Directory.Exists(directory))
-        {
-            return [];
-        }
+        var definitions = ContentStore.All<TilesetDef>()
+            .OrderBy(definition => definition.FullId, StringComparer.Ordinal)
+            .ToList();
+        var counts = definitions
+            .GroupBy(definition => definition.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 
-        var ids = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.toml", SearchOption.AllDirectories))
-        {
-            var text = File.ReadAllText(file);
-            if (!LooksLikeTileset(text))
-            {
-                continue;
-            }
-
-            var id = IdRegex().Match(text);
-            if (id.Success)
-            {
-                ids.Add(id.Groups[1].Value);
-            }
-        }
-
-        ids.Sort(StringComparer.Ordinal);
-        return ids;
+        return definitions
+            .Select(definition => counts[definition.Id] == 1 ? definition.Id : definition.FullId)
+            .ToList();
     }
 
-    public static string? FindTilesetFile(string contentRoot, string id)
+    private static (Bitmap Image, int OffsetX, int OffsetY) LoadTexture(UPath texturePath)
     {
-        var directory = Path.Combine(contentRoot, "Contents", "Tilesets");
-        if (!Directory.Exists(directory))
+        var fullName = texturePath.FullName;
+        var hash = fullName.IndexOf('#');
+        var path = hash >= 0 ? fullName[..hash] : fullName;
+        var spriteId = hash >= 0 ? fullName[(hash + 1)..] : "main";
+        if (string.IsNullOrEmpty(spriteId))
         {
-            return null;
+            spriteId = "main";
         }
 
-        foreach (var file in Directory.EnumerateFiles(directory, "*.toml", SearchOption.AllDirectories))
+        var keyBase = WithoutPngExtension(path);
+        var atlasPath = keyBase + ".atlas";
+
+        if (FileIO.Root.FileExists(new UPath(atlasPath)))
         {
-            var text = File.ReadAllText(file);
-            if (!LooksLikeTileset(text))
+            var atlas = AssetsManager.LoadResource<TextureAtlas>(new UPath(atlasPath));
+            var sprite = atlas.Sprites
+                .FirstOrDefault(candidate => string.Equals(candidate.Id, spriteId, StringComparison.OrdinalIgnoreCase));
+
+            if (string.IsNullOrEmpty(sprite.Id))
             {
-                continue;
+                throw new InvalidDataException($"Sprite '{spriteId}' was not found in atlas '{atlasPath}'.");
             }
 
-            if (string.Equals(IdRegex().Match(text).Groups[1].Value, id, StringComparison.Ordinal))
+            var pagePath = ResolvePagePath(atlas, keyBase, sprite.Page);
+            var image = DecodeBitmap(pagePath);
+
+            if (sprite.X < 0 || sprite.Y < 0 ||
+                sprite.X + sprite.Width > image.PixelSize.Width ||
+                sprite.Y + sprite.Height > image.PixelSize.Height)
             {
-                return file;
+                image.Dispose();
+                throw new InvalidDataException(
+                    $"Sprite '{spriteId}' lies outside its page '{pagePath}' in atlas '{atlasPath}'.");
+            }
+
+            return (image, sprite.X, sprite.Y);
+        }
+
+        var pngPath = keyBase + ".png";
+        if (FileIO.Root.FileExists(new UPath(pngPath)))
+        {
+            return (DecodeBitmap(new UPath(pngPath)), 0, 0);
+        }
+
+        throw new FileNotFoundException($"Texture '{texturePath}' was not found.");
+    }
+
+    private static UPath ResolvePagePath(TextureAtlas atlas, string atlasKeyBase, int pageIndex)
+    {
+        string candidate;
+
+        if (atlas.Pages.Count == 0)
+        {
+            candidate = atlasKeyBase + ".png";
+        }
+        else
+        {
+            if (pageIndex < 0 || pageIndex >= atlas.Pages.Count)
+            {
+                throw new InvalidDataException(
+                    $"Atlas '{atlasKeyBase}.atlas' sprite refers to page {pageIndex}, which does not exist.");
+            }
+
+            var page = atlas.Pages[pageIndex].Replace('\\', '/').Trim();
+            if (page.StartsWith('/'))
+            {
+                candidate = page;
+            }
+            else
+            {
+                var slash = atlasKeyBase.LastIndexOf('/');
+                candidate = slash >= 0 ? atlasKeyBase[..(slash + 1)] + page : page;
             }
         }
 
-        return null;
-    }
-
-    private static bool LooksLikeTileset(string text)
-        => TypeRegex().Match(text) is { Success: true } type &&
-           string.Equals(type.Groups[1].Value, "tileset", StringComparison.Ordinal);
-
-    private static string? ResolveTexturePath(string contentRoot, string? texture)
-    {
-        if (string.IsNullOrWhiteSpace(texture))
+        var path = new UPath(candidate);
+        if (FileIO.Root.FileExists(path))
         {
-            return null;
+            return path;
         }
 
-        // Region syntax: "Textures/Tiles/testTile#main" -> the whole image is enough for the editor.
-        var hash = texture.IndexOf('#');
-        var path = (hash >= 0 ? texture[..hash] : texture).Replace('\\', '/').Trim();
-
-        if (string.IsNullOrEmpty(path))
+        if (!Path.HasExtension(path.FullName))
         {
-            return null;
-        }
-
-        var fullPath = path.StartsWith('/')
-            ? Path.GetFullPath(Path.Combine(contentRoot, path.TrimStart('/')))
-            : Path.GetFullPath(Path.Combine(contentRoot, path));
-
-        // Content paths are written without a file extension; probe the formats the game loads.
-        if (File.Exists(fullPath) || Path.HasExtension(fullPath))
-        {
-            return fullPath;
-        }
-
-        foreach (var extension in _textureExtensions)
-        {
-            var candidate = fullPath + extension;
-            if (File.Exists(candidate))
+            var withExtension = new UPath(path.FullName + ".png");
+            if (FileIO.Root.FileExists(withExtension))
             {
-                return candidate;
+                return withExtension;
             }
         }
 
-        return fullPath;
+        return path;
     }
 
-    private static readonly string[] _textureExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
-
-    [GeneratedRegex(@"^\s*type\s*=\s*""([^""]+)""", RegexOptions.Multiline)]
-    private static partial Regex TypeRegex();
-
-    [GeneratedRegex(@"^\s*id\s*=\s*""([^""]+)""", RegexOptions.Multiline)]
-    private static partial Regex IdRegex();
-
-    public sealed class TilesetToml
+    private static Bitmap DecodeBitmap(UPath path)
     {
-        public string? Type { get; set; }
-
-        public string? Id { get; set; }
-
-        public int Width { get; set; }
-
-        public int Height { get; set; }
-
-        public string? Texture { get; set; }
-
-        public int TileWidth { get; set; } = 32;
-
-        public int TileHeight { get; set; } = 32;
-
-        public int LeftMargin { get; set; }
-
-        public int TopMargin { get; set; }
-
-        public int RightMargin { get; set; }
-
-        public int BottomMargin { get; set; }
-
-        public int HorizontalSpacing { get; set; }
-
-        public int VerticalSpacing { get; set; }
-
-        public Dictionary<string, TileDataToml>? TileData { get; set; }
+        using var source = FileIO.Root.OpenReadShared(path);
+        using var buffer = new MemoryStream();
+        source.CopyTo(buffer);
+        buffer.Position = 0;
+        return new Bitmap(buffer);
     }
 
-    public sealed class TileDataToml
-    {
-        public string? Terrain { get; set; }
-
-        public string? Renderer { get; set; }
-
-        public int[]? Random { get; set; }
-
-        public int[]? Animation { get; set; }
-    }
+    private static string WithoutPngExtension(string path)
+        => path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:EdgeOfPlain.MapEditor.ViewModels"
              xmlns:controls="using:EdgeOfPlain.MapEditor.Controls"
+             xmlns:views="using:EdgeOfPlain.MapEditor.Views"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="700"
@@ -63,6 +64,9 @@
 					<CheckBox Content="{DynamicResource Editor.Chunks}" IsChecked="{Binding ShowChunkBorders}"
 					          FontSize="12" Margin="2,0"
 					          Foreground="{StaticResource TextSecondaryBrush}" />
+					<CheckBox Content="{DynamicResource Trigger.RegionsTab}" IsChecked="{Binding ShowRegions}"
+					          FontSize="12" Margin="2,0"
+					          Foreground="{StaticResource TextSecondaryBrush}" />
 				</StackPanel>
 
 				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -75,7 +79,7 @@
 		</Border>
 
 		<!-- ============ Palette + canvas ============ -->
-		<Grid Grid.Row="1" ColumnDefinitions="252,*">
+		<Grid Grid.Row="1" ColumnDefinitions="252,*,356">
 
 			<Border Grid.Column="0"
 			        Background="{StaticResource SurfaceBrush}"
@@ -129,8 +133,13 @@
 				                     SelectedGid="{Binding SelectedGid}"
 				                     ShowGrid="{Binding ShowGrid}"
 				                     ShowChunkBorders="{Binding ShowChunkBorders}"
+				                     ShowRegions="{Binding ShowRegions}"
+				                     SelectedRegionId="{Binding TriggerLayer.SelectedRegionId}"
+				                     RegionsVersion="{Binding RegionsVersion}"
 				                     Zoom="{Binding Zoom, Mode=TwoWay}" />
 			</Border>
+
+			<views:TriggerPanelView Grid.Column="2" DataContext="{Binding TriggerLayer}" />
 		</Grid>
 	</Grid>
 </UserControl>

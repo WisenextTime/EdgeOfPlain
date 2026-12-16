@@ -25,8 +25,28 @@ public partial class App : Application
             var settings = AppSettings.Load();
             LocalizationService.Initialize(settings.Language);
 
+            if (!EditorBootstrap.TryInitialize(out var error))
+            {
+                // A mod failure is fatal: tell the user, then leave once the dialog is dismissed.
+                if (UiSmokeTest.Requested)
+                {
+                    System.Console.Error.WriteLine(error);
+                    desktop.Shutdown(1);
+                    return;
+                }
+
+                var dialog = new ModLoadErrorDialog(error!, settings.UiScale);
+                desktop.MainWindow = dialog;
+                dialog.Closed += (_, _) => desktop.Shutdown(1);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
             var window = new MainWindow();
-            var viewModel = new MainViewModel(new MapFilePicker(window), settings);
+            var viewModel = new MainViewModel(
+                new MapFilePicker(window),
+                settings,
+                new UnsavedChangesPrompt(window));
             window.DataContext = viewModel;
 
             desktop.MainWindow = window;

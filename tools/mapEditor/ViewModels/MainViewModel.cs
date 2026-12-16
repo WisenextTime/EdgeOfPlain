@@ -25,6 +25,7 @@ public partial class MainViewModel : ViewModelBase
     private const double MaxUiScale = 1.5;
 
     private readonly IMapFilePicker? _filePicker;
+    private readonly IUnsavedChangesPrompt? _unsavedChangesPrompt;
     private readonly AppSettings _settings;
 
     /// <summary>Design-time constructor; every command that needs a window degrades to a no-op.</summary>
@@ -33,9 +34,13 @@ public partial class MainViewModel : ViewModelBase
         _settings = new AppSettings();
     }
 
-    public MainViewModel(IMapFilePicker filePicker, AppSettings? settings = null)
+    public MainViewModel(
+        IMapFilePicker filePicker,
+        AppSettings? settings = null,
+        IUnsavedChangesPrompt? unsavedChangesPrompt = null)
     {
         _filePicker = filePicker;
+        _unsavedChangesPrompt = unsavedChangesPrompt;
         _settings = settings ?? AppSettings.Load();
 
         UiScale = ClampUiScale(_settings.UiScale);
@@ -64,6 +69,8 @@ public partial class MainViewModel : ViewModelBase
 
     public bool IsStartPageOpen => Editor is null;
 
+    public bool HasUnsavedChanges => Editor?.IsDirty == true;
+
     public string WindowTitle => Editor is null
         ? LocalizationService.Get("App.Name")
         : LocalizationService.Format(
@@ -91,39 +98,42 @@ public partial class MainViewModel : ViewModelBase
 
     public string PlatformLabel { get; } = BuildPlatformLabel();
 
-    public static string? ContentRootHint { get; private set; }
-
     [RelayCommand]
-    private void NewMap()
+    private async Task NewMapAsync()
     {
-        var document = MapDocument.CreateEmpty(DefaultMapSize, DefaultMapSize);
-        var root = LocateContentRoot();
-
-        if (root is not null)
+        if (!await ConfirmCloseAsync())
         {
-            foreach (var id in TilesetLibrary.ListIds(root).Take(4))
+            return;
+        }
+
+        var document = MapDocument.CreateEmpty(DefaultMapSize, DefaultMapSize);
+
+        foreach (var id in TilesetLibrary.ListIds().Take(4))
+        {
+            try
             {
-                try
-                {
-                    document.Tilesets.Add(TilesetLibrary.Load(root, id));
-                }
-                catch (Exception exception)
-                {
-                    StatusMessage = LocalizationService.Format("Status.TilesetSkipped", id, exception.Message);
-                }
+                document.Tilesets.Add(TilesetLibrary.Load(id));
+            }
+            catch (Exception exception)
+            {
+                StatusMessage = LocalizationService.Format("Status.TilesetSkipped", id, exception.Message);
             }
         }
 
         OpenDocument(document);
-        StatusMessage = root is null
-            ? LocalizationService.Format("Status.NewMapNoContent", DefaultMapSize, DefaultMapSize)
-            : LocalizationService.Format("Status.NewMap", DefaultMapSize, DefaultMapSize, document.Tilesets.Count);
+        StatusMessage = LocalizationService.Format(
+            "Status.NewMap", DefaultMapSize, DefaultMapSize, document.Tilesets.Count);
     }
 
     [RelayCommand]
     private async Task OpenMapAsync()
     {
         if (_filePicker is null)
+        {
+            return;
+        }
+
+        if (!await ConfirmCloseAsync())
         {
             return;
         }
@@ -135,11 +145,68 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        await OpenPathAsync(path);
+        await LoadPathAsync(path);
     }
 
     /// <summary>Loads a map from disk and switches to the editor. Used by the picker and by the CLI argument.</summary>
     public async Task OpenPathAsync(string path)
+    {
+        if (!await ConfirmCloseAsync())
+        {
+            return;
+        }
+
+        await LoadPathAsync(path);
+    }
+
+    /// <summary>
+    /// Asks what to do with unsaved edits. Returns true when the caller may proceed (the edits were
+    /// saved or discarded); false when the user cancelled or the save did not complete.
+    /// </summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (Editor is not { IsDirty: true } editor)
+        {
+            return true;
+        }
+
+        if (_unsavedChangesPrompt is null)
+        {
+            return false;
+        }
+
+        var choice = await _unsavedChangesPrompt.AskAsync(editor.FileName, UiScale);
+        switch (choice)
+        {
+            case UnsavedChangesChoice.Discard:
+                return true;
+
+            case UnsavedChangesChoice.Save:
+                try
+                {
+                    await editor.SaveCommand.ExecuteAsync(null);
+                }
+                catch (Exception exception)
+                {
+                    StatusMessage = LocalizationService.Format("Status.SaveFailed", exception.Message);
+                    return false;
+                }
+
+                if (editor.IsDirty)
+                {
+                    // Save As was cancelled or failed; the map has to stay open.
+                    StatusMessage = LocalizationService.Get("Status.SaveCancelled");
+                    return false;
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private async Task LoadPathAsync(string path)
     {
         await Task.CompletedTask;
 
@@ -168,16 +235,15 @@ public partial class MainViewModel : ViewModelBase
     private Task SaveAs() => Editor?.SaveAsCommand.ExecuteAsync(null) ?? Task.CompletedTask;
 
     [RelayCommand]
-    private void CloseMap()
+    private async Task CloseMapAsync()
     {
         if (Editor is null)
         {
             return;
         }
 
-        if (Editor.IsDirty)
+        if (!await ConfirmCloseAsync())
         {
-            StatusMessage = LocalizationService.Get("Status.UnsavedClose");
             return;
         }
 
@@ -188,15 +254,17 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void Exit()
     {
-        if (Editor?.IsDirty == true)
-        {
-            StatusMessage = LocalizationService.Get("Status.UnsavedExit");
-            return;
-        }
-
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.Shutdown();
+            // Going through the window makes Exit follow the same unsaved-changes path as the close button.
+            if (desktop.MainWindow is { } window)
+            {
+                window.Close();
+            }
+            else
+            {
+                desktop.Shutdown();
+            }
         }
     }
 
@@ -256,6 +324,11 @@ public partial class MainViewModel : ViewModelBase
     {
         // A fresh transform instance is what makes LayoutTransformControl measure the content again.
         UiTransform = new ScaleTransform(value, value);
+        if (Editor is not null)
+        {
+            Editor.UiScale = value;
+        }
+
         OnPropertyChanged(nameof(IsUiScale80));
         OnPropertyChanged(nameof(IsUiScale90));
         OnPropertyChanged(nameof(IsUiScale100));
@@ -279,11 +352,17 @@ public partial class MainViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(IsEditorOpen));
         OnPropertyChanged(nameof(IsStartPageOpen));
+        OnPropertyChanged(nameof(HasUnsavedChanges));
         OnPropertyChanged(nameof(WindowTitle));
     }
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MapEditorViewModel.IsDirty))
+        {
+            OnPropertyChanged(nameof(HasUnsavedChanges));
+        }
+
         if (e.PropertyName is nameof(MapEditorViewModel.IsDirty) or nameof(MapEditorViewModel.FileName))
         {
             OnPropertyChanged(nameof(WindowTitle));
@@ -308,7 +387,10 @@ public partial class MainViewModel : ViewModelBase
             Editor.Saved -= OnEditorSaved;
         }
 
-        Editor = new MapEditorViewModel(document, _filePicker);
+        Editor = new MapEditorViewModel(document, _filePicker)
+        {
+            UiScale = UiScale,
+        };
     }
 
     private void AddRecentMap(string path)
@@ -329,12 +411,6 @@ public partial class MainViewModel : ViewModelBase
         }
 
         HasRecentMaps = RecentMaps.Count > 0;
-    }
-
-    private static string? LocateContentRoot()
-    {
-        ContentRootHint = MapFileService.LocateRepositoryContentRoot();
-        return ContentRootHint;
     }
 
     private static string BuildVersionLabel()

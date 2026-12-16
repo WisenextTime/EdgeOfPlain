@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
+using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
@@ -191,6 +193,7 @@ public static class MapSelfTest
         Check("erase", Count(0), 5);
 
         failures += RunUnknownFields();
+        failures += RunTriggerLayer();
 
         Console.WriteLine(failures == 0 ? "tools     : OK" : $"tools     : {failures} failure(s)");
         return failures == 0 ? 0 : 1;
@@ -241,11 +244,11 @@ public static class MapSelfTest
 
             var extra = """
 
-                [[triggers]]
+                [[markers]]
                 name = "spawn"
                 position = [1, 2]
 
-                [[triggers]]
+                [[markers]]
                 name = "goal"
                 radius = 3
 
@@ -262,8 +265,8 @@ public static class MapSelfTest
             MapFileService.Save(loaded, path);
             var saved = File.ReadAllText(path);
 
-            Check("trigger table saved", Count(saved, "[[triggers]]") == 2);
-            Check("trigger values saved", saved.Contains("name = \"spawn\"") &&
+            Check("unknown table array saved", Count(saved, "[[markers]]") == 2);
+            Check("unknown values saved", saved.Contains("name = \"spawn\"") &&
                                            saved.Contains("position = [1, 2]") &&
                                            saved.Contains("radius = 3"));
             Check("unknown table saved", saved.Contains("[triggerSettings]") &&
@@ -280,18 +283,173 @@ public static class MapSelfTest
 
             MapFileService.Save(reloaded, copy);
             var savedCopy = File.ReadAllText(copy);
-            Check("save as keeps unknown fields", Count(savedCopy, "[[triggers]]") == 2 &&
+            Check("save as keeps unknown fields", Count(savedCopy, "[[markers]]") == 2 &&
                                                    savedCopy.Contains("[triggerSettings]"));
 
             var fresh = MapDocument.CreateEmpty(4, 4);
             var freshPath = Path.Combine(folder, "fresh.toml");
             MapFileService.Save(fresh, freshPath);
-            Check("new map has no foreign keys", !File.ReadAllText(freshPath).Contains("triggers"));
+            Check("new map has no foreign keys", !File.ReadAllText(freshPath).Contains("markers"));
         }
         catch (Exception exception)
         {
             failures++;
             Console.WriteLine($"FAIL unknown fields test: {exception.GetType().Name}: {exception.Message}");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Leftover scratch files are harmless.
+            }
+        }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// Builds a map that carries the game's trigger layer and verifies the editor's TOML pipeline
+    /// round-trips every part of it: regions of each shape, variables and all trigger parts.
+    /// </summary>
+    private static int RunTriggerLayer()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "selftest-triggers");
+        var failures = 0;
+
+        void Check(string name, bool ok)
+        {
+            if (!ok)
+            {
+                failures++;
+            }
+
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL"),-4} {name}");
+        }
+
+        static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "triggerMap.toml");
+
+            var document = MapDocument.CreateEmpty(6, 6);
+            document.Variables.Add(new VariableDef
+            {
+                Id = "flag",
+                InitialValue = TriggerValue.FromBool(false),
+            });
+            document.Variables.Add(new VariableDef
+            {
+                Id = "score",
+                InitialValue = TriggerValue.FromInt(3),
+            });
+            document.Regions.Add(new RegionDef
+            {
+                Id = "spawn",
+                Shape = new PointRegionShapeDef { Position = P(64, 64) },
+            });
+            document.Regions.Add(new RegionDef
+            {
+                Id = "area",
+                Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(128, 128) },
+            });
+            document.Regions.Add(new RegionDef
+            {
+                Id = "circle",
+                Shape = new CircleRegionShapeDef { Position = P(160, 160), Radius = (Fixed64)48 },
+            });
+            document.Triggers.Add(new TriggerDef
+            {
+                Id = "start",
+                Enabled = true,
+                Mode = TriggerMode.Once,
+                Events = [new MapStartEventDef()],
+                Conditions =
+                [
+                    new VariableCompareConditionDef
+                    {
+                        Variable = "score",
+                        Operator = TriggerComparison.GreaterOrEqual,
+                        Value = TriggerValue.FromInt(1),
+                    },
+                ],
+                Actions =
+                [
+                    new SpawnUnitActionDef
+                    {
+                        Entity = "testUnit",
+                        At = "spawn",
+                        Owner = 0,
+                        Rotation = (Fixed64)90,
+                    },
+                    new SetVariableActionDef { Variable = "flag", Value = TriggerValue.FromBool(true) },
+                    new CallTriggerActionDef { Trigger = "next" },
+                ],
+            });
+            document.Triggers.Add(new TriggerDef { Id = "next", Events = [new NeverEventDef()] });
+
+            MapFileService.Save(document, path);
+            var saved = File.ReadAllText(path);
+            Check("trigger TOML has regions", saved.Contains("[[regions]]") && saved.Contains("type = \"point\"") &&
+                                             saved.Contains("type = \"rect\"") && saved.Contains("type = \"circle\""));
+            Check("trigger TOML has triggers",
+                saved.Contains("[[triggers]]") &&
+                saved.Contains("events = [{type = \"mapStart\"}]") &&
+                saved.Contains("conditions = [{") &&
+                saved.Contains("actions = [{"));
+            Check("trigger TOML has polymorphic types", saved.Contains("type = \"mapStart\"") &&
+                                                        saved.Contains("type = \"never\"") &&
+                                                        saved.Contains("type = \"variableCompare\"") &&
+                                                        saved.Contains("type = \"spawnUnit\"") &&
+                                                        saved.Contains("type = \"setVariable\"") &&
+                                                        saved.Contains("type = \"callTrigger\""));
+            Check("trigger TOML keeps values", saved.Contains("operator = \">=\"") &&
+                                               saved.Contains("mode = \"once\"") &&
+                                               saved.Contains("position = [64, 64]") &&
+                                               saved.Contains("radius = 48"));
+
+            var reloaded = MapFileService.Load(path, loadTextures: false);
+            Check("variables round-trip", reloaded.Variables.Count == 2 &&
+                                          reloaded.Variables[0].InitialValue.AsBool == false &&
+                                          reloaded.Variables[1].InitialValue.AsInt == 3);
+            Check("regions round-trip", reloaded.Regions.Count == 3 &&
+                                        reloaded.Regions[0].Shape is PointRegionShapeDef &&
+                                        reloaded.Regions[1].Shape is RectRegionShapeDef &&
+                                        reloaded.Regions[2].Shape is CircleRegionShapeDef);
+            var trigger = reloaded.Triggers.Single(item => item.Id == "start");
+            Check("trigger parts round-trip", trigger.Enabled &&
+                                              trigger.Mode == TriggerMode.Once &&
+                                              trigger.Events is [MapStartEventDef] &&
+                                              trigger.Conditions is [VariableCompareConditionDef] &&
+                                              trigger.Conditions[0] is VariableCompareConditionDef { Variable: "score" } compare &&
+                                              compare.Operator == TriggerComparison.GreaterOrEqual &&
+                                              compare.Value.AsInt == 1 &&
+                                              trigger.Actions.Count == 3 &&
+                                              trigger.Actions[0] is SpawnUnitActionDef { Entity: "testUnit", At: "spawn" } spawn &&
+                                              Math.Abs((double)spawn.Rotation - 90) < 0.001 &&
+                                              trigger.Actions[1] is SetVariableActionDef { Variable: "flag" } set &&
+                                              set.Value.AsBool &&
+                                              trigger.Actions[2] is CallTriggerActionDef { Trigger: "next" });
+
+            // Clearing the trigger layer must remove its entries from a saved existing map.
+            reloaded.Regions.Clear();
+            reloaded.Variables.Clear();
+            reloaded.Triggers.Clear();
+            MapFileService.Save(reloaded, path);
+            var cleared = File.ReadAllText(path);
+            Check("cleared trigger layer removed", !cleared.Contains("regions") && !cleared.Contains("triggers") &&
+                                                   !cleared.Contains("variables"));
+            Check("cleared map still has tiles", cleared.Contains("tiles = ") && cleared.Contains("width = 6"));
+        }
+        catch (Exception exception)
+        {
+            failures++;
+            Console.WriteLine($"FAIL trigger layer test: {exception.GetType().Name}: {exception.Message}");
         }
         finally
         {

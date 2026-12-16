@@ -52,10 +52,15 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore
-        run: dotnet restore EdgeOfPlain.slnx
+        run: |
+          dotnet restore EdgeOfPlain.slnx
+          dotnet restore tools/mapEditor/EdgeOfPlain.MapEditor.csproj
 
       - name: Build
         run: dotnet build EdgeOfPlain.slnx --configuration Release --no-restore
+
+      - name: Build (map editor)
+        run: dotnet build tools/mapEditor/EdgeOfPlain.MapEditor.csproj --configuration Release --no-restore
 
       - name: Test (core)
         run: dotnet test src/EdgeOfPlain.Tests/EdgeOfPlain.Tests.csproj --configuration Release --no-build --no-restore

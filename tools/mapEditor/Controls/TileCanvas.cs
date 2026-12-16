@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -6,8 +7,10 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
+using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.Controls;
 
@@ -37,6 +40,15 @@ public sealed class TileCanvas : Control
     private static readonly IBrush _previewFill = new SolidColorBrush(Color.FromArgb(0x55, 0x5C, 0xC0, 0xFF));
     private static readonly IPen _previewPen = new Pen(new SolidColorBrush(Color.FromArgb(0xCC, 0x5C, 0xC0, 0xFF)));
     private static readonly IBrush _missingTileBrush = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0x40, 0x80));
+    private static readonly Color[] _regionColors =
+    [
+        Color.Parse("#5CC0FF"),
+        Color.Parse("#FFB454"),
+        Color.Parse("#7BD88F"),
+        Color.Parse("#C792EA"),
+        Color.Parse("#FF7A93"),
+        Color.Parse("#4FD6C8"),
+    ];
 
     public static readonly StyledProperty<MapDocument?> DocumentProperty =
         AvaloniaProperty.Register<TileCanvas, MapDocument?>(nameof(Document));
@@ -53,6 +65,16 @@ public sealed class TileCanvas : Control
     public static readonly StyledProperty<bool> ShowChunkBordersProperty =
         AvaloniaProperty.Register<TileCanvas, bool>(nameof(ShowChunkBorders), true);
 
+    public static readonly StyledProperty<bool> ShowRegionsProperty =
+        AvaloniaProperty.Register<TileCanvas, bool>(nameof(ShowRegions), true);
+
+    public static readonly StyledProperty<string?> SelectedRegionIdProperty =
+        AvaloniaProperty.Register<TileCanvas, string?>(nameof(SelectedRegionId), string.Empty);
+
+    /// <summary>Bumped by the editor whenever a region is added, removed or reshaped.</summary>
+    public static readonly StyledProperty<int> RegionsVersionProperty =
+        AvaloniaProperty.Register<TileCanvas, int>(nameof(RegionsVersion));
+
     /// <summary>Pixels per tile; 32 means 100%.</summary>
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<TileCanvas, double>(
@@ -67,6 +89,9 @@ public sealed class TileCanvas : Control
             SelectedGidProperty,
             ShowGridProperty,
             ShowChunkBordersProperty,
+            ShowRegionsProperty,
+            SelectedRegionIdProperty,
+            RegionsVersionProperty,
             ZoomProperty);
     }
 
@@ -124,6 +149,24 @@ public sealed class TileCanvas : Control
     {
         get => GetValue(ShowChunkBordersProperty);
         set => SetValue(ShowChunkBordersProperty, value);
+    }
+
+    public bool ShowRegions
+    {
+        get => GetValue(ShowRegionsProperty);
+        set => SetValue(ShowRegionsProperty, value);
+    }
+
+    public string? SelectedRegionId
+    {
+        get => GetValue(SelectedRegionIdProperty);
+        set => SetValue(SelectedRegionIdProperty, value);
+    }
+
+    public int RegionsVersion
+    {
+        get => GetValue(RegionsVersionProperty);
+        set => SetValue(RegionsVersionProperty, value);
     }
 
     public double Zoom
@@ -251,6 +294,11 @@ public sealed class TileCanvas : Control
             DrawChunkBorders(context, document, mapRect);
         }
 
+        if (ShowRegions)
+        {
+            DrawRegions(context, document);
+        }
+
         context.DrawRectangle(null, _mapBorderPen, mapRect);
 
         DrawPreview(context);
@@ -347,6 +395,93 @@ public sealed class TileCanvas : Control
             context.DrawLine(_chunkPen, new Point(mapRect.X, py), new Point(mapRect.Right, py));
         }
     }
+
+    /// <summary>Region shapes use world units; one tile is 32 units regardless of the tileset.</summary>
+    private void DrawRegions(DrawingContext context, MapDocument document)
+    {
+        if (document.Regions.Count == 0)
+        {
+            return;
+        }
+
+        var scale = Zoom / 32d;
+        var selectedId = SelectedRegionId;
+
+        for (var index = 0; index < document.Regions.Count; index++)
+        {
+            var region = document.Regions[index];
+            var color = _regionColors[index % _regionColors.Length];
+            var selected = !string.IsNullOrEmpty(selectedId) &&
+                           string.Equals(region.Id, selectedId, StringComparison.Ordinal);
+            var fill = new SolidColorBrush(Color.FromArgb(selected ? (byte)0x4D : (byte)0x26, color.R, color.G, color.B));
+            var pen = new Pen(
+                new SolidColorBrush(Color.FromArgb(selected ? (byte)0xFF : (byte)0xCC, color.R, color.G, color.B)),
+                selected ? 2d : 1.25d);
+
+            Point labelAt;
+            switch (region.Shape)
+            {
+                case PointRegionShapeDef point:
+                {
+                    var center = WorldToScreen(point.Position, scale);
+                    const double radius = 6;
+                    var diamond = new StreamGeometry();
+                    using (var geometry = diamond.Open())
+                    {
+                        geometry.BeginFigure(new Point(center.X, center.Y - radius), true);
+                        geometry.LineTo(new Point(center.X + radius, center.Y));
+                        geometry.LineTo(new Point(center.X, center.Y + radius));
+                        geometry.LineTo(new Point(center.X - radius, center.Y));
+                        geometry.EndFigure(true);
+                    }
+
+                    context.DrawGeometry(fill, pen, diamond);
+                    labelAt = new Point(center.X + radius + 4, center.Y - radius - 14);
+                    break;
+                }
+
+                case RectRegionShapeDef rect:
+                {
+                    var corner = WorldToScreen(rect.Position, scale);
+                    var width = Math.Max(1, (double)(decimal)rect.Size.X * scale);
+                    var height = Math.Max(1, (double)(decimal)rect.Size.Y * scale);
+                    var screen = new Rect(corner.X, corner.Y, width, height);
+                    context.DrawRectangle(fill, pen, screen);
+                    labelAt = new Point(screen.X + 3, screen.Y + 2);
+                    break;
+                }
+
+                case CircleRegionShapeDef circle:
+                {
+                    var center = WorldToScreen(circle.Position, scale);
+                    var radius = Math.Max(1, (double)(decimal)circle.Radius * scale);
+                    context.DrawEllipse(fill, pen, center, radius, radius);
+                    labelAt = new Point(center.X + radius * 0.7071 + 3, center.Y - radius * 0.7071 - 14);
+                    break;
+                }
+
+                default:
+                    continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(region.Id))
+            {
+                var text = new FormattedText(
+                    region.Id,
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(FontFamily.Default),
+                    11,
+                    new SolidColorBrush(color));
+                context.DrawText(text, labelAt);
+            }
+        }
+    }
+
+    private Point WorldToScreen(Vector2d position, double scale)
+        => new(
+            _origin.X + (double)(decimal)position.X * scale,
+            _origin.Y + (double)(decimal)position.Y * scale);
 
     private void DrawHover(DrawingContext context)
     {

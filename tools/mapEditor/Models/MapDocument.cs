@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Models;
@@ -33,6 +34,11 @@ public sealed class TilesetDocument
     public int ImageWidth { get; init; }
 
     public int ImageHeight { get; init; }
+
+    /// <summary>Pixel origin of this tileset inside the decoded image (non-zero for an atlas sprite).</summary>
+    public int ImageOffsetX { get; init; }
+
+    public int ImageOffsetY { get; init; }
 
     public int TileWidth { get; init; } = 32;
 
@@ -82,8 +88,8 @@ public sealed class TilesetDocument
 
         var column = localId % Columns;
         var row = localId / Columns;
-        var left = LeftMargin + column * (TileWidth + HorizontalSpacing);
-        var top = TopMargin + row * (TileHeight + VerticalSpacing);
+        var left = ImageOffsetX + LeftMargin + column * (TileWidth + HorizontalSpacing);
+        var top = ImageOffsetY + TopMargin + row * (TileHeight + VerticalSpacing);
 
         return new PixelRect(left, top, TileWidth, TileHeight);
     }
@@ -96,6 +102,8 @@ public sealed class TilesetDocument
         Image = source.Image,
         ImageWidth = source.ImageWidth,
         ImageHeight = source.ImageHeight,
+        ImageOffsetX = source.ImageOffsetX,
+        ImageOffsetY = source.ImageOffsetY,
         TileWidth = source.TileWidth,
         TileHeight = source.TileHeight,
         LeftMargin = source.LeftMargin,
@@ -108,17 +116,32 @@ public sealed class TilesetDocument
     };
 }
 
-/// <summary>An opened map: the tile grid, its tilesets and the file it came from.</summary>
-public sealed class MapDocument(ushort[,] tiles, Version mapVersion)
+/// <summary>An opened map: the tile grid, its tilesets, trigger layer and the file it came from.</summary>
+public sealed class MapDocument
 {
+    private readonly ushort[,] _tiles;
 
-    public ushort[,] Tiles => tiles;
+    public MapDocument(
+        ushort[,] tiles,
+        Version mapVersion,
+        IEnumerable<RegionDef>? regions = null,
+        IEnumerable<VariableDef>? variables = null,
+        IEnumerable<TriggerDef>? triggers = null)
+    {
+        _tiles = tiles;
+        MapVersion = mapVersion;
+        Regions = regions is null ? [] : [.. regions];
+        Variables = variables is null ? [] : [.. variables];
+        Triggers = triggers is null ? [] : [.. triggers];
+    }
 
-    public int Width => tiles.GetLength(0);
+    public ushort[,] Tiles => _tiles;
 
-    public int Height => tiles.GetLength(1);
+    public int Width => _tiles.GetLength(0);
 
-    public Version MapVersion { get; set; } = mapVersion;
+    public int Height => _tiles.GetLength(1);
+
+    public Version MapVersion { get; set; }
 
     /// <summary>
     /// The TOML table this map was loaded from. Saving uses it to update only the fields the
@@ -129,23 +152,32 @@ public sealed class MapDocument(ushort[,] tiles, Version mapVersion)
 
     public List<TilesetDocument> Tilesets { get; } = [];
 
+    /// <summary>Named areas in world units (one tile is 32 units), used by trigger actions.</summary>
+    public List<RegionDef> Regions { get; }
+
+    /// <summary>Trigger variables, each with its initial value.</summary>
+    public List<VariableDef> Variables { get; }
+
+    /// <summary>Triggers evaluated by the game's trigger runtime.</summary>
+    public List<TriggerDef> Triggers { get; }
+
     public string? FilePath { get; set; }
 
     public bool IsDirty { get; set; }
 
-    public ushort Get(int x, int y) => IsInside(x, y) ? tiles[x, y] : (ushort)0;
+    public ushort Get(int x, int y) => IsInside(x, y) ? _tiles[x, y] : (ushort)0;
 
     public bool IsInside(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
     /// <summary>Writes a gid and flags the document dirty when the value actually changed.</summary>
     public bool Set(int x, int y, ushort gid)
     {
-        if (!IsInside(x, y) || tiles[x, y] == gid)
+        if (!IsInside(x, y) || _tiles[x, y] == gid)
         {
             return false;
         }
 
-        tiles[x, y] = gid;
+        _tiles[x, y] = gid;
         IsDirty = true;
         return true;
     }
@@ -195,7 +227,7 @@ public sealed class MapDocument(ushort[,] tiles, Version mapVersion)
             return false;
         }
 
-        var target = tiles[x, y];
+        var target = _tiles[x, y];
         if (target == gid)
         {
             return false;
@@ -208,12 +240,12 @@ public sealed class MapDocument(ushort[,] tiles, Version mapVersion)
         while (pending.Count > 0)
         {
             var (px, py) = pending.Pop();
-            if (!IsInside(px, py) || tiles[px, py] != target)
+            if (!IsInside(px, py) || _tiles[px, py] != target)
             {
                 continue;
             }
 
-            tiles[px, py] = gid;
+            _tiles[px, py] = gid;
             IsDirty = true;
             changed = true;
 

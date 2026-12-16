@@ -77,6 +77,50 @@
 	</ControlTheme>
 
 	<!-- ============================================================
+	     Primary button (the confirming action of a dialog)
+	     ============================================================ -->
+	<ControlTheme x:Key="PrimaryButton" TargetType="Button">
+		<Setter Property="Cursor" Value="Hand" />
+		<Setter Property="Background" Value="{StaticResource AccentBrush}" />
+		<Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+		<Setter Property="BorderBrush" Value="#9BDDFF" />
+		<Setter Property="Padding" Value="14,0" />
+		<Setter Property="Height" Value="34" />
+		<Setter Property="FontWeight" Value="SemiBold" />
+		<Setter Property="HorizontalContentAlignment" Value="Center" />
+		<Setter Property="VerticalContentAlignment" Value="Center" />
+		<Setter Property="Template">
+			<ControlTemplate>
+				<Border Name="Chrome"
+				        CornerRadius="8"
+				        Background="{TemplateBinding Background}"
+				        BorderBrush="{TemplateBinding BorderBrush}"
+				        BorderThickness="1">
+					<ContentPresenter Name="PART_ContentPresenter"
+					                  Content="{TemplateBinding Content}"
+					                  ContentTemplate="{TemplateBinding ContentTemplate}"
+					                  Margin="{TemplateBinding Padding}"
+					                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+					                  VerticalContentAlignment="Center" />
+				</Border>
+			</ControlTemplate>
+		</Setter>
+		<Style Selector="^:pointerover /template/ Border#Chrome">
+			<Setter Property="Background" Value="#7ACDFF" />
+			<Setter Property="BorderBrush" Value="#B5E6FF" />
+		</Style>
+		<Style Selector="^:pressed /template/ Border#Chrome">
+			<Setter Property="Background" Value="#3FA6F2" />
+		</Style>
+		<Style Selector="^:focus-visible /template/ Border#Chrome">
+			<Setter Property="BorderBrush" Value="#FFFFFF" />
+		</Style>
+		<Style Selector="^:disabled">
+			<Setter Property="Opacity" Value="0.45" />
+		</Style>
+	</ControlTheme>
+
+	<!-- ============================================================
 	     Flat row (recent-file entries, menu-like lists)
 	     ============================================================ -->
 	<ControlTheme x:Key="GhostRowButton" TargetType="Button">
