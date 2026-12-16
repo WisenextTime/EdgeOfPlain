@@ -118,6 +118,7 @@ public sealed class CommandRegistryTests : IDisposable
 
 		IconManager.Seal();
 		IconManager.Reset();
+		context.Return();
 	}
 
 	[Fact]
