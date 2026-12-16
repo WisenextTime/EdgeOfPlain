@@ -29,7 +29,7 @@ public enum TriggerMode
 }
 
 [TomlPolymorphic]
-public abstract class TriggerEventDef;
+public closed class TriggerEventDef;
 
 [ContentTypeName("mapStart")]
 public sealed class MapStartEventDef : TriggerEventDef;

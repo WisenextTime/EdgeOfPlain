@@ -6,6 +6,8 @@ using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using Zio;
 
 namespace EdgeOfPlain.Core.Framework.Mods;
@@ -20,6 +22,9 @@ public class ModContext : IDisposable
 	private readonly List<Type> _registeredCoreAppliers = [];
 	private readonly List<IQueueSystem> _registeredQueues = [];
 	private readonly List<IFrameSystem> _registeredFrameSystems = [];
+	private readonly List<Type> _registeredMapSchemaTypes = [];
+	private readonly List<Type> _registeredTriggerConditions = [];
+	private readonly List<Type> _registeredTriggerActions = [];
 	public bool IsDisposed { get; private set; }
 
 	public ModContext(Mod sourceMod)
@@ -46,6 +51,34 @@ public class ModContext : IDisposable
 
 		BlueprintManager.StageBinder(binder, SourceMod.ModInfo.Id);
 		_registeredTraitBinders.Add(typeof(TTrait));
+	}
+
+	public void AddMapSchemaType<T>()
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+		MapSchemaRegistry.RegisterType(typeof(T));
+		_registeredMapSchemaTypes.Add(typeof(T));
+	}
+
+	public void AddTriggerCondition<TDef>(ITriggerConditionCompiler<TDef> compiler)
+		where TDef : TriggerConditionDef
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(compiler);
+
+		TriggerConditionRegistry.Register(compiler);
+		_registeredTriggerConditions.Add(typeof(TDef));
+	}
+
+	public void AddTriggerAction<TDef>(ITriggerActionCompiler<TDef> compiler)
+		where TDef : TriggerActionDef
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(compiler);
+
+		TriggerActionRegistry.Register(compiler);
+		_registeredTriggerActions.Add(typeof(TDef));
 	}
 
 	public void AddGlobalComponent<T>(T component) where T : unmanaged
@@ -119,6 +152,15 @@ public class ModContext : IDisposable
 
 	internal void Return()
 	{
+		foreach (var conditionType in _registeredTriggerConditions)
+			TriggerConditionRegistry.TryUnregister(conditionType);
+
+		foreach (var actionType in _registeredTriggerActions)
+			TriggerActionRegistry.TryUnregister(actionType);
+
+		foreach (var schemaType in _registeredMapSchemaTypes)
+			MapSchemaRegistry.TryUnregister(schemaType);
+
 		foreach (var traitType in _registeredTraitBinders)
 			BlueprintManager.TryUnstageBinder(traitType);
 
@@ -154,6 +196,9 @@ public class ModContext : IDisposable
 		_registeredCoreAppliers.Clear();
 		_registeredQueues.Clear();
 		_registeredFrameSystems.Clear();
+		_registeredMapSchemaTypes.Clear();
+		_registeredTriggerConditions.Clear();
+		_registeredTriggerActions.Clear();
 	}
 
 	public void Dispose()

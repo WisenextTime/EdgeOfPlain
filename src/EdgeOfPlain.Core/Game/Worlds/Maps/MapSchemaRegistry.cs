@@ -21,19 +21,6 @@ public static class MapSchemaRegistry
 	];
 	private static int _version;
 
-	static MapSchemaRegistry()
-	{
-		RegisterType(typeof(PointRegionShapeDef));
-		RegisterType(typeof(RectRegionShapeDef));
-		RegisterType(typeof(CircleRegionShapeDef));
-		RegisterType(typeof(MapStartEventDef));
-		RegisterType(typeof(NeverEventDef));
-		RegisterType(typeof(VariableCompareConditionDef));
-		RegisterType(typeof(SpawnUnitActionDef));
-		RegisterType(typeof(SetVariableActionDef));
-		RegisterType(typeof(CallTriggerActionDef));
-	}
-
 	public static int Version => Volatile.Read(ref _version);
 
 	public static void RegisterType(Type t)
@@ -65,6 +52,32 @@ public static class MapSchemaRegistry
 			_byType.Add(t, typeName);
 			_byName.Add(typeName, t);
 			_types.Add(t);
+			Interlocked.Increment(ref _version);
+		}
+	}
+
+	internal static bool TryUnregister(Type t)
+	{
+		ArgumentNullException.ThrowIfNull(t);
+
+		lock (_gate)
+		{
+			if (!_byType.Remove(t, out var typeName)) return false;
+
+			_byName.Remove(typeName);
+			_types.Remove(t);
+			Interlocked.Increment(ref _version);
+			return true;
+		}
+	}
+
+	internal static void Reset()
+	{
+		lock (_gate)
+		{
+			_types.Clear();
+			_byName.Clear();
+			_byType.Clear();
 			Interlocked.Increment(ref _version);
 		}
 	}

@@ -5,6 +5,8 @@ using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Worlds.Triggers;
 
 namespace EdgeOfPlain.Core.Content;
 
@@ -25,6 +27,8 @@ public class Base : Mod
 
 	public override void InitMod(ModContext context)
 	{
+		RegisterTriggerSchema(context);
+
 		context.AddTraitBinder(new MovementTraitBinder());
 		context.AddTraitBinder(new BuildingTraitBinder());
 
@@ -40,5 +44,21 @@ public class Base : Mod
 		context.AddFrameSystem(movement);
 		
 		context.AddIcon("Textures/Icons/emoji");
+	}
+
+	internal static void RegisterTriggerSchema(ModContext context)
+	{
+		ArgumentNullException.ThrowIfNull(context);
+
+		context.AddMapSchemaType<PointRegionShapeDef>();
+		context.AddMapSchemaType<RectRegionShapeDef>();
+		context.AddMapSchemaType<CircleRegionShapeDef>();
+		context.AddMapSchemaType<MapStartEventDef>();
+		context.AddMapSchemaType<NeverEventDef>();
+
+		context.AddTriggerCondition<VariableCompareConditionDef>(new VariableCompareConditionCompiler());
+		context.AddTriggerAction<SpawnUnitActionDef>(new SpawnUnitActionCompiler());
+		context.AddTriggerAction<SetVariableActionDef>(new SetVariableActionCompiler());
+		context.AddTriggerAction<CallTriggerActionDef>(new CallTriggerActionCompiler());
 	}
 }

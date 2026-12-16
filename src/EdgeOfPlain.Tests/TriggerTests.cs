@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
+using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
@@ -21,7 +22,7 @@ using Xunit;
 namespace EdgeOfPlain.Tests;
 
 [Collection("ComponentManager")]
-public sealed class TriggerTests
+public sealed class TriggerTests : IDisposable
 {
 	static TriggerTests()
 	{
@@ -32,6 +33,18 @@ public sealed class TriggerTests
 	public TriggerTests()
 	{
 		TestBlueprints.ResetAndSeal();
+		ResetTriggerRegistries();
+		using var context = new ModContext(new Base());
+		Base.RegisterTriggerSchema(context);
+	}
+
+	public void Dispose() => ResetTriggerRegistries();
+
+	private static void ResetTriggerRegistries()
+	{
+		TriggerActionRegistry.Reset();
+		TriggerConditionRegistry.Reset();
+		MapSchemaRegistry.Reset();
 	}
 
 	private static EntityDef AddUnit(string id = "triggerUnit")
@@ -555,6 +568,69 @@ public sealed class TriggerTests
 		Assert.Empty(GameMap.Build(map).Program.Warnings);
 	}
 
+	[Fact]
+	public void CustomConditionAndActionCanBeRegisteredAtRuntime()
+	{
+		using var context = new ModContext(new Base());
+		context.AddTriggerCondition<ConstantConditionDef>(new ConstantConditionCompiler());
+		context.AddTriggerAction<SetBoolActionDef>(new SetBoolActionCompiler());
+
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "done", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(Trigger("custom", [new MapStartEventDef()],
+			[new SetBoolActionDef { Variable = "done", Value = true }],
+			conditions: [new ConstantConditionDef { Expected = true }]));
+		map.Triggers.Add(Trigger("blocked", [new MapStartEventDef()],
+			[new SetBoolActionDef { Variable = "done", Value = false }],
+			conditions: [new ConstantConditionDef { Expected = false }]));
+
+		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		Assert.Contains("type = \"constantCondition\"", toml);
+		Assert.Contains("type = \"setBool\"", toml);
+
+		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(restored));
+		core.Step();
+
+		Assert.True(world.Triggers.GetVariable(VariableIndex(world, "done")).AsBool);
+		Assert.Equal(1, world.Triggers.GetState(TriggerIndex(world, "custom")).FiredCount);
+		Assert.Equal(0, world.Triggers.GetState(TriggerIndex(world, "blocked")).FiredCount);
+	}
+
+	[Fact]
+	public void ModContextReturnsCustomTriggerRegistrations()
+	{
+		using var context = new ModContext(new Base());
+		context.AddTriggerCondition<ConstantConditionDef>(new ConstantConditionCompiler());
+		context.AddTriggerAction<SetBoolActionDef>(new SetBoolActionCompiler());
+		context.Return();
+
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "done", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(Trigger("custom", [new MapStartEventDef()],
+			[new SetBoolActionDef { Variable = "done", Value = true }],
+			conditions: [new ConstantConditionDef()]));
+
+		AssertBuildError(map, "不支持的 condition");
+		AssertBuildError(map, "不支持的 action");
+	}
+
+	[Fact]
+	public void ResettingRegistryClearsTriggerCompilers()
+	{
+		ResetTriggerRegistries();
+
+		var map = new Map(2, 2);
+		map.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(MapStart("check", [], conditions:
+		[
+			Compare("flag", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+		]));
+
+		AssertBuildError(map, "不支持的 condition");
+	}
+
 	private static void AssertBuildError(Map map, string expectedMessage)
 	{
 		var exception = Assert.Throws<MapException>(() => GameMap.Build(map));
@@ -622,5 +698,56 @@ public sealed class TriggerTests
 		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "parent")).FiredCount);
 		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "worker")).FiredCount);
 		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+	}
+
+	[ContentTypeName("constantCondition")]
+	public sealed class ConstantConditionDef : TriggerConditionDef
+	{
+		public bool Expected { get; set; } = true;
+	}
+
+	[ContentTypeName("setBool")]
+	public sealed class SetBoolActionDef : TriggerActionDef
+	{
+		public string Variable { get; set; } = string.Empty;
+
+		public bool Value { get; set; }
+	}
+
+	private sealed class ConstantConditionCompiler : ITriggerConditionCompiler<ConstantConditionDef>
+	{
+		public ITriggerCondition? Compile(ConstantConditionDef definition, TriggerCompileContext context)
+			=> new ConstantCondition(definition.Expected);
+	}
+
+	private sealed class ConstantCondition(bool expected) : ITriggerCondition
+	{
+		public bool Evaluate(in TriggerContext context) => expected;
+	}
+
+	private sealed class SetBoolActionCompiler : ITriggerActionCompiler<SetBoolActionDef>
+	{
+		public ITriggerAction? Compile(SetBoolActionDef definition, TriggerCompileContext context)
+		{
+			if (!context.TryGetVariable(definition.Variable, out var variable))
+			{
+				context.AddError($"{context.TriggerLabel} 的 setBool 引用了未定义变量 \"{definition.Variable}\"。");
+				return null;
+			}
+
+			if (variable.Type != TriggerVariableType.Bool)
+			{
+				context.AddError($"{context.TriggerLabel} 的 setBool 只能写入 bool 变量 \"{definition.Variable}\"。");
+				return null;
+			}
+
+			return new SetBoolAction(variable.Index, definition.Value);
+		}
+	}
+
+	private sealed class SetBoolAction(int variableIndex, bool value) : ITriggerAction
+	{
+		public void Execute(in TriggerContext context)
+			=> context.Runtime.SetVariable(variableIndex, TriggerValue.FromBool(value));
 	}
 }

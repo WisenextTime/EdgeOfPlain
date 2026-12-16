@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Exceptions;
-using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 
@@ -136,6 +134,18 @@ internal static class TriggerCompiler
 			if (def.Mode is not (TriggerMode.Repeatable or TriggerMode.Once))
 				errors.Add($"{label} 的 mode 无效。");
 
+			var compileContext = new TriggerCompileContext(
+				i,
+				label,
+				errors,
+				compiledVariables,
+				variablesById,
+				compiledRegions,
+				regionsById,
+				triggersById,
+				adjacency,
+				incomingCalls);
+
 			var events = new List<ITriggerEvent>();
 			var eventDefs = def.Events ?? new List<TriggerEventDef>();
 			if (eventDefs.Count == 0)
@@ -149,18 +159,11 @@ internal static class TriggerCompiler
 					continue;
 				}
 
-				switch (eventDef)
+				events.Add(eventDef switch
 				{
-					case MapStartEventDef:
-						events.Add(new MapStartEvent());
-						break;
-					case NeverEventDef:
-						events.Add(new NeverEvent());
-						break;
-					default:
-						errors.Add($"{label} 包含不支持的事件类型 \"{eventDef.GetType().Name}\"。");
-						break;
-				}
+					MapStartEventDef => new MapStartEvent(),
+					NeverEventDef => new NeverEvent(),
+				});
 			}
 
 			var conditions = new List<ITriggerCondition>();
@@ -173,46 +176,21 @@ internal static class TriggerCompiler
 					continue;
 				}
 
-				if (conditionDef is not VariableCompareConditionDef compare)
+				var errorCount = errors.Count;
+				if (!TriggerConditionRegistry.TryCompile(conditionDef, compileContext, out var condition))
 				{
 					errors.Add($"{label} 包含不支持的 condition 类型 \"{conditionDef.GetType().Name}\"。");
 					continue;
 				}
 
-				if (string.IsNullOrWhiteSpace(compare.Variable))
+				if (condition is null)
 				{
-					errors.Add($"{label} 的 variableCompare 缺少 variable。");
+					if (errors.Count == errorCount)
+						errors.Add($"{label} 的 condition 编译失败。");
 					continue;
 				}
 
-				if (!variablesById.TryGetValue(compare.Variable, out var variableIndex))
-				{
-					errors.Add($"{label} 的 variableCompare 引用了未定义变量 \"{compare.Variable}\"。");
-					continue;
-				}
-
-				if (!IsComparison(compare.Operator))
-				{
-					errors.Add($"{label} 的 variableCompare 运算符无效。");
-					continue;
-				}
-
-				var variableType = compiledVariables[variableIndex].Type;
-				if (variableType != compare.Value.Type)
-				{
-					errors.Add(
-						$"{label} 的 variableCompare 比较值类型与变量 \"{compare.Variable}\" 的类型不一致。");
-					continue;
-				}
-
-				if (variableType == TriggerVariableType.Bool &&
-				    compare.Operator is not (TriggerComparison.Equal or TriggerComparison.NotEqual))
-				{
-					errors.Add($"{label} 的 bool 变量 \"{compare.Variable}\" 只能使用 == 或 != 比较。");
-					continue;
-				}
-
-				conditions.Add(new VariableCompareCondition(variableIndex, compare.Operator, compare.Value));
+				conditions.Add(condition);
 			}
 
 			var actions = new List<ITriggerAction>();
@@ -225,88 +203,21 @@ internal static class TriggerCompiler
 					continue;
 				}
 
-				switch (actionDef)
+				var errorCount = errors.Count;
+				if (!TriggerActionRegistry.TryCompile(actionDef, compileContext, out var action))
 				{
-					case SpawnUnitActionDef spawn:
-						if (string.IsNullOrWhiteSpace(spawn.Entity))
-						{
-							errors.Add($"{label} 的 spawnUnit 缺少 entity。");
-							break;
-						}
-
-						var entity = ContentStore.Get<EntityDef>(spawn.Entity);
-						if (entity is null)
-						{
-							errors.Add($"{label} 的 spawnUnit 引用了未注册实体 \"{spawn.Entity}\"。");
-							break;
-						}
-
-						if (string.IsNullOrWhiteSpace(spawn.At))
-						{
-							errors.Add($"{label} 的 spawnUnit 缺少 at。");
-							break;
-						}
-
-						if (!regionsById.TryGetValue(spawn.At, out var regionIndex))
-						{
-							errors.Add($"{label} 的 spawnUnit 引用了未定义区域 \"{spawn.At}\"。");
-							break;
-						}
-
-						if (compiledRegions[regionIndex].Shape is not PointRegionShapeDef point)
-						{
-							errors.Add($"{label} 的 spawnUnit 区域 \"{spawn.At}\" 必须是 point 形状。");
-							break;
-						}
-
-						actions.Add(new SpawnUnitAction(entity, point.Position, spawn.Owner, spawn.Rotation));
-						break;
-
-					case SetVariableActionDef set:
-						if (string.IsNullOrWhiteSpace(set.Variable))
-						{
-							errors.Add($"{label} 的 setVariable 缺少 variable。");
-							break;
-						}
-
-						if (!variablesById.TryGetValue(set.Variable, out var variableIndex))
-						{
-							errors.Add($"{label} 的 setVariable 引用了未定义变量 \"{set.Variable}\"。");
-							break;
-						}
-
-						if (compiledVariables[variableIndex].Type != set.Value.Type)
-						{
-							errors.Add(
-								$"{label} 的 setVariable 值类型与变量 \"{set.Variable}\" 的类型不一致。");
-							break;
-						}
-
-						actions.Add(new SetVariableAction(variableIndex, set.Value));
-						break;
-
-					case CallTriggerActionDef call:
-						if (string.IsNullOrWhiteSpace(call.Trigger))
-						{
-							errors.Add($"{label} 的 callTrigger 缺少 trigger。");
-							break;
-						}
-
-						if (!triggersById.TryGetValue(call.Trigger, out var targetIndex))
-						{
-							errors.Add($"{label} 的 callTrigger 引用了未定义触发器 \"{call.Trigger}\"。");
-							break;
-						}
-
-						adjacency[i].Add(targetIndex);
-						incomingCalls[targetIndex]++;
-						actions.Add(new CallTriggerAction(targetIndex));
-						break;
-
-					default:
-						errors.Add($"{label} 包含不支持的 action 类型 \"{actionDef.GetType().Name}\"。");
-						break;
+					errors.Add($"{label} 包含不支持的 action 类型 \"{actionDef.GetType().Name}\"。");
+					continue;
 				}
+
+				if (action is null)
+				{
+					if (errors.Count == errorCount)
+						errors.Add($"{label} 的 action 编译失败。");
+					continue;
+				}
+
+				actions.Add(action);
 			}
 
 			compiledTriggers[i] = new CompiledTrigger(
@@ -369,40 +280,19 @@ internal static class TriggerCompiler
 
 	private static bool ValidateShape(RegionShapeDef shape, out string reason)
 	{
-		switch (shape)
+		reason = shape switch
 		{
-			case PointRegionShapeDef:
-				reason = string.Empty;
-				return true;
-			case RectRegionShapeDef rect:
-				if (rect.Size.X < Fixed64.Zero || rect.Size.Y < Fixed64.Zero)
-				{
-					reason = "矩形尺寸必须非负。";
-					return false;
-				}
-
-				reason = string.Empty;
-				return true;
-			case CircleRegionShapeDef circle:
-				if (circle.Radius < Fixed64.Zero)
-				{
-					reason = "圆形半径必须非负。";
-					return false;
-				}
-
-				reason = string.Empty;
-				return true;
-			default:
-				reason = "未知区域形状。";
-				return false;
-		}
+			PointRegionShapeDef => string.Empty,
+			RectRegionShapeDef rect => rect.Size.X < Fixed64.Zero || rect.Size.Y < Fixed64.Zero
+				? "矩形尺寸必须非负。"
+				: string.Empty,
+			CircleRegionShapeDef circle => circle.Radius < Fixed64.Zero
+				? "圆形半径必须非负。"
+				: string.Empty,
+		};
+		return reason.Length == 0;
 	}
 
 	private static bool IsVariableType(TriggerVariableType type)
 		=> type is TriggerVariableType.Bool or TriggerVariableType.Integer;
-
-	private static bool IsComparison(TriggerComparison comparison)
-		=> comparison is TriggerComparison.Equal or TriggerComparison.NotEqual or
-			TriggerComparison.Greater or TriggerComparison.GreaterOrEqual or
-			TriggerComparison.Less or TriggerComparison.LessOrEqual;
 }
