@@ -109,23 +109,16 @@ public sealed class TilesetDocument
 }
 
 /// <summary>An opened map: the tile grid, its tilesets and the file it came from.</summary>
-public sealed class MapDocument
+public sealed class MapDocument(ushort[,] tiles, Version mapVersion)
 {
-    private readonly ushort[,] _tiles;
 
-    public MapDocument(ushort[,] tiles, Version mapVersion)
-    {
-        _tiles = tiles;
-        MapVersion = mapVersion;
-    }
+    public ushort[,] Tiles => tiles;
 
-    public ushort[,] Tiles => _tiles;
+    public int Width => tiles.GetLength(0);
 
-    public int Width => _tiles.GetLength(0);
+    public int Height => tiles.GetLength(1);
 
-    public int Height => _tiles.GetLength(1);
-
-    public Version MapVersion { get; set; }
+    public Version MapVersion { get; set; } = mapVersion;
 
     /// <summary>
     /// The TOML table this map was loaded from. Saving uses it to update only the fields the
@@ -140,19 +133,19 @@ public sealed class MapDocument
 
     public bool IsDirty { get; set; }
 
-    public ushort Get(int x, int y) => IsInside(x, y) ? _tiles[x, y] : (ushort)0;
+    public ushort Get(int x, int y) => IsInside(x, y) ? tiles[x, y] : (ushort)0;
 
     public bool IsInside(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
     /// <summary>Writes a gid and flags the document dirty when the value actually changed.</summary>
     public bool Set(int x, int y, ushort gid)
     {
-        if (!IsInside(x, y) || _tiles[x, y] == gid)
+        if (!IsInside(x, y) || tiles[x, y] == gid)
         {
             return false;
         }
 
-        _tiles[x, y] = gid;
+        tiles[x, y] = gid;
         IsDirty = true;
         return true;
     }
@@ -202,7 +195,7 @@ public sealed class MapDocument
             return false;
         }
 
-        var target = _tiles[x, y];
+        var target = tiles[x, y];
         if (target == gid)
         {
             return false;
@@ -215,12 +208,12 @@ public sealed class MapDocument
         while (pending.Count > 0)
         {
             var (px, py) = pending.Pop();
-            if (!IsInside(px, py) || _tiles[px, py] != target)
+            if (!IsInside(px, py) || tiles[px, py] != target)
             {
                 continue;
             }
 
-            _tiles[px, py] = gid;
+            tiles[px, py] = gid;
             IsDirty = true;
             changed = true;
 

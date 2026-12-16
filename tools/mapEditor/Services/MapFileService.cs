@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using EdgeOfPlain.Core.Definitions.Worlds;
+using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
 using Tomlyn.Model;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
@@ -43,7 +42,7 @@ public static class MapFileService
             throw new InvalidDataException($"'{Path.GetFileName(fullPath)}' contains an empty tile grid.");
         }
 
-        var document = new MapDocument((ushort[,])tiles, map.MapVersion)
+        var document = new MapDocument(tiles, map.MapVersion)
         {
             FilePath = fullPath,
             SourceDocument = source,
