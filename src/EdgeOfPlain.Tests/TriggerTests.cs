@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
+using Arch.Core.Extensions;
 using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
@@ -523,6 +524,146 @@ public sealed class TriggerTests : IDisposable
 		Assert.True(world.Triggers.IsEnabled(multi));
 		Assert.Equal(1, world.Triggers.GetState(single).FiredCount);
 		Assert.False(world.Triggers.IsEnabled(single));
+	}
+
+	[Fact]
+	public void TomlRoundTripSupportsEveryTickAndRegionCrossingEvents()
+	{
+		var map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "area",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(100, 100) },
+		});
+		map.Triggers.Add(Trigger("timer", [new EveryTickEventDef { Tick = 5 }], []));
+		map.Triggers.Add(Trigger("enter", [new EnterEventDef { Region = "area" }], []));
+		map.Triggers.Add(Trigger("exit", [new ExitEventDef { Region = "area" }], []));
+
+		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		Assert.Contains("type = \"everyTick\"", toml);
+		Assert.Contains("tick = 5", toml);
+		Assert.Contains("type = \"enter\"", toml);
+		Assert.Contains("type = \"exit\"", toml);
+		Assert.Contains("region = \"area\"", toml);
+
+		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
+		Assert.Equal(3, restored.Triggers.Count);
+		Assert.Equal(5, Assert.IsType<EveryTickEventDef>(Assert.Single(restored.Triggers[0].Events)).Tick);
+		Assert.Equal("area", Assert.IsType<EnterEventDef>(Assert.Single(restored.Triggers[1].Events)).Region);
+		Assert.Equal("area", Assert.IsType<ExitEventDef>(Assert.Single(restored.Triggers[2].Events)).Region);
+		Assert.Equal(3, GameMap.Build(restored).Program.Triggers.Count);
+	}
+
+	[Fact]
+	public void EveryTickFiresOnFirstTickAndThenAtInterval()
+	{
+		var map = new Map(2, 2);
+		map.Triggers.Add(Trigger("everyTick", [new EveryTickEventDef { Tick = 1 }], []));
+		map.Triggers.Add(Trigger("everyThreeTicks", [new EveryTickEventDef { Tick = 3 }], []));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+
+		long Fired(string id) => world.Triggers.GetState(TriggerIndex(world, id)).FiredCount;
+
+		for (var tick = 1; tick <= 7; tick++)
+		{
+			core.Step();
+			Assert.Equal(tick, Fired("everyTick"));
+			Assert.Equal((tick - 1) / 3 + 1, Fired("everyThreeTicks"));
+		}
+	}
+
+	[Fact]
+	public void EnterAndExitFireOnlyOnTheCrossingTick()
+	{
+		var map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "area",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(50, 50) },
+		});
+		map.Variables.Add(new VariableDef { Id = "gate", InitialValue = TriggerValue.FromBool(false) });
+		map.Triggers.Add(Trigger("enter", [new EnterEventDef { Region = "area" }], []));
+		map.Triggers.Add(Trigger("exit", [new ExitEventDef { Region = "area" }], []));
+		map.Triggers.Add(Trigger("gated", [new EnterEventDef { Region = "area" }], [], conditions:
+		[
+			Compare("gate", TriggerComparison.Equal, TriggerValue.FromBool(true)),
+		]));
+
+		using var core = new GameCore();
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		var entity = world.World.Create(new TransformComponent
+		{
+			Position = P(-10, 10),
+			PreviousPosition = P(-10, 10),
+		});
+		world.Units.Register(entity);
+
+		void Move(int fromX, int fromY, int toX, int toY)
+		{
+			entity.Set(new TransformComponent
+			{
+				Position = P(toX, toY),
+				PreviousPosition = P(fromX, fromY),
+			});
+		}
+
+		long Fired(string id) => world.Triggers.GetState(TriggerIndex(world, id)).FiredCount;
+
+		world.Triggers.Step(world);
+		Assert.Equal(0, Fired("enter"));
+		Assert.Equal(0, Fired("exit"));
+
+		Move(-10, 10, 10, 10);
+		world.Triggers.Step(world);
+		Assert.Equal(1, Fired("enter"));
+		Assert.Equal(0, Fired("exit"));
+		Assert.Equal(0, Fired("gated"));
+
+		Move(10, 10, 20, 20);
+		world.Triggers.Step(world);
+		Assert.Equal(1, Fired("enter"));
+		Assert.Equal(0, Fired("exit"));
+
+		world.Triggers.SetVariable(VariableIndex(world, "gate"), TriggerValue.FromBool(true));
+		world.Triggers.Step(world);
+		Assert.Equal(0, Fired("gated"));
+
+		Move(20, 20, 60, 60);
+		world.Triggers.Step(world);
+		Assert.Equal(1, Fired("enter"));
+		Assert.Equal(1, Fired("exit"));
+		Assert.Equal(0, Fired("gated"));
+
+		Move(60, 60, 30, 30);
+		world.Triggers.Step(world);
+		Assert.Equal(2, Fired("enter"));
+		Assert.Equal(1, Fired("gated"));
+	}
+
+	[Fact]
+	public void BuildRejectsInvalidEventDefinitions()
+	{
+		var map = new Map(2, 2);
+		map.Triggers.Add(Trigger("timer", [new EveryTickEventDef { Tick = 0 }], []));
+		AssertBuildError(map, "必须为正整数");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(Trigger("enter", [new EnterEventDef()], []));
+		AssertBuildError(map, "缺少 region");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(Trigger("exit", [new ExitEventDef()], []));
+		AssertBuildError(map, "缺少 region");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(Trigger("enter", [new EnterEventDef { Region = "missing" }], []));
+		AssertBuildError(map, "未定义区域");
+
+		map = new Map(2, 2);
+		map.Triggers.Add(Trigger("exit", [new ExitEventDef { Region = "missing" }], []));
+		AssertBuildError(map, "未定义区域");
 	}
 
 	[Fact]

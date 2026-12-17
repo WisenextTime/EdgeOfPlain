@@ -10,6 +10,7 @@ namespace EdgeOfPlain.Core.Content.Triggers.Actions;
 public sealed class CallTriggerActionDef : TriggerActionDef
 {
 	[TomlRequired]
+	[MapReference(MapReferenceKind.Trigger)]
 	public string Trigger { get; set; } = string.Empty;
 }
 

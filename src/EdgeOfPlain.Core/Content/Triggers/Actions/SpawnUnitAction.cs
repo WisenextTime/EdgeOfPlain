@@ -14,9 +14,11 @@ namespace EdgeOfPlain.Core.Content.Triggers.Actions;
 public sealed class SpawnUnitActionDef : TriggerActionDef
 {
 	[TomlRequired]
+	[MapReference(MapReferenceKind.Entity)]
 	public string Entity { get; set; } = string.Empty;
 
 	[TomlRequired]
+	[MapReference(MapReferenceKind.PointRegion)]
 	public string At { get; set; } = string.Empty;
 
 	[TomlRequired]

@@ -141,12 +141,16 @@ internal static class TriggerCompiler
 
 			foreach (var eventDef in eventDefs)
 			{
-
-				events.Add(eventDef switch
+				ITriggerEvent? compiledEvent = eventDef switch
 				{
 					MapStartEventDef => new MapStartEvent(),
 					NeverEventDef => new NeverEvent(),
-				});
+					EveryTickEventDef everyTick => CompileEveryTickEvent(everyTick, compileContext),
+					EnterEventDef enter => CompileEnterEvent(enter, compileContext),
+					ExitEventDef exit => CompileExitEvent(exit, compileContext),
+				};
+
+				if (compiledEvent is not null) events.Add(compiledEvent);
 			}
 
 			var conditions = new List<ITriggerCondition>();
@@ -261,6 +265,50 @@ internal static class TriggerCompiler
 				"\n - " + string.Join("\n - ", errors));
 
 		return new TriggerProgram(compiledRegions, compiledTriggers, compiledVariables, [.. warnings]);
+	}
+
+	private static ITriggerEvent? CompileEveryTickEvent(
+		EveryTickEventDef definition,
+		TriggerCompileContext context)
+	{
+		if (definition.Tick <= 0)
+		{
+			context.AddError(BundlersManager.GetMessage(
+				"error-trigger-every-tick-invalid", ("trigger", context.TriggerLabel)));
+			return null;
+		}
+
+		return new EveryTickEvent(definition.Tick);
+	}
+
+	private static ITriggerEvent? CompileEnterEvent(EnterEventDef definition, TriggerCompileContext context)
+		=> CompileRegionCrossingEvent(definition.Region, true, context);
+
+	private static ITriggerEvent? CompileExitEvent(ExitEventDef definition, TriggerCompileContext context)
+		=> CompileRegionCrossingEvent(definition.Region, false, context);
+
+	private static ITriggerEvent? CompileRegionCrossingEvent(
+		string regionId,
+		bool entering,
+		TriggerCompileContext context)
+	{
+		var eventName = entering ? "enter" : "exit";
+		if (string.IsNullOrWhiteSpace(regionId))
+		{
+			context.AddError(BundlersManager.GetMessage(
+				$"error-trigger-{eventName}-missing-region", ("trigger", context.TriggerLabel)));
+			return null;
+		}
+
+		if (!context.TryGetRegion(regionId, out var region))
+		{
+			context.AddError(BundlersManager.GetMessage(
+				$"error-trigger-{eventName}-undefined-region",
+				("trigger", context.TriggerLabel), ("region", regionId)));
+			return null;
+		}
+
+		return entering ? new EnterEvent(region) : new ExitEvent(region);
 	}
 
 	private static bool ValidateShape(RegionShapeDef shape, out string reason)

@@ -36,6 +36,29 @@ public sealed class MapStartEventDef : TriggerEventDef;
 [ContentTypeName("never")]
 public sealed class NeverEventDef : TriggerEventDef;
 
+[ContentTypeName("everyTick")]
+public sealed class EveryTickEventDef : TriggerEventDef
+{
+	[TomlRequired]
+	public int Tick { get; set; }
+}
+
+[ContentTypeName("enter")]
+public sealed class EnterEventDef : TriggerEventDef
+{
+	[TomlRequired]
+	[MapReference(MapReferenceKind.Region)]
+	public string Region { get; set; } = string.Empty;
+}
+
+[ContentTypeName("exit")]
+public sealed class ExitEventDef : TriggerEventDef
+{
+	[TomlRequired]
+	[MapReference(MapReferenceKind.Region)]
+	public string Region { get; set; } = string.Empty;
+}
+
 [TomlPolymorphic]
 public abstract class TriggerConditionDef;
 

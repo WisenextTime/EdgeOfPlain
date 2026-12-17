@@ -33,6 +33,11 @@ error-trigger-mode-unknown = Unknown trigger mode "{ $value }". Expected 'repeat
 error-trigger-comparison-not-string = Trigger comparison operator must be a string.
 error-trigger-comparison-unknown = Unknown trigger comparison operator "{ $value }". Expected '==', '!=', '>', '>=', '<' or '<='.
 error-trigger-events-empty = { $trigger } must have at least one event.
+error-trigger-every-tick-invalid = { $trigger } everyTick tick must be positive.
+error-trigger-enter-missing-region = { $trigger } enter is missing region.
+error-trigger-enter-undefined-region = { $trigger } enter references undefined region "{ $region }".
+error-trigger-exit-missing-region = { $trigger } exit is missing region.
+error-trigger-exit-undefined-region = { $trigger } exit references undefined region "{ $region }".
 error-trigger-condition-unsupported = { $trigger } contains unsupported condition type "{ $type }".
 error-trigger-condition-compile-failed = { $trigger } failed to compile a condition.
 error-trigger-action-unsupported = { $trigger } contains unsupported action type "{ $type }".

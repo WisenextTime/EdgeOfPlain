@@ -33,6 +33,11 @@ error-trigger-mode-unknown = 未知的 trigger mode "{ $value }"，应为 "repea
 error-trigger-comparison-not-string = trigger 的比较运算符必须是字符串。
 error-trigger-comparison-unknown = 未知的 trigger 比较运算符 "{ $value }"，应为 "=="、"!="、">"、">="、"<" 或 "<="。
 error-trigger-events-empty = { $trigger } 至少需要一个事件。
+error-trigger-every-tick-invalid = { $trigger } 的 everyTick tick 必须为正整数。
+error-trigger-enter-missing-region = { $trigger } 的 enter 缺少 region。
+error-trigger-enter-undefined-region = { $trigger } 的 enter 引用了未定义区域 "{ $region }"。
+error-trigger-exit-missing-region = { $trigger } 的 exit 缺少 region。
+error-trigger-exit-undefined-region = { $trigger } 的 exit 引用了未定义区域 "{ $region }"。
 error-trigger-condition-unsupported = { $trigger } 包含不支持的 condition 类型 "{ $type }"。
 error-trigger-condition-compile-failed = { $trigger } 的 condition 编译失败。
 error-trigger-action-unsupported = { $trigger } 包含不支持的 action 类型 "{ $type }"。

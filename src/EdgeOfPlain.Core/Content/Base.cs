@@ -44,6 +44,9 @@ public class Base : Mod
 		context.AddMapSchemaType<CircleRegionShapeDef>();
 		context.AddMapSchemaType<MapStartEventDef>();
 		context.AddMapSchemaType<NeverEventDef>();
+		context.AddMapSchemaType<EveryTickEventDef>();
+		context.AddMapSchemaType<EnterEventDef>();
+		context.AddMapSchemaType<ExitEventDef>();
 
 		context.AddTriggerCondition(new VariableCompareConditionCompiler());
 		context.AddTriggerAction(new SpawnUnitActionCompiler());
