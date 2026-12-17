@@ -136,6 +136,8 @@
 				                     ShowRegions="{Binding ShowRegions}"
 				                     SelectedRegionId="{Binding TriggerLayer.SelectedRegionId}"
 				                     RegionsVersion="{Binding RegionsVersion}"
+				                     IsPlacingRegion="{Binding TriggerLayer.IsPlacingRegion}"
+				                     PendingRegionShapeKind="{Binding TriggerLayer.PendingRegionShapeKind}"
 				                     Zoom="{Binding Zoom, Mode=TwoWay}" />
 			</Border>
 

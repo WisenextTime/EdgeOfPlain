@@ -22,7 +22,7 @@ public partial class TriggerPanelView : UserControl
     private void OnAddRegionClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not TriggerLayerViewModel layer) return;
-        ShowOptions(button, TriggerTypeCatalog.GetRegionShapes(), option => layer.AddRegion(option.Discriminator), layer.UiScale);
+        ShowOptions(button, TriggerTypeCatalog.GetRegionShapes(), option => layer.BeginRegionPlacement(option.Discriminator), layer.UiScale);
     }
 
     private void OnAddEventClick(object? sender, RoutedEventArgs e)

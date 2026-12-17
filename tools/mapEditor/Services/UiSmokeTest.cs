@@ -157,12 +157,36 @@ public static class UiSmokeTest
             trigger.AddCondition();
             trigger.Conditions[0].Variable = "flag";
             trigger.AddAction("spawnUnit");
-            trigger.Actions[0].Entity = "testUnit";
-            trigger.Actions[0].At = "spawn";
+            var spawnAction = trigger.Actions[0];
+            var spawnEntity = spawnAction.Properties.Single(property => property.Name == "Entity");
+            var spawnAt = spawnAction.Properties.Single(property => property.Name == "At");
+            Check(
+                spawnEntity.IsReference && spawnEntity.ReferenceKind == MapReferenceKind.Entity
+                && spawnEntity.ReferenceOptions.Contains("testUnit"),
+                "spawn action entity is a dropdown of content entities");
+            Check(
+                spawnAt.IsReference && spawnAt.ReferenceKind == MapReferenceKind.PointRegion
+                && spawnAt.ReferenceOptions.Contains("spawn") && !spawnAt.ReferenceOptions.Contains("zone"),
+                "spawn action position is a dropdown of point regions only");
+            spawnEntity.ReferenceValue = "testUnit";
+            spawnAt.ReferenceValue = "spawn";
             trigger.AddAction("setVariable");
             trigger.Actions[1].Variable = "flag";
             trigger.Actions[1].BoolValue = true;
+            trigger.AddEvent(typeof(EnterEventDef));
+            var enterEvent = trigger.Events[^1];
+            var enterRegion = enterEvent.Properties.Single(property => property.Name == "Region");
+            Check(
+                enterRegion.IsReference && enterRegion.ReferenceKind == MapReferenceKind.Region
+                && enterRegion.ReferenceOptions.Contains("zone"),
+                "enter event region is a dropdown of all regions");
+            enterRegion.ReferenceValue = "zone";
             await SettleAsync();
+            var firstRegionCombo = window.GetVisualDescendants().OfType<ComboBox>()
+                .FirstOrDefault(combo => ReferenceEquals(combo.DataContext, enterRegion));
+            Check(
+                firstRegionCombo?.SelectedItem as string == "zone",
+                $"reference dropdown initially displays the selected region (actual {firstRegionCombo?.SelectedItem ?? "<null>"})");
 
             // Mod-defined condition/action types are what the add menus must list, and the generic
             // property editor must be able to edit their fields.
@@ -221,12 +245,30 @@ public static class UiSmokeTest
                 "a custom action gets the generic property editor");
             customAction.Properties.Single(property => property.Name == "Amount").NumberValue = 9m;
             customAction.Properties.Single(property => property.Name == "Message").TextValue = "hello";
+
+            trigger.AddAction("callTrigger");
+            var temporaryCall = trigger.Actions[^1];
+            var callTarget = temporaryCall.Properties.Single(property => property.Name == "Trigger");
+            Check(
+                callTarget.IsReference && callTarget.ReferenceKind == MapReferenceKind.Trigger
+                && callTarget.ReferenceOptions.Contains("start"),
+                "call trigger target is a dropdown of triggers");
+            trigger.RemoveAction(temporaryCall);
+
             trigger.AddEvent(typeof(NeverEventDef));
             Check(
-                trigger.Events.Count == 2
-                && trigger.Events[1].Def is NeverEventDef
-                && trigger.Events[1].Display == LocalizationService.Get("Trigger.Event.Never"),
+                trigger.Events.Count == 3
+                && trigger.Events[2].Def is NeverEventDef
+                && trigger.Events[2].Display == LocalizationService.Get("Trigger.Event.Never"),
                 "the event add method adds the type picked from the menu");
+
+            zone.Id = "zone_renamed";
+            Check(
+                enterRegion.ReferenceValue == "zone_renamed"
+                && enterRegion.ReferenceOptions.Contains("zone_renamed"),
+                "renaming a region updates reference fields and their options");
+            zone.Id = "zone";
+
             Check(!layer.HasIssues, $"custom types do not raise validation issues (actual {string.Join(" | ", layer.Issues)})");
             layer.Validate();
             Check(!layer.HasIssues, $"custom types pass validation (actual {string.Join(" | ", layer.Issues)})");
@@ -238,6 +280,11 @@ public static class UiSmokeTest
             Check(
                 !layer.HasIssues,
                 $"valid trigger layer reports no issues (actual {string.Join(" | ", layer.Issues)})");
+            var regionCombo = window.GetVisualDescendants().OfType<ComboBox>()
+                .FirstOrDefault(combo => ReferenceEquals(combo.DataContext, enterRegion));
+            Check(
+                regionCombo?.SelectedItem as string == "zone",
+                $"reference dropdown displays the selected region (actual {regionCombo?.SelectedItem ?? "<null>"})");
             var draftCanvas = window.GetVisualDescendants().OfType<TileCanvas>().FirstOrDefault();
             Check(
                 draftCanvas is not null && draftCanvas.SelectedRegionId == layer.SelectedRegionId
@@ -246,6 +293,43 @@ public static class UiSmokeTest
             Check(
                 draftCanvas is not null && draftCanvas.RegionsVersion > 0 && draftCanvas.ShowRegions,
                 "canvas receives the region overlay state");
+            layer.BeginRegionPlacement("rect");
+            await SettleAsync();
+            Check(
+                layer.IsPlacingRegion && layer.PendingRegionShapeKind == "rect"
+                && draftCanvas is not null && draftCanvas.IsPlacingRegion
+                && draftCanvas.PendingRegionShapeKind == "rect",
+                "choosing a region enters click-to-place mode on the canvas");
+            Render(window, Path.Combine(outputDirectory, "ui-region-placement.png"));
+            layer.PlaceRegionAt(320, 160);
+            var placedRegion = layer.Regions[^1];
+            var placedShape = placedRegion.Def.Shape as RectRegionShapeDef;
+            Check(
+                layer.Regions.Count == 3 && !layer.IsPlacingRegion
+                && placedShape is not null
+                && Math.Abs((double)(decimal)placedShape.Position.X - 288) < 0.001
+                && Math.Abs((double)(decimal)placedShape.Position.Y - 128) < 0.001
+                && Math.Abs((double)(decimal)placedShape.Size.X - 64) < 0.001
+                && Math.Abs((double)(decimal)placedShape.Size.Y - 64) < 0.001,
+                $"clicking the map creates a rectangle region centred on that point (count {layer.Regions.Count}, shape {placedRegion.Def.Shape}, position {placedShape?.Position}, size {placedShape?.Size}, placing {layer.IsPlacingRegion})");
+            var regionVersion = draftCanvas!.RegionsVersion;
+            layer.MoveRegion(placedRegion.Def.Id, 400, 200);
+            Check(
+                placedShape is not null
+                && Math.Abs((double)(decimal)placedShape.Position.X - 400) < 0.001
+                && Math.Abs((double)(decimal)placedShape.Position.Y - 200) < 0.001
+                && draftCanvas.RegionsVersion > regionVersion,
+                $"dragging a region moves its position and repaints the overlay (position {placedShape?.Position}, version {regionVersion}->{draftCanvas.RegionsVersion})");
+            layer.BeginRegionPlacement("circle");
+            layer.CancelRegionPlacementCommand.Execute(null);
+            Check(
+                !layer.IsPlacingRegion && layer.PendingRegionShapeKind == "point"
+                && !draftCanvas.IsPlacingRegion,
+                "cancelling region placement leaves the mode");
+            layer.RemoveRegionCommand.Execute(null);
+            Check(
+                layer.Regions.Count == 2 && layer.SelectedRegionId == "zone",
+                "removing the temporary placed region restores the region list");
             layer.SetSectionCommand.Execute("Triggers");
             await SettleAsync();
             Render(window, Path.Combine(outputDirectory, "ui-trigger.png"));
@@ -268,9 +352,10 @@ public static class UiSmokeTest
             var reloadedTrigger = reloaded.Triggers.SingleOrDefault();
             Check(
                 reloadedTrigger is { Id: "start", Mode: TriggerMode.Once, Enabled: true }
-                && reloadedTrigger.Events.Count == 2
+                && reloadedTrigger.Events.Count == 3
                 && reloadedTrigger.Events[0] is MapStartEventDef
-                && reloadedTrigger.Events[1] is NeverEventDef
+                && reloadedTrigger.Events[1] is EnterEventDef { Region: "zone" }
+                && reloadedTrigger.Events[2] is NeverEventDef
                 && reloadedTrigger.Conditions.Count == 2
                 && reloadedTrigger.Conditions[0] is VariableCompareConditionDef { Variable: "flag" }
                 && reloadedTrigger.Conditions[1] is TestCounterConditionDef { Threshold: 7, Label: "custom", Flag: true }

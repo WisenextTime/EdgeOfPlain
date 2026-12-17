@@ -129,7 +129,10 @@
 	<sys:String x:Key="Trigger.Position">Position</sys:String>
 	<sys:String x:Key="Trigger.Size">Size</sys:String>
 	<sys:String x:Key="Trigger.Radius">Radius</sys:String>
-	<sys:String x:Key="Trigger.UnitsHint">Coordinates and sizes use world units.</sys:String>
+	<sys:String x:Key="Trigger.Region">Region</sys:String>
+	<sys:String x:Key="Trigger.UnitsHint">Coordinates and sizes use world units. Drag regions on the map to move them.</sys:String>
+	<sys:String x:Key="Trigger.PlacementHint">Click the map to place the new region. Right-click or press Esc to cancel.</sys:String>
+	<sys:String x:Key="Trigger.CancelPlacement">Cancel placement</sys:String>
 	<sys:String x:Key="Trigger.Type">Type</sys:String>
 	<sys:String x:Key="Trigger.Variable">Variable</sys:String>
 	<sys:String x:Key="Trigger.Operator">Operator</sys:String>
@@ -152,6 +155,9 @@
 	<sys:String x:Key="Trigger.IssuesTitle">Issues ({0})</sys:String>
 	<sys:String x:Key="Trigger.Event.MapStart">Map start</sys:String>
 	<sys:String x:Key="Trigger.Event.Never">Never</sys:String>
+	<sys:String x:Key="Trigger.Event.EveryTick">Every tick</sys:String>
+	<sys:String x:Key="Trigger.Event.Enter">Enter region</sys:String>
+	<sys:String x:Key="Trigger.Event.Exit">Exit region</sys:String>
 	<sys:String x:Key="Trigger.Action.SpawnUnit">Spawn unit</sys:String>
 	<sys:String x:Key="Trigger.Action.SetVariable">Set variable</sys:String>
 	<sys:String x:Key="Trigger.Action.CallTrigger">Call trigger</sys:String>

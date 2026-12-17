@@ -8,6 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
@@ -205,6 +207,20 @@ public sealed class RegionItemViewModel(TriggerLayerViewModel layer, RegionDef d
     {
         OnPropertyChanged(nameof(Display));
         OnPropertyChanged(nameof(Detail));
+    }
+
+    /// <summary>Moves the region's anchor (or centre, for circles) to a new world position.</summary>
+    public void MoveTo(double x, double y)
+    {
+        var target = new Vector2d((Fixed64)Math.Round((decimal)x, 2), (Fixed64)Math.Round((decimal)y, 2));
+        var position = Position;
+        if ((decimal)position.X == (decimal)target.X && (decimal)position.Y == (decimal)target.Y)
+        {
+            return;
+        }
+
+        SetPosition(target);
+        NotifyGeometry();
     }
 
     private Vector2d Position => Def.Shape switch
@@ -633,7 +649,7 @@ public sealed partial class EventItemViewModel : TriggerEditorItemViewModel
         Def = def;
         if (def is not MapStartEventDef and not NeverEventDef)
         {
-            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited))
+            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited, Layer.GetReferenceOptions))
             {
                 Properties.Add(property);
             }
@@ -675,7 +691,7 @@ public sealed partial class ConditionItemViewModel : TriggerEditorItemViewModel
         Def = def;
         if (def is not VariableCompareConditionDef)
         {
-            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited))
+            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited, Layer.GetReferenceOptions))
             {
                 Properties.Add(property);
             }
@@ -830,9 +846,9 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
     {
         _owner = owner;
         Def = def;
-        if (def is not (SpawnUnitActionDef or SetVariableActionDef or CallTriggerActionDef))
+        if (def is not SetVariableActionDef)
         {
-            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited))
+            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited, Layer.GetReferenceOptions))
             {
                 Properties.Add(property);
             }
@@ -855,70 +871,6 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
 
     public bool HasProperties => Properties.Count > 0;
 
-    public string Entity
-    {
-        get => Def is SpawnUnitActionDef spawn ? spawn.Entity : string.Empty;
-        set
-        {
-            if (Def is not SpawnUnitActionDef spawn || spawn.Entity == value)
-            {
-                return;
-            }
-
-            spawn.Entity = value ?? string.Empty;
-            OnPropertyChanged();
-            Layer.OnRowEdited();
-        }
-    }
-
-    public string At
-    {
-        get => Def is SpawnUnitActionDef spawn ? spawn.At : string.Empty;
-        set
-        {
-            if (Def is not SpawnUnitActionDef spawn || spawn.At == value)
-            {
-                return;
-            }
-
-            spawn.At = value ?? string.Empty;
-            OnPropertyChanged();
-            Layer.OnRowEdited();
-        }
-    }
-
-    public decimal? Owner
-    {
-        get => Def is SpawnUnitActionDef spawn ? spawn.Owner : 0m;
-        set
-        {
-            if (Def is not SpawnUnitActionDef spawn || value is null)
-            {
-                return;
-            }
-
-            spawn.Owner = (int)Math.Clamp(value.Value, int.MinValue, int.MaxValue);
-            OnPropertyChanged();
-            Layer.OnRowEdited();
-        }
-    }
-
-    public decimal? Rotation
-    {
-        get => Def is SpawnUnitActionDef spawn ? (decimal)spawn.Rotation : 0m;
-        set
-        {
-            if (Def is not SpawnUnitActionDef spawn || value is null)
-            {
-                return;
-            }
-
-            spawn.Rotation = (Fixed64)value.Value;
-            OnPropertyChanged();
-            Layer.OnRowEdited();
-        }
-    }
-
     public string Variable
     {
         get => Def is SetVariableActionDef action ? action.Variable : string.Empty;
@@ -932,22 +884,6 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
             action.Variable = value ?? string.Empty;
             OnPropertyChanged();
             NormalizeValue();
-            Layer.OnRowEdited();
-        }
-    }
-
-    public string Trigger
-    {
-        get => Def is CallTriggerActionDef call ? call.Trigger : string.Empty;
-        set
-        {
-            if (Def is not CallTriggerActionDef call || call.Trigger == value)
-            {
-                return;
-            }
-
-            call.Trigger = value ?? string.Empty;
-            OnPropertyChanged();
             Layer.OnRowEdited();
         }
     }
@@ -1007,30 +943,12 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
         }
     }
 
-    public void SetAtFromRename(string id)
-    {
-        if (Def is SpawnUnitActionDef spawn)
-        {
-            spawn.At = id;
-            OnPropertyChanged(nameof(At));
-        }
-    }
-
     public void SetVariableFromRename(string id)
     {
         if (Def is SetVariableActionDef action)
         {
             action.Variable = id;
             OnPropertyChanged(nameof(Variable));
-        }
-    }
-
-    public void SetTriggerFromRename(string id)
-    {
-        if (Def is CallTriggerActionDef call)
-        {
-            call.Trigger = id;
-            OnPropertyChanged(nameof(Trigger));
         }
     }
 
@@ -1098,6 +1016,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         RebuildRegionOptions();
         RebuildVariableOptions();
         RebuildTriggerOptions();
+        RefreshReferenceProperties();
         RebuildLabels();
 
         SelectedRegion = Regions.FirstOrDefault();
@@ -1145,6 +1064,14 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     [ObservableProperty]
     public partial TriggerItemViewModel? SelectedTrigger { get; set; }
 
+    /// <summary>True while the next left click on the map places a new region.</summary>
+    [ObservableProperty]
+    public partial bool IsPlacingRegion { get; set; }
+
+    /// <summary>Shape kind of the region waiting to be placed: point, rect or circle.</summary>
+    [ObservableProperty]
+    public partial string PendingRegionShapeKind { get; set; } = "point";
+
     public bool IsRegionsSection => SelectedSection == TriggerPanelSection.Regions;
 
     public bool IsVariablesSection => SelectedSection == TriggerPanelSection.Variables;
@@ -1187,6 +1114,15 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
 
         return null;
     }
+
+    public IReadOnlyList<string> GetReferenceOptions(MapReferenceKind kind) => kind switch
+    {
+        MapReferenceKind.Region => RegionIds,
+        MapReferenceKind.PointRegion => PointRegionIds,
+        MapReferenceKind.Trigger => TriggerIds,
+        MapReferenceKind.Entity => ListEntityReferences(),
+        _ => Array.Empty<string>(),
+    };
 
     public VariableDef? FirstVariable() => Document.Variables.FirstOrDefault();
 
@@ -1254,12 +1190,88 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
 
     public void AddRegion(string? shapeKind)
     {
-        RegionShapeDef shape = shapeKind switch
+        IsPlacingRegion = false;
+        AddRegionWithShape(CreateRegionShape(NormalizeShapeKind(shapeKind), 0, 0));
+    }
+
+    /// <summary>Starts click-to-place mode; the canvas calls <see cref="PlaceRegionAt"/> on click.</summary>
+    public void BeginRegionPlacement(string? shapeKind)
+    {
+        PendingRegionShapeKind = NormalizeShapeKind(shapeKind);
+        SelectedSection = TriggerPanelSection.Regions;
+        IsPlacingRegion = true;
+    }
+
+    [RelayCommand]
+    public void CancelRegionPlacement()
+    {
+        IsPlacingRegion = false;
+        PendingRegionShapeKind = "point";
+    }
+
+    /// <summary>Creates the pending region centred on the clicked world position.</summary>
+    public void PlaceRegionAt(double x, double y)
+    {
+        var shape = CreateRegionShape(PendingRegionShapeKind, x, y);
+        IsPlacingRegion = false;
+        PendingRegionShapeKind = "point";
+        AddRegionWithShape(shape);
+    }
+
+    public void SelectRegion(string? id)
+    {
+        if (string.IsNullOrEmpty(id))
         {
-            "rect" => new RectRegionShapeDef { Size = new Vector2d((Fixed64)64, (Fixed64)64) },
-            "circle" => new CircleRegionShapeDef { Radius = (Fixed64)64 },
-            _ => new PointRegionShapeDef(),
+            return;
+        }
+
+        var item = Regions.FirstOrDefault(region => string.Equals(region.Def.Id, id, StringComparison.Ordinal));
+        if (item is null)
+        {
+            return;
+        }
+
+        SelectedSection = TriggerPanelSection.Regions;
+        SelectedRegion = item;
+    }
+
+    public void MoveRegion(string? id, double x, double y)
+    {
+        if (string.IsNullOrEmpty(id))
+        {
+            return;
+        }
+
+        Regions.FirstOrDefault(region => string.Equals(region.Def.Id, id, StringComparison.Ordinal))
+            ?.MoveTo(x, y);
+    }
+
+    private static string NormalizeShapeKind(string? shapeKind) => shapeKind switch
+    {
+        "rect" => "rect",
+        "circle" => "circle",
+        _ => "point",
+    };
+
+    private static RegionShapeDef CreateRegionShape(string shapeKind, double x, double y)
+    {
+        var point = new Vector2d(
+            (Fixed64)Math.Round((decimal)x, 2),
+            (Fixed64)Math.Round((decimal)y, 2));
+        return shapeKind switch
+        {
+            "rect" => new RectRegionShapeDef
+            {
+                Position = point - new Vector2d((Fixed64)32, (Fixed64)32),
+                Size = new Vector2d((Fixed64)64, (Fixed64)64),
+            },
+            "circle" => new CircleRegionShapeDef { Position = point, Radius = (Fixed64)64 },
+            _ => new PointRegionShapeDef { Position = point },
         };
+    }
+
+    private void AddRegionWithShape(RegionShapeDef shape)
+    {
         var def = new RegionDef
         {
             Id = NextId("region", Document.Regions.Select(region => region.Id)),
@@ -1269,6 +1281,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         var item = new RegionItemViewModel(this, def);
         Regions.Add(item);
         RebuildRegionOptions();
+        RefreshReferenceProperties();
         SelectedSection = TriggerPanelSection.Regions;
         SelectedRegion = item;
         OnPropertyChanged(nameof(RegionsSummary));
@@ -1288,6 +1301,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         Document.Regions.Remove(item.Def);
         Regions.Remove(item);
         RebuildRegionOptions();
+        RefreshReferenceProperties();
         SelectedRegion = Regions.Count == 0 ? null : Regions[Math.Min(index, Regions.Count - 1)];
         OnPropertyChanged(nameof(RegionsSummary));
         Touch(regionsChanged: true);
@@ -1341,6 +1355,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         var item = new TriggerItemViewModel(this, def);
         Triggers.Add(item);
         RebuildTriggerOptions();
+        RefreshReferenceProperties();
         SelectedSection = TriggerPanelSection.Triggers;
         SelectedTrigger = item;
         OnPropertyChanged(nameof(TriggersSummary));
@@ -1360,6 +1375,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         Document.Triggers.Remove(item.Def);
         Triggers.Remove(item);
         RebuildTriggerOptions();
+        RefreshReferenceProperties();
         SelectedTrigger = Triggers.Count == 0 ? null : Triggers[Math.Min(index, Triggers.Count - 1)];
         OnPropertyChanged(nameof(TriggersSummary));
         Touch();
@@ -1369,19 +1385,12 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     {
         if (!string.IsNullOrEmpty(oldId))
         {
-            foreach (var trigger in Triggers)
-            {
-                foreach (var action in trigger.Actions)
-                {
-                    if (action.IsSpawnUnit && action.At == oldId)
-                    {
-                        action.SetAtFromRename(newId);
-                    }
-                }
-            }
+            RenameReferences(MapReferenceKind.Region, oldId, newId);
+            RenameReferences(MapReferenceKind.PointRegion, oldId, newId);
         }
 
         RebuildRegionOptions();
+        RefreshReferenceProperties();
         if (ReferenceEquals(item, SelectedRegion))
         {
             OnPropertyChanged(nameof(SelectedRegionId));
@@ -1394,6 +1403,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     public void OnRegionShapeChanged(RegionItemViewModel item)
     {
         RebuildRegionOptions();
+        RefreshReferenceProperties();
         item.RefreshLocalization();
         Touch(regionsChanged: true);
     }
@@ -1456,19 +1466,11 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     {
         if (!string.IsNullOrEmpty(oldId))
         {
-            foreach (var trigger in Triggers)
-            {
-                foreach (var action in trigger.Actions)
-                {
-                    if (action.IsCallTrigger && action.Trigger == oldId)
-                    {
-                        action.SetTriggerFromRename(newId);
-                    }
-                }
-            }
+            RenameReferences(MapReferenceKind.Trigger, oldId, newId);
         }
 
         RebuildTriggerOptions();
+        RefreshReferenceProperties();
         item.RefreshLocalization();
         Touch();
     }
@@ -1508,6 +1510,10 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsRegionsSection));
         OnPropertyChanged(nameof(IsVariablesSection));
         OnPropertyChanged(nameof(IsTriggersSection));
+        if (value != TriggerPanelSection.Regions && IsPlacingRegion)
+        {
+            CancelRegionPlacement();
+        }
     }
 
     private static string NextId(string prefix, IEnumerable<string> existing)
@@ -1539,6 +1545,66 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     private void RebuildTriggerOptions()
     {
         Sync(TriggerIds, Document.Triggers.Select(trigger => trigger.Id));
+    }
+
+    private void RenameReferences(MapReferenceKind kind, string oldId, string newId)
+    {
+        foreach (var property in AllReferenceProperties())
+        {
+            property.RenameReference(kind, oldId, newId);
+        }
+    }
+
+    private void RefreshReferenceProperties()
+    {
+        foreach (var property in AllReferenceProperties())
+        {
+            property.RefreshReferenceOptions();
+        }
+    }
+
+    private IEnumerable<DefPropertyViewModel> AllReferenceProperties()
+    {
+        foreach (var trigger in Triggers)
+        {
+            foreach (var context in trigger.Events)
+            {
+                foreach (var property in context.Properties)
+                {
+                    yield return property;
+                }
+            }
+
+            foreach (var condition in trigger.Conditions)
+            {
+                foreach (var property in condition.Properties)
+                {
+                    yield return property;
+                }
+            }
+
+            foreach (var action in trigger.Actions)
+            {
+                foreach (var property in action.Properties)
+                {
+                    yield return property;
+                }
+            }
+        }
+    }
+
+    private static IReadOnlyList<string> ListEntityReferences()
+    {
+        var definitions = ContentStore.All<EntityDef>()
+            .OrderBy(definition => definition.FullId, StringComparer.Ordinal)
+            .ToList();
+        var counts = definitions
+            .GroupBy(definition => definition.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+        return definitions
+            .Select(definition => counts[definition.Id] == 1 ? definition.Id : definition.FullId)
+            .ToList();
     }
 
     private void RebuildLabels()

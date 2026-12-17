@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
+using EdgeOfPlain.MapEditor.ViewModels;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.Services;
@@ -197,6 +199,7 @@ public static class MapSelfTest
         failures += RunUnknownFields();
         failures += RunTriggerLayer();
         failures += RunTriggerCompatibility();
+        failures += RunReferenceMetadata();
 
         Console.WriteLine(failures == 0 ? "tools     : OK" : $"tools     : {failures} failure(s)");
         return failures == 0 ? 0 : 1;
@@ -464,6 +467,71 @@ public static class MapSelfTest
                 // Leftover scratch files are harmless.
             }
         }
+
+        return failures;
+    }
+
+    private static int RunReferenceMetadata()
+    {
+        var failures = 0;
+
+        void Check(string name, bool ok)
+        {
+            if (!ok)
+            {
+                failures++;
+            }
+
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL"),-4} {name}");
+        }
+
+        static bool HasReference(Type type, string propertyName, MapReferenceKind? expected)
+        {
+            var attribute = type.GetProperty(propertyName)?.GetCustomAttribute<MapReferenceAttribute>();
+            return expected is null ? attribute is null : attribute?.Kind == expected;
+        }
+
+        Check("enter event region is a map reference",
+            HasReference(typeof(EnterEventDef), nameof(EnterEventDef.Region), MapReferenceKind.Region));
+        Check("exit event region is a map reference",
+            HasReference(typeof(ExitEventDef), nameof(ExitEventDef.Region), MapReferenceKind.Region));
+        Check("spawn entity is a map reference",
+            HasReference(typeof(SpawnUnitActionDef), nameof(SpawnUnitActionDef.Entity), MapReferenceKind.Entity));
+        Check("spawn position is a point region reference",
+            HasReference(typeof(SpawnUnitActionDef), nameof(SpawnUnitActionDef.At), MapReferenceKind.PointRegion));
+        Check("call trigger target is a map reference",
+            HasReference(typeof(CallTriggerActionDef), nameof(CallTriggerActionDef.Trigger), MapReferenceKind.Trigger));
+        Check("plain string fields stay text fields",
+            HasReference(typeof(SetVariableActionDef), nameof(SetVariableActionDef.Variable), null)
+            && HasReference(typeof(VariableCompareConditionDef), nameof(VariableCompareConditionDef.Variable), null));
+
+        var options = new Dictionary<MapReferenceKind, IReadOnlyList<string>>
+        {
+            [MapReferenceKind.Entity] = ["testUnit", "otherUnit"],
+            [MapReferenceKind.PointRegion] = ["spawn"],
+            [MapReferenceKind.Region] = ["spawn", "zone"],
+            [MapReferenceKind.Trigger] = ["next"],
+        };
+        var spawn = new SpawnUnitActionDef();
+        var properties = DefPropertyViewModel.ForTarget(spawn, () => { }, kind => options[kind]);
+        var entity = properties.Single(property => property.Name == "Entity");
+        var at = properties.Single(property => property.Name == "At");
+        Check("entity property becomes a reference editor",
+            entity.IsReference && entity.ReferenceKind == MapReferenceKind.Entity
+            && entity.ReferenceOptions.Contains("testUnit") && !entity.ReferenceOptions.Contains("spawn"));
+        Check("point region property only offers point regions",
+            at.IsReference && at.ReferenceKind == MapReferenceKind.PointRegion
+            && at.ReferenceOptions.Contains("spawn") && !at.ReferenceOptions.Contains("zone"));
+        Check("reference editors start with an empty choice",
+            entity.ReferenceOptions.Count > 0 && entity.ReferenceOptions[0] == string.Empty);
+
+        entity.ReferenceValue = "testUnit";
+        at.ReferenceValue = "spawn";
+        Check("reference editors write back to the definition",
+            spawn.Entity == "testUnit" && spawn.At == "spawn");
+        at.RenameReference(MapReferenceKind.PointRegion, "spawn", "spawn2");
+        Check("renaming a region updates matching references",
+            spawn.At == "spawn2" && at.ReferenceValue == "spawn2");
 
         return failures;
     }

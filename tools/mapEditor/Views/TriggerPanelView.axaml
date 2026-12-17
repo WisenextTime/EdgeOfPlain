@@ -48,9 +48,11 @@
 	<UserControl.Resources>
 		<DataTemplate x:Key="DefPropertyTemplate" x:DataType="vm:DefPropertyViewModel">
 			<Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,2,0,0">
-				<TextBlock Classes="field" Text="{Binding Name}" MaxWidth="96" TextTrimming="CharacterEllipsis"/>
+				<TextBlock Classes="field" Text="{Binding Label}" MaxWidth="96" TextTrimming="CharacterEllipsis"/>
 				<Grid Grid.Column="1">
 					<TextBox Text="{Binding TextValue, Mode=TwoWay}" IsVisible="{Binding IsText}"/>
+					<ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ReferenceOptions}"
+					          SelectedItem="{Binding ReferenceValue, Mode=TwoWay}" IsVisible="{Binding IsReference}"/>
 					<CheckBox IsChecked="{Binding BoolValue, Mode=TwoWay}" IsVisible="{Binding IsBool}" MinWidth="0"/>
 					<NumericUpDown Value="{Binding NumberValue, Mode=TwoWay}" FormatString="0.##" Increment="1"
 					               Minimum="-1000000000" Maximum="1000000000"
@@ -102,7 +104,7 @@
 
 			<Grid Grid.Row="2">
 				<!-- Regions -->
-				<Grid IsVisible="{Binding IsRegionsSection}" RowDefinitions="Auto,Auto,*">
+				<Grid IsVisible="{Binding IsRegionsSection}" RowDefinitions="Auto,Auto,Auto,*">
 					<Grid ColumnDefinitions="*,Auto,Auto" Margin="14,0,10,6">
 						<TextBlock Classes="meta" Text="{Binding RegionsSummary}" VerticalAlignment="Center"/>
 						<Button Grid.Column="1" Theme="{StaticResource ToolButton}" Classes="row"
@@ -112,7 +114,23 @@
 						        Content="{DynamicResource Trigger.Remove}"
 						        Command="{Binding RemoveRegionCommand}"/>
 					</Grid>
-					<ListBox Grid.Row="1" Classes="tight" MaxHeight="170" Margin="6,0,6,6"
+					<Border Grid.Row="1" IsVisible="{Binding IsPlacingRegion}"
+					        Margin="10,0,10,8" Padding="10,8"
+					        CornerRadius="4"
+					        Background="{StaticResource AccentSoftBrush}"
+					        BorderBrush="{StaticResource AccentBrush}"
+					        BorderThickness="1">
+						<StackPanel Spacing="6">
+							<TextBlock Text="{DynamicResource Trigger.PlacementHint}"
+							           TextWrapping="Wrap" FontSize="11"
+							           Foreground="{StaticResource TextPrimaryBrush}"/>
+							<Button Theme="{StaticResource ToolButton}" Classes="row"
+							        HorizontalAlignment="Left"
+							        Content="{DynamicResource Trigger.CancelPlacement}"
+							        Command="{Binding CancelRegionPlacementCommand}"/>
+						</StackPanel>
+					</Border>
+					<ListBox Grid.Row="2" Classes="tight" MaxHeight="170" Margin="6,0,6,6"
 					         ItemsSource="{Binding Regions}"
 					         SelectedItem="{Binding SelectedRegion, Mode=TwoWay}">
 						<ListBox.ItemTemplate>
@@ -124,7 +142,7 @@
 							</DataTemplate>
 						</ListBox.ItemTemplate>
 					</ListBox>
-					<ScrollViewer Grid.Row="2" IsVisible="{Binding HasSelectedRegion}">
+					<ScrollViewer Grid.Row="3" IsVisible="{Binding HasSelectedRegion}">
 						<ContentControl Content="{Binding SelectedRegion}">
 							<ContentControl.ContentTemplate>
 								<DataTemplate x:DataType="vm:RegionItemViewModel">
@@ -343,27 +361,6 @@
 																        Content="×" Command="{Binding RemoveCommand}"/>
 															</Grid>
 
-															<StackPanel Spacing="6" IsVisible="{Binding IsSpawnUnit}">
-																<Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-																	<TextBlock Classes="field" Text="{DynamicResource Trigger.Entity}"/>
-																	<TextBox Grid.Column="1" Text="{Binding Entity, Mode=TwoWay}"/>
-																</Grid>
-																<Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-																	<TextBlock Classes="field" Text="{DynamicResource Trigger.At}"/>
-																	<AutoCompleteBox Grid.Column="1" Text="{Binding At, Mode=TwoWay}"
-																	                 ItemsSource="{Binding Layer.PointRegionIds}"
-																	                 FilterMode="Contains"/>
-																</Grid>
-																<Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
-																	<TextBlock Classes="field" Text="{DynamicResource Trigger.Owner}"/>
-																	<NumericUpDown Grid.Column="1" Value="{Binding Owner, Mode=TwoWay}" FormatString="0"
-																	               Increment="1" Minimum="-1000000" Maximum="1000000"/>
-																	<TextBlock Grid.Column="2" Classes="field" Text="{DynamicResource Trigger.Rotation}"/>
-																	<NumericUpDown Grid.Column="3" Value="{Binding Rotation, Mode=TwoWay}" FormatString="0.##"
-																	               Increment="1" Minimum="-1000000" Maximum="1000000"/>
-																</Grid>
-															</StackPanel>
-
 															<StackPanel Spacing="6" IsVisible="{Binding IsSetVariable}">
 																<Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
 																	<TextBlock Classes="field" Text="{DynamicResource Trigger.Variable}"/>
@@ -380,13 +377,6 @@
 																	               Minimum="-1000000000" Maximum="1000000000"/>
 																</Grid>
 															</StackPanel>
-
-															<Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding IsCallTrigger}">
-																<TextBlock Classes="field" Text="{DynamicResource Trigger.TargetTrigger}"/>
-																<AutoCompleteBox Grid.Column="1" Text="{Binding Trigger, Mode=TwoWay}"
-																                 ItemsSource="{Binding Layer.TriggerIds}"
-																                 FilterMode="Contains"/>
-															</Grid>
 
 															<ItemsControl ItemsSource="{Binding Properties}"
 															              ItemTemplate="{StaticResource DefPropertyTemplate}"/>

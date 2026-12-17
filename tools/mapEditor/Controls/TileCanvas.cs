@@ -17,6 +17,12 @@ namespace EdgeOfPlain.MapEditor.Controls;
 /// <summary>Reports the tile the pointer is over; <c>Inside</c> is false outside the map bounds.</summary>
 public readonly record struct TileHoverEventArgs(int X, int Y, bool Inside);
 
+/// <summary>Reports a new world position for a region being dragged on the canvas.</summary>
+public readonly record struct RegionMoveEventArgs(string RegionId, double X, double Y);
+
+/// <summary>Reports the world position where the user clicked to place a new region.</summary>
+public readonly record struct RegionPlacementEventArgs(double X, double Y);
+
 /// <summary>Tile coordinate (map space, not pixels).</summary>
 internal readonly record struct IntPoint(int X, int Y);
 
@@ -75,6 +81,14 @@ public sealed class TileCanvas : Control
     public static readonly StyledProperty<int> RegionsVersionProperty =
         AvaloniaProperty.Register<TileCanvas, int>(nameof(RegionsVersion));
 
+    /// <summary>While true, left clicks place a new region instead of running the tile tool.</summary>
+    public static readonly StyledProperty<bool> IsPlacingRegionProperty =
+        AvaloniaProperty.Register<TileCanvas, bool>(nameof(IsPlacingRegion));
+
+    /// <summary>Shape kind drawn as the placement ghost: point, rect or circle.</summary>
+    public static readonly StyledProperty<string?> PendingRegionShapeKindProperty =
+        AvaloniaProperty.Register<TileCanvas, string?>(nameof(PendingRegionShapeKind), "point");
+
     /// <summary>Pixels per tile; 32 means 100%.</summary>
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<TileCanvas, double>(
@@ -92,6 +106,8 @@ public sealed class TileCanvas : Control
             ShowRegionsProperty,
             SelectedRegionIdProperty,
             RegionsVersionProperty,
+            IsPlacingRegionProperty,
+            PendingRegionShapeKindProperty,
             ZoomProperty);
     }
 
@@ -106,12 +122,22 @@ public sealed class TileCanvas : Control
     private bool _skipZoomAnchor;
     private Point _panAnchor;
     private Point _panOrigin;
+    private string? _draggingRegionId;
+    private Point _regionDragStart;
+    private double _regionDragOriginX;
+    private double _regionDragOriginY;
+    private double _regionDragX;
+    private double _regionDragY;
+    private bool _regionDragMoved;
+    private Point? _pointerPosition;
+    private readonly Cursor _defaultCursor = new(StandardCursorType.Cross);
+    private readonly Cursor _regionCursor = new(StandardCursorType.SizeAll);
 
     public TileCanvas()
     {
         ClipToBounds = true;
         Focusable = true;
-        Cursor = new Cursor(StandardCursorType.Cross);
+        Cursor = _defaultCursor;
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
     }
 
@@ -120,6 +146,14 @@ public sealed class TileCanvas : Control
     public event EventHandler? MapEdited;
 
     public event EventHandler<ushort>? GidPicked;
+
+    public event EventHandler<string>? RegionSelected;
+
+    public event EventHandler<RegionMoveEventArgs>? RegionMoved;
+
+    public event EventHandler<RegionPlacementEventArgs>? RegionPlaced;
+
+    public event EventHandler? RegionPlacementCancelled;
 
     public MapDocument? Document
     {
@@ -167,6 +201,18 @@ public sealed class TileCanvas : Control
     {
         get => GetValue(RegionsVersionProperty);
         set => SetValue(RegionsVersionProperty, value);
+    }
+
+    public bool IsPlacingRegion
+    {
+        get => GetValue(IsPlacingRegionProperty);
+        set => SetValue(IsPlacingRegionProperty, value);
+    }
+
+    public string? PendingRegionShapeKind
+    {
+        get => GetValue(PendingRegionShapeKindProperty);
+        set => SetValue(PendingRegionShapeKindProperty, value);
     }
 
     public double Zoom
@@ -222,9 +268,23 @@ public sealed class TileCanvas : Control
             _painting = false;
             _shapeStart = null;
             _shapeEnd = null;
+            _draggingRegionId = null;
+            _regionDragMoved = false;
+            _pointerPosition = null;
             FitToView();
             InvalidateVisual();
             return;
+        }
+
+        if (change.Property == IsPlacingRegionProperty || change.Property == ShowRegionsProperty)
+        {
+            if (!IsPlacingRegion && change.Property == IsPlacingRegionProperty)
+            {
+                _pointerPosition = null;
+            }
+
+            UpdatePointerCursor(_pointerPosition);
+            InvalidateVisual();
         }
 
         if (change.Property == ZoomProperty && !_needsFit)
@@ -298,6 +358,8 @@ public sealed class TileCanvas : Control
         {
             DrawRegions(context, document);
         }
+
+        DrawPlacementGhost(context, document);
 
         context.DrawRectangle(null, _mapBorderPen, mapRect);
 
@@ -483,6 +545,163 @@ public sealed class TileCanvas : Control
             _origin.X + (double)(decimal)position.X * scale,
             _origin.Y + (double)(decimal)position.Y * scale);
 
+    /// <summary>Shows where the pending region will land while click-to-place mode is active.</summary>
+    private void DrawPlacementGhost(DrawingContext context, MapDocument document)
+    {
+        if (!IsPlacingRegion || _pointerPosition is not { } pointer)
+        {
+            return;
+        }
+
+        var mapRect = new Rect(_origin, new Size(document.Width * Zoom, document.Height * Zoom));
+        if (!mapRect.Contains(pointer))
+        {
+            return;
+        }
+
+        var scale = Zoom / 32d;
+        var (worldX, worldY) = WorldAt(pointer);
+        var snappedX = Math.Round(worldX, MidpointRounding.AwayFromZero);
+        var snappedY = Math.Round(worldY, MidpointRounding.AwayFromZero);
+        var position = new Vector2d((Fixed64)(decimal)snappedX, (Fixed64)(decimal)snappedY);
+        var color = Color.Parse("#5CC0FF");
+        var fill = new SolidColorBrush(Color.FromArgb(0x40, color.R, color.G, color.B));
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0xDD, color.R, color.G, color.B)), 1.5);
+
+        switch (PendingRegionShapeKind)
+        {
+            case "rect":
+            {
+                var corner = new Point(
+                    _origin.X + (snappedX - 32) * scale,
+                    _origin.Y + (snappedY - 32) * scale);
+                context.DrawRectangle(fill, pen, new Rect(corner.X, corner.Y, 64 * scale, 64 * scale));
+                break;
+            }
+
+            case "circle":
+            {
+                var center = WorldToScreen(position, scale);
+                var radius = Math.Max(1, 64 * scale);
+                context.DrawEllipse(fill, pen, center, radius, radius);
+                break;
+            }
+
+            default:
+            {
+                var center = WorldToScreen(position, scale);
+                const double radius = 6;
+                var diamond = new StreamGeometry();
+                using (var geometry = diamond.Open())
+                {
+                    geometry.BeginFigure(new Point(center.X, center.Y - radius), true);
+                    geometry.LineTo(new Point(center.X + radius, center.Y));
+                    geometry.LineTo(new Point(center.X, center.Y + radius));
+                    geometry.LineTo(new Point(center.X - radius, center.Y));
+                    geometry.EndFigure(true);
+                }
+
+                context.DrawGeometry(fill, pen, diamond);
+                break;
+            }
+        }
+    }
+
+    private (double X, double Y) WorldAt(Point point)
+    {
+        var scale = Zoom / 32d;
+        return ((point.X - _origin.X) / scale, (point.Y - _origin.Y) / scale);
+    }
+
+    private static (double X, double Y) RegionPosition(RegionShapeDef shape) => shape switch
+    {
+        PointRegionShapeDef point => ((double)(decimal)point.Position.X, (double)(decimal)point.Position.Y),
+        RectRegionShapeDef rect => ((double)(decimal)rect.Position.X, (double)(decimal)rect.Position.Y),
+        CircleRegionShapeDef circle => ((double)(decimal)circle.Position.X, (double)(decimal)circle.Position.Y),
+        _ => (0, 0),
+    };
+
+    private RegionDef? HitTestRegion(MapDocument document, Point point)
+    {
+        if (!ShowRegions || document.Regions.Count == 0)
+        {
+            return null;
+        }
+
+        var scale = Zoom / 32d;
+        for (var index = document.Regions.Count - 1; index >= 0; index--)
+        {
+            var region = document.Regions[index];
+            switch (region.Shape)
+            {
+                case PointRegionShapeDef pointShape:
+                {
+                    var center = WorldToScreen(pointShape.Position, scale);
+                    if (Distance(center, point) <= 8)
+                    {
+                        return region;
+                    }
+
+                    break;
+                }
+
+                case RectRegionShapeDef rectShape:
+                {
+                    var corner = WorldToScreen(rectShape.Position, scale);
+                    var width = Math.Max(1, (double)(decimal)rectShape.Size.X * scale);
+                    var height = Math.Max(1, (double)(decimal)rectShape.Size.Y * scale);
+                    var screen = new Rect(corner.X, corner.Y, width, height).Inflate(4);
+                    if (screen.Contains(point))
+                    {
+                        return region;
+                    }
+
+                    break;
+                }
+
+                case CircleRegionShapeDef circleShape:
+                {
+                    var center = WorldToScreen(circleShape.Position, scale);
+                    var radius = Math.Max(1, (double)(decimal)circleShape.Radius * scale) + 4;
+                    if (Distance(center, point) <= radius)
+                    {
+                        return region;
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static double Distance(Point a, Point b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private void UpdatePointerCursor(Point? point)
+    {
+        if (_draggingRegionId is not null)
+        {
+            Cursor = _regionCursor;
+            return;
+        }
+
+        if (IsPlacingRegion)
+        {
+            Cursor = _defaultCursor;
+            return;
+        }
+
+        Cursor = point is { } position && Document is { } document && HitTestRegion(document, position) is not null
+            ? _regionCursor
+            : _defaultCursor;
+    }
+
     private void DrawHover(DrawingContext context)
     {
         if (_hover is not { } hover || Document is not { } document || !document.IsInside(hover.X, hover.Y))
@@ -567,8 +786,49 @@ public sealed class TileCanvas : Control
             return;
         }
 
+        if (properties.IsRightButtonPressed && IsPlacingRegion)
+        {
+            RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+
         if (!properties.IsLeftButtonPressed)
         {
+            return;
+        }
+
+        if (IsPlacingRegion)
+        {
+            var mapRect = new Rect(_origin, new Size(document.Width * Zoom, document.Height * Zoom));
+            if (mapRect.Contains(point))
+            {
+                var (worldX, worldY) = WorldAt(point);
+                RegionPlaced?.Invoke(
+                    this,
+                    new RegionPlacementEventArgs(
+                        Math.Round(worldX, MidpointRounding.AwayFromZero),
+                        Math.Round(worldY, MidpointRounding.AwayFromZero)));
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (HitTestRegion(document, point) is { } region)
+        {
+            var (regionX, regionY) = RegionPosition(region.Shape);
+            _draggingRegionId = region.Id;
+            _regionDragStart = point;
+            _regionDragOriginX = regionX;
+            _regionDragOriginY = regionY;
+            _regionDragX = Math.Round(regionX, MidpointRounding.AwayFromZero);
+            _regionDragY = Math.Round(regionY, MidpointRounding.AwayFromZero);
+            _regionDragMoved = false;
+            RegionSelected?.Invoke(this, region.Id);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            UpdatePointerCursor(point);
             return;
         }
 
@@ -618,6 +878,7 @@ public sealed class TileCanvas : Control
         }
 
         var point = e.GetPosition(this);
+        _pointerPosition = point;
 
         if (_panning)
         {
@@ -627,6 +888,34 @@ public sealed class TileCanvas : Control
             InvalidateVisual();
             return;
         }
+
+        if (_draggingRegionId is not null)
+        {
+            var scale = Zoom / 32d;
+            var nextX = Math.Round(
+                _regionDragOriginX + (point.X - _regionDragStart.X) / scale,
+                MidpointRounding.AwayFromZero);
+            var nextY = Math.Round(
+                _regionDragOriginY + (point.Y - _regionDragStart.Y) / scale,
+                MidpointRounding.AwayFromZero);
+            if (Math.Abs(nextX - _regionDragX) > 0.0001 || Math.Abs(nextY - _regionDragY) > 0.0001)
+            {
+                _regionDragX = nextX;
+                _regionDragY = nextY;
+                _regionDragMoved = true;
+                RegionMoved?.Invoke(this, new RegionMoveEventArgs(_draggingRegionId, nextX, nextY));
+            }
+
+            UpdatePointerCursor(point);
+            return;
+        }
+
+        if (IsPlacingRegion)
+        {
+            InvalidateVisual();
+        }
+
+        UpdatePointerCursor(point);
 
         var tile = TileAt(point);
         UpdateHover(document, tile);
@@ -666,6 +955,23 @@ public sealed class TileCanvas : Control
         base.OnPointerReleased(e);
 
         var document = Document;
+
+        if (_draggingRegionId is not null)
+        {
+            var moved = _regionDragMoved;
+            _draggingRegionId = null;
+            _regionDragMoved = false;
+            e.Pointer.Capture(null);
+            UpdatePointerCursor(e.GetPosition(this));
+            InvalidateVisual();
+            if (moved)
+            {
+                MapEdited?.Invoke(this, EventArgs.Empty);
+            }
+
+            e.Handled = true;
+            return;
+        }
 
         if (_panning)
         {
@@ -735,8 +1041,21 @@ public sealed class TileCanvas : Control
     {
         base.OnPointerExited(e);
         _hover = null;
+        _pointerPosition = null;
+        UpdatePointerCursor(null);
         HoverChanged?.Invoke(this, new TileHoverEventArgs(-1, -1, false));
         InvalidateVisual();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (e.Key == Key.Escape && IsPlacingRegion)
+        {
+            RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+        }
     }
 
     private void UpdateHover(MapDocument document, IntPoint? tile)

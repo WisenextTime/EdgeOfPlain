@@ -129,7 +129,10 @@
 	<sys:String x:Key="Trigger.Position">位置</sys:String>
 	<sys:String x:Key="Trigger.Size">大小</sys:String>
 	<sys:String x:Key="Trigger.Radius">半径</sys:String>
-	<sys:String x:Key="Trigger.UnitsHint">坐标与大小使用世界单位。</sys:String>
+	<sys:String x:Key="Trigger.Region">区域</sys:String>
+	<sys:String x:Key="Trigger.UnitsHint">坐标与大小使用世界单位。可在地图上拖动区域来移动位置。</sys:String>
+	<sys:String x:Key="Trigger.PlacementHint">在地图上点击以放置新区域。右键或按 Esc 取消。</sys:String>
+	<sys:String x:Key="Trigger.CancelPlacement">取消放置</sys:String>
 	<sys:String x:Key="Trigger.Type">类型</sys:String>
 	<sys:String x:Key="Trigger.Variable">变量</sys:String>
 	<sys:String x:Key="Trigger.Operator">运算符</sys:String>
@@ -152,6 +155,9 @@
 	<sys:String x:Key="Trigger.IssuesTitle">问题（{0}）</sys:String>
 	<sys:String x:Key="Trigger.Event.MapStart">地图开始</sys:String>
 	<sys:String x:Key="Trigger.Event.Never">永不</sys:String>
+	<sys:String x:Key="Trigger.Event.EveryTick">每帧</sys:String>
+	<sys:String x:Key="Trigger.Event.Enter">进入区域</sys:String>
+	<sys:String x:Key="Trigger.Event.Exit">离开区域</sys:String>
 	<sys:String x:Key="Trigger.Action.SpawnUnit">生成单位</sys:String>
 	<sys:String x:Key="Trigger.Action.SetVariable">设置变量</sys:String>
 	<sys:String x:Key="Trigger.Action.CallTrigger">调用触发器</sys:String>

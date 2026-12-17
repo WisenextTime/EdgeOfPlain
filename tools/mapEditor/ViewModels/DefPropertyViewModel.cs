@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Reflection;
@@ -18,28 +19,43 @@ public enum DefPropertyKind
     Enum,
     Vector,
     TriggerValue,
+    Reference,
 }
 
 /// <summary>
-/// Edits one public writable property of a mod-defined trigger condition or action. The built-in
-/// definitions get hand-made forms; this generic editor keeps a mod's own fields editable without
-/// the editor knowing the type.
+/// Edits one public writable property of a trigger event, condition or action. Definitions with
+/// hand-made forms are edited directly; every other field, including mod-defined types, uses this
+/// generic editor. String properties marked with <see cref="MapReferenceAttribute"/> become pickers.
 /// </summary>
 public sealed class DefPropertyViewModel : ObservableObject
 {
     private readonly object _target;
     private readonly PropertyInfo _property;
     private readonly Action _edited;
+    private readonly Func<MapReferenceKind, IReadOnlyList<string>>? _referenceOptions;
+    private bool _refreshingReferenceOptions;
 
-    public DefPropertyViewModel(object target, PropertyInfo property, Action edited)
+    public DefPropertyViewModel(
+        object target,
+        PropertyInfo property,
+        Action edited,
+        Func<MapReferenceKind, IReadOnlyList<string>>? referenceOptions = null)
     {
         _target = target;
         _property = property;
         _edited = edited;
+        _referenceOptions = referenceOptions;
         Name = property.Name;
 
         var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-        if (type == typeof(string))
+        var reference = property.GetCustomAttribute<MapReferenceAttribute>();
+        if (type == typeof(string) && reference is not null)
+        {
+            Kind = DefPropertyKind.Reference;
+            ReferenceKind = reference.Kind;
+            RefreshReferenceOptions();
+        }
+        else if (type == typeof(string))
         {
             Kind = DefPropertyKind.Text;
         }
@@ -78,6 +94,27 @@ public sealed class DefPropertyViewModel : ObservableObject
 
     public string Name { get; }
 
+    public string Label
+    {
+        get
+        {
+            var key = Name switch
+            {
+                "Region" => "Trigger.Region",
+                "Entity" => "Trigger.Entity",
+                "At" => "Trigger.At",
+                "Owner" => "Trigger.Owner",
+                "Rotation" => "Trigger.Rotation",
+                "Trigger" => "Trigger.TargetTrigger",
+                "Variable" => "Trigger.Variable",
+                "Value" => "Trigger.Value",
+                _ => null,
+            };
+
+            return key is null ? Name : LocalizationService.Get(key);
+        }
+    }
+
     public DefPropertyKind Kind { get; }
 
     public bool IsText => Kind == DefPropertyKind.Text;
@@ -92,11 +129,41 @@ public sealed class DefPropertyViewModel : ObservableObject
 
     public bool IsTriggerValue => Kind == DefPropertyKind.TriggerValue;
 
+    public bool IsReference => Kind == DefPropertyKind.Reference;
+
     public bool IsReadOnly => Kind == DefPropertyKind.ReadOnly;
+
+    public MapReferenceKind? ReferenceKind { get; }
+
+    public ObservableCollection<string> ReferenceOptions { get; } = [];
 
     public ObservableCollection<string> EnumLabels { get; } = [];
 
     public ObservableCollection<string> TriggerTypeLabels { get; } = [];
+
+    public string ReferenceValue
+    {
+        get => IsReference ? Raw as string ?? string.Empty : string.Empty;
+        set
+        {
+            if (!IsReference || _refreshingReferenceOptions)
+            {
+                return;
+            }
+
+            value ??= string.Empty;
+            if (string.Equals(Raw as string ?? string.Empty, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (SetValue(value))
+            {
+                OnPropertyChanged();
+                _edited();
+            }
+        }
+    }
 
     public string TextValue
     {
@@ -260,7 +327,88 @@ public sealed class DefPropertyViewModel : ObservableObject
     public void RefreshLocalization()
     {
         RefreshValueLabels();
+        OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(TriggerTypeLabels));
+    }
+
+    public void RefreshReferenceOptions()
+    {
+        if (!IsReference || ReferenceKind is not { } kind)
+        {
+            return;
+        }
+
+        _refreshingReferenceOptions = true;
+        try
+        {
+            SyncReferenceOptions(kind);
+        }
+        finally
+        {
+            _refreshingReferenceOptions = false;
+        }
+
+        OnPropertyChanged(nameof(ReferenceOptions));
+        OnPropertyChanged(nameof(ReferenceValue));
+    }
+
+    public void RenameReference(MapReferenceKind kind, string oldId, string newId)
+    {
+        if (!IsReference || ReferenceKind != kind || string.IsNullOrEmpty(oldId))
+        {
+            return;
+        }
+
+        if (!string.Equals(Raw as string ?? string.Empty, oldId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var changed = false;
+        _refreshingReferenceOptions = true;
+        try
+        {
+            changed = SetValue(newId);
+            if (changed)
+            {
+                SyncReferenceOptions(kind);
+            }
+        }
+        finally
+        {
+            _refreshingReferenceOptions = false;
+        }
+
+        if (changed)
+        {
+            OnPropertyChanged(nameof(ReferenceValue));
+            OnPropertyChanged(nameof(ReferenceOptions));
+        }
+    }
+
+    private void SyncReferenceOptions(MapReferenceKind kind)
+    {
+        var current = Raw as string ?? string.Empty;
+        var values = new List<string> { string.Empty };
+        if (_referenceOptions is not null)
+        {
+            foreach (var option in _referenceOptions(kind))
+            {
+                if (string.IsNullOrEmpty(option) || values.Contains(option))
+                {
+                    continue;
+                }
+
+                values.Add(option);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(current) && !values.Contains(current))
+        {
+            values.Add(current);
+        }
+
+        Sync(ReferenceOptions, values);
     }
 
     private object? Raw => _property.GetValue(_target);
@@ -309,16 +457,60 @@ public sealed class DefPropertyViewModel : ObservableObject
         return Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
     }
 
-    public static System.Collections.Generic.IReadOnlyList<DefPropertyViewModel> ForTarget(object target, Action edited)
+    public static IReadOnlyList<DefPropertyViewModel> ForTarget(
+        object target,
+        Action edited,
+        Func<MapReferenceKind, IReadOnlyList<string>>? referenceOptions = null)
     {
         var result = new System.Collections.Generic.List<DefPropertyViewModel>();
         foreach (var property in target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!property.CanRead || !property.CanWrite || property.GetIndexParameters().Length > 0) continue;
             if (property.DeclaringType == typeof(object)) continue;
-            result.Add(new DefPropertyViewModel(target, property, edited));
+            result.Add(new DefPropertyViewModel(target, property, edited, referenceOptions));
         }
 
         return result;
+    }
+
+    private static void Sync(ObservableCollection<string> target, List<string> values)
+    {
+        for (var index = target.Count - 1; index >= 0; index--)
+        {
+            if (!values.Contains(target[index]))
+            {
+                target.RemoveAt(index);
+            }
+        }
+
+        for (var index = 0; index < values.Count; index++)
+        {
+            var value = values[index];
+            if (index >= target.Count)
+            {
+                target.Add(value);
+                continue;
+            }
+
+            if (target[index] == value)
+            {
+                continue;
+            }
+
+            var existing = target.IndexOf(value);
+            if (existing >= 0)
+            {
+                target.Move(existing, index);
+            }
+            else
+            {
+                target.Insert(index, value);
+            }
+        }
+
+        while (target.Count > values.Count)
+        {
+            target.RemoveAt(target.Count - 1);
+        }
     }
 }
