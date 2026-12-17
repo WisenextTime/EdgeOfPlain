@@ -5,8 +5,6 @@ using EdgeOfPlain.Core.Localizations;
 using Tomlyn.Serialization;
 using EdgeOfPlain.Core.Content.Behaviors;
 using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Game.Worlds.Triggers;
 using FixedMathSharp;
 

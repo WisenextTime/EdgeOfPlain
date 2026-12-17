@@ -8,7 +8,6 @@ using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Game.Worlds.Triggers;
 
 namespace EdgeOfPlain.Core.Content;
 
@@ -30,20 +29,8 @@ public class Base : Mod
 	public override void InitMod(ModContext context)
 	{
 		RegisterTriggerSchema(context);
-
-		context.AddTraitBinder(new MovementTraitBinder());
-		context.AddTraitBinder(new BuildingTraitBinder());
-
-		context.AddQueue(new EntityDeathQueueSystem());
-
-		context.AddApplier(new SpawnEntityApplier());
-		context.AddApplier(new DeleteEntityApplier());
-		var pathfinding = new PathfindingSystem();
-		context.AddApplier(pathfinding);
-
-		context.AddFrameSystem(new PreviousTransformFrameSystem());
-		var movement = new MovementSystem(pathfinding);
-		context.AddFrameSystem(movement);
+		RegisterCommands(context);
+		RegisterTraits(context);
 		
 		context.AddIcon("Textures/Icons/emoji");
 	}
@@ -62,5 +49,25 @@ public class Base : Mod
 		context.AddTriggerAction(new SpawnUnitActionCompiler());
 		context.AddTriggerAction(new SetVariableActionCompiler());
 		context.AddTriggerAction(new CallTriggerActionCompiler());
+	}
+
+	private static void RegisterCommands(ModContext context)
+	{
+		context.AddQueue(new EntityDeathQueueSystem());
+		
+		context.AddApplier(new SpawnEntityApplier());
+		context.AddApplier(new DeleteEntityApplier());
+		var pathfinding = new PathfindingSystem();
+		context.AddApplier(pathfinding);
+		
+		context.AddFrameSystem(new PreviousTransformFrameSystem());
+		var movement = new MovementSystem(pathfinding);
+		context.AddFrameSystem(movement);
+	}
+
+	private static void RegisterTraits(ModContext context)
+	{
+		context.AddTraitBinder(new MovementTraitBinder());
+		context.AddTraitBinder(new BuildingTraitBinder());
 	}
 }
