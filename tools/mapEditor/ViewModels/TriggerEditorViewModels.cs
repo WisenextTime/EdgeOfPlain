@@ -6,6 +6,8 @@ using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using EdgeOfPlain.Core.Content.Triggers.Actions;
+using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;

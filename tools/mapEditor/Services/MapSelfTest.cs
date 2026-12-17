@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using EdgeOfPlain.Core.Content.Triggers.Actions;
+using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.Models;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Localizations;
-using FixedMathSharp;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Worlds.Maps;
@@ -40,65 +39,8 @@ public sealed class NeverEventDef : TriggerEventDef;
 [TomlPolymorphic]
 public abstract class TriggerConditionDef;
 
-[ContentTypeName("variableCompare")]
-public sealed class VariableCompareConditionDef : TriggerConditionDef
-{
-	[TomlRequired]
-	public string Variable { get; set; } = string.Empty;
-
-	[TomlConverter(typeof(TriggerComparisonConverter))]
-	public TriggerComparison Operator { get; set; } = TriggerComparison.Equal;
-
-	[TomlRequired]
-	[TomlConverter(typeof(TriggerValueConverter))]
-	public TriggerValue Value { get; set; }
-}
-
 [TomlPolymorphic]
 public abstract class TriggerActionDef;
-
-[ContentTypeName("spawnUnit")]
-public sealed class SpawnUnitActionDef : TriggerActionDef
-{
-	[TomlRequired]
-	public string Entity { get; set; } = string.Empty;
-
-	[TomlRequired]
-	public string At { get; set; } = string.Empty;
-
-	[TomlRequired]
-	public int Owner { get; set; }
-
-	public Fixed64 Rotation { get; set; }
-}
-
-[ContentTypeName("setVariable")]
-public sealed class SetVariableActionDef : TriggerActionDef
-{
-	[TomlRequired]
-	public string Variable { get; set; } = string.Empty;
-
-	[TomlRequired]
-	[TomlConverter(typeof(TriggerValueConverter))]
-	public TriggerValue Value { get; set; }
-}
-
-[ContentTypeName("callTrigger")]
-public sealed class CallTriggerActionDef : TriggerActionDef
-{
-	[TomlRequired]
-	public string Trigger { get; set; } = string.Empty;
-}
-
-public enum TriggerComparison
-{
-	Equal,
-	NotEqual,
-	Greater,
-	GreaterOrEqual,
-	Less,
-	LessOrEqual,
-}
 
 public sealed class TriggerModeConverter : TomlConverter<TriggerMode>
 {
@@ -123,41 +65,6 @@ public sealed class TriggerModeConverter : TomlConverter<TriggerMode>
 			TriggerMode.Repeatable => "repeatable",
 			TriggerMode.Once => "once",
 			_ => throw new InvalidOperationException($"Unknown trigger mode '{value}'."),
-		});
-	}
-}
-
-public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison>
-{
-	public override TriggerComparison Read(TomlReader reader)
-	{
-		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(BundlersManager.GetMessage("error-trigger-comparison-not-string"));
-
-		return reader.GetString() switch
-		{
-			"==" => TriggerComparison.Equal,
-			"!=" => TriggerComparison.NotEqual,
-			">" => TriggerComparison.Greater,
-			">=" => TriggerComparison.GreaterOrEqual,
-			"<" => TriggerComparison.Less,
-			"<=" => TriggerComparison.LessOrEqual,
-			var value => throw reader.CreateException(
-				BundlersManager.GetMessage("error-trigger-comparison-unknown", ("value", value))),
-		};
-	}
-
-	public override void Write(TomlWriter writer, TriggerComparison value)
-	{
-		writer.WriteStringValue(value switch
-		{
-			TriggerComparison.Equal => "==",
-			TriggerComparison.NotEqual => "!=",
-			TriggerComparison.Greater => ">",
-			TriggerComparison.GreaterOrEqual => ">=",
-			TriggerComparison.Less => "<",
-			TriggerComparison.LessOrEqual => "<=",
-			_ => throw new InvalidOperationException($"Unknown trigger comparison operator '{value}'."),
 		});
 	}
 }

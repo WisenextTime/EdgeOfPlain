@@ -6,6 +6,8 @@ using Arch.Core;
 using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Content.Triggers.Actions;
+using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Exceptions;
 using EdgeOfPlain.Core.Framework.Mods;

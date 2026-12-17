@@ -2,6 +2,8 @@ using System;
 using EdgeOfPlain.Core.Content.Behaviors.Applier;
 using EdgeOfPlain.Core.Content.Behaviors.Systems;
 using EdgeOfPlain.Core.Content.TraitBinders;
+using EdgeOfPlain.Core.Content.Triggers.Actions;
+using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Mods;

@@ -9,6 +9,8 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using EdgeOfPlain.Core.Content.Triggers.Actions;
+using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.ViewModels;
