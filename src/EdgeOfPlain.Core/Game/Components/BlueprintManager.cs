@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Arch.Core;
+using EdgeOfPlain.Core.Content.Behaviors.Turrets;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Mods;
@@ -59,7 +60,9 @@ public static class BlueprintManager
 		{
 			var blueprints = new Dictionary<EntityDef, EntityBlueprint>(ReferenceEqualityComparer.Instance);
 
-			foreach (var definition in ContentStore.All<EntityDef>().ToArray())
+			foreach (var definition in ContentStore.All<EntityDef>()
+				         .OrderBy(static def => def.SafeKey, StringComparer.Ordinal)
+				         .ToArray())
 				blueprints.Add(definition, Build(definition, binders, globalComponents, globalTraits));
 
 			_blueprints.Clear();
@@ -199,6 +202,7 @@ public static class BlueprintManager
 		_pendingGlobalTraits.Clear();
 		_globalTraits.Clear();
 		_blueprints.Clear();
+		ProjectileCatalog.Reset();
 	}
 
 	private static void ThrowIfDuplicateGlobalComponent(Type componentType)
@@ -222,9 +226,6 @@ public static class BlueprintManager
 
 		foreach (var trait in definition.Traits)
 		{
-			if (trait is null)
-				throw new InvalidOperationException($"Entity '{definition.Id}' contains a null trait.");
-
 			entityTraitTypes.Add(trait.GetType());
 			ContributeTrait(definition, trait, components, binders, isGlobal: false);
 		}
@@ -253,7 +254,11 @@ public static class BlueprintManager
 			appliers[i] = entity => entry.Apply(definition, entity);
 		}
 
-		return new EntityBlueprint(definition, new Signature(types), appliers);
+		var spawnCallbacks = components.SpawnCallbacks.Count == 0
+			? []
+			: components.SpawnCallbacks.ToArray();
+
+		return new EntityBlueprint(definition, new Signature(types), appliers, spawnCallbacks);
 	}
 
 	private static void ContributeTrait(

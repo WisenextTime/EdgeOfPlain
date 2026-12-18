@@ -4,20 +4,32 @@ using System.Threading;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Framework.Mods;
+
+public readonly struct EntitySpawnContext(World world, Entity entity, UnitId unitId, EntityDef definition)
+{
+	public World World { get; } = world;
+	public Entity Entity { get; } = entity;
+	public UnitId UnitId { get; } = unitId;
+	public EntityDef Definition { get; } = definition;
+}
 
 public sealed class EntityBlueprintBuilder
 {
 	private static readonly Lock _registrationGate = new();
 
 	private readonly List<Entry> _entries = [];
+	private readonly List<Action<EntitySpawnContext>> _spawnCallbacks = [];
 
 	internal IReadOnlyList<Entry> Entries => _entries;
 
+	internal IReadOnlyList<Action<EntitySpawnContext>> SpawnCallbacks => _spawnCallbacks;
+
 	public void Add<T>(T component) where T : unmanaged
 	{
-		var componentType = Register<T>();
+		var componentType = RegisterComponent<T>();
 		_entries.Add(new Entry(typeof(T), componentType, (_, entity) => entity.Set(component)));
 	}
 
@@ -25,11 +37,17 @@ public sealed class EntityBlueprintBuilder
 	{
 		ArgumentNullException.ThrowIfNull(factory);
 
-		var componentType = Register<T>();
+		var componentType = RegisterComponent<T>();
 		_entries.Add(new Entry(typeof(T), componentType, (definition, entity) => entity.Set(factory(definition))));
 	}
 
-	private static ComponentType Register<T>() where T : unmanaged
+	public void OnSpawn(Action<EntitySpawnContext> callback)
+	{
+		ArgumentNullException.ThrowIfNull(callback);
+		_spawnCallbacks.Add(callback);
+	}
+
+	public static ComponentType RegisterComponent<T>() where T : unmanaged
 	{
 		lock (_registrationGate)
 		{

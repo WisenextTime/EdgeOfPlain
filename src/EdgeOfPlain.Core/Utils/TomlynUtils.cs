@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Turrets;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 using Tomlyn;
@@ -70,6 +71,8 @@ public static class TomlynUtils
 		{
 			[typeof(ContentDef)] = ContentTypeRegistry.BuildDerivedTypes<ContentDef>(),
 			[typeof(TraitDef)] = ContentTypeRegistry.BuildDerivedTypes<TraitDef>(),
+			[typeof(ProjectileDeliveryDef)] = ContentTypeRegistry.BuildDerivedTypes<ProjectileDeliveryDef>(),
+			[typeof(ProjectileTraitDef)] = ContentTypeRegistry.BuildDerivedTypes<ProjectileTraitDef>(),
 			[typeof(RegionShapeDef)] = MapSchemaRegistry.BuildDerivedTypes<RegionShapeDef>(),
 			[typeof(TriggerEventDef)] = MapSchemaRegistry.BuildDerivedTypes<TriggerEventDef>(),
 			[typeof(TriggerConditionDef)] = MapSchemaRegistry.BuildDerivedTypes<TriggerConditionDef>(),

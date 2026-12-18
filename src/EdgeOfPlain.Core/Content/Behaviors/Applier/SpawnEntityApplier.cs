@@ -12,10 +12,12 @@ public sealed class SpawnEntityApplier : ICommandApplier<SpawnEntityCommand>
 {
 	public void Apply(World world, in SpawnEntityCommand command)
 	{
-		var entity = BlueprintManager.Create(world, command.Definition);
+		var blueprint = BlueprintManager.GetBlueprint(command.Definition);
+		var entity = blueprint.Create(world);
 		entity.Set(command.Transform);
 		entity.Set(new OwnerComponent(command.PlayerId));
-		UnitRegistry.GetOrCreate(world).Register(entity);
+		var unitId = UnitRegistry.GetOrCreate(world).Register(entity);
+		blueprint.InvokeSpawnCallbacks(world, entity, unitId);
 
 		if (!command.Definition.EnableCollision) return;
 		if (!entity.TryGet<BuildingComponent>(out var building)) return;

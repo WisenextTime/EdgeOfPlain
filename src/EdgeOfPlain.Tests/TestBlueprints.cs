@@ -20,6 +20,7 @@ internal static class TestBlueprints
 		Reset();
 		BlueprintManager.StageBinder(new MovementTraitBinder(), "test");
 		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
+		BlueprintManager.StageBinder(new TurretsTraitBinder(), "test");
 		BlueprintManager.Seal();
 	}
 

@@ -72,7 +72,7 @@ public sealed class GameSnapshot
 				prepared.Add(world);
 				var entities = new Entity[state.Entities.Length];
 				var units = new Dictionary<UnitId, Entity>();
-				for (var i = 0; i < entities.Length; i++)
+				for (var i = entities.Length - 1; i >= 0; i--)
 				{
 					var saved = state.Entities[i];
 					var components = new object[saved.Components.Length];

@@ -22,6 +22,8 @@ public abstract class ContentDef(string id) : IComparable<ContentDef>
 	[TomlIgnore]
 	public string FullId => $"{SourceMod.Id}:{ContentTypeRegistry.Discriminator(GetType())}/{Id}";
 
+	internal string SafeKey => _sourceMod is null ? Id : FullId;
+
 	[TomlIgnore]
 	public ModInfo SourceMod
 	{

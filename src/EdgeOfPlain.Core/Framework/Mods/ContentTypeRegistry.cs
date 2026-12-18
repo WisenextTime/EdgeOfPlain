@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Turrets;
 using Tomlyn;
 
 namespace EdgeOfPlain.Core.Framework.Mods;
@@ -31,8 +32,11 @@ public static class ContentTypeRegistry
 	{
 		ArgumentNullException.ThrowIfNull(t);
 
-		if (!typeof(ContentDef).IsAssignableFrom(t) && !typeof(TraitDef).IsAssignableFrom(t))
-			throw new ArgumentException($"'{t}' is not a content or trait definition type", nameof(t));
+		if (!typeof(ContentDef).IsAssignableFrom(t) &&
+		    !typeof(TraitDef).IsAssignableFrom(t) &&
+		    !typeof(ProjectileDeliveryDef).IsAssignableFrom(t) &&
+		    !typeof(ProjectileTraitDef).IsAssignableFrom(t))
+			throw new ArgumentException($"'{t}' is not a content, trait, or projectile definition type", nameof(t));
 		if (t.IsAbstract || t.IsGenericTypeDefinition)
 			throw new ArgumentException($"'{t}' must be a concrete type", nameof(t));
 

@@ -6,6 +6,7 @@ using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
+using EdgeOfPlain.Core.Definitions.Turrets;
 using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
 
@@ -24,6 +25,11 @@ public class Base : Mod
 		typeof(ResourceDef),
 		typeof(BuildingTrait),
 		typeof(MovementTrait),
+		typeof(TurretsTrait),
+		typeof(FlightDeliveryDef),
+		typeof(InstantDeliveryDef),
+		typeof(PierceProjectileTrait),
+		typeof(AreaDamageProjectileTrait),
 	];
 
 	public override void InitMod(ModContext context)
@@ -66,11 +72,13 @@ public class Base : Mod
 		context.AddFrameSystem(new PreviousTransformFrameSystem());
 		var movement = new MovementSystem(pathfinding);
 		context.AddFrameSystem(movement);
+		context.AddFrameSystem(new TurretTransformSystem());
 	}
 
 	private static void RegisterTraits(ModContext context)
 	{
 		context.AddTraitBinder(new MovementTraitBinder());
 		context.AddTraitBinder(new BuildingTraitBinder());
+		context.AddTraitBinder(new TurretsTraitBinder());
 	}
 }
