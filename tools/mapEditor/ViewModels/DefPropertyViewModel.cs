@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Services;
 using FixedMathSharp;
 

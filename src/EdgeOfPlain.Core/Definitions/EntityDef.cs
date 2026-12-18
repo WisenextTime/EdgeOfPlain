@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

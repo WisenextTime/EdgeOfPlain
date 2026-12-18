@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Maps;
 
-namespace EdgeOfPlain.Core.Game.PathFinding;
+namespace EdgeOfPlain.Core.Game.Pathfinding;
 
 public sealed class FlowFieldCache(
 	GameMap map,

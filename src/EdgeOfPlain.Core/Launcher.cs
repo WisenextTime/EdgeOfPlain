@@ -5,12 +5,10 @@ using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
-using EdgeOfPlain.Core.Utils;
-using EdgeOfPlain.Core.Utils.Toml;
+using EdgeOfPlain.Core.Mods.Loading;
 using Microsoft.Extensions.Logging;
 using Zio;
 
@@ -48,12 +46,7 @@ public abstract class Launcher
 	}
 
 	protected virtual void InitTomlynConfig()
-	{
-		TomlynUtils.RegisterConverter(new Fixed64Converter());
-		TomlynUtils.RegisterConverter(new Vector2DConverter());
-		TomlynUtils.RegisterConverter(new NineSliceSerializer());
-		TomlynUtils.RegisterConverter(new ColorFSerializer());
-	}
+		=> CoreBootstrap.RegisterDefaultTomlConverters();
 
 	protected void LoadContent(Action<string>? progress = null)
 	{
@@ -81,12 +74,7 @@ public abstract class Launcher
 	}
 
 	protected virtual void InitResourceOperators()
-	{
-		AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(BufferOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(MapOperatorBuilder.Build);
-	}
+		=> CoreBootstrap.RegisterDefaultResourceOperators();
 
 	protected virtual ColorF ClearColor => ColorF.Black;
 

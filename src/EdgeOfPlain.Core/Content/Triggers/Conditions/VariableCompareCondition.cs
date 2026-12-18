@@ -1,9 +1,9 @@
 using System;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Localizations;
+using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Triggers;
 using Tomlyn.Serialization;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Game.Worlds.Triggers;
 
 namespace EdgeOfPlain.Core.Content.Triggers.Conditions;
 

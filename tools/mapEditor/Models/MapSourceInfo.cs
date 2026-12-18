@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Models;

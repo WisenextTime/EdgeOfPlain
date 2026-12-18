@@ -8,14 +8,15 @@ using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
+using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Mods.Loading;
 using FixedMathSharp;
 using Microsoft.Extensions.Logging;
 using SFML.Graphics;
 using SFML.System;
+
 using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Scenes;

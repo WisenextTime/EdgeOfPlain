@@ -2,8 +2,8 @@ using System;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Blueprints;
+using EdgeOfPlain.Core.Mods;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

@@ -9,23 +9,24 @@ using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
-using EdgeOfPlain.Core.Content.Behaviors;
-using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Content.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
-using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
-using EdgeOfPlain.Core.Game.Waypoint;
+using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
 using SFML.Graphics;
 using SFML.System;
 using Zio;
+
 using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Scenes.Tests;

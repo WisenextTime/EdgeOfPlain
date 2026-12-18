@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
 
 namespace EdgeOfPlain.Core.Definitions;
 

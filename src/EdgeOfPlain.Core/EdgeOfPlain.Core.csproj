@@ -38,10 +38,6 @@
 			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
 		</EmbeddedResource>
 	</ItemGroup>
-	<ItemGroup>
-		<Folder Include="Content\TraitBinders\" />
-		<Folder Include="Net\Server\" />
-	</ItemGroup>
 
 	<Target Name="UpdateResRawState">
 		<ItemGroup>

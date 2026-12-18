@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using FixedMathSharp;
 

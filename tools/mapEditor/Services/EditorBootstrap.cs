@@ -2,13 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
-using EdgeOfPlain.Core.Framework.Resource;
-using EdgeOfPlain.Core.Utils;
-using EdgeOfPlain.Core.Utils.Toml;
+using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Mods.Loading;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
@@ -102,15 +100,8 @@ public static class EditorBootstrap
 
         LogUtils.InitFileSystem();
 
-        TomlynUtils.RegisterConverter(new Fixed64Converter());
-        TomlynUtils.RegisterConverter(new Vector2DConverter());
-        TomlynUtils.RegisterConverter(new NineSliceSerializer());
-        TomlynUtils.RegisterConverter(new ColorFSerializer());
-
-        AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
-        AssetsManager.RegisterResourceOperator(BufferOperatorBuilder.Build);
-        AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
-        AssetsManager.RegisterResourceOperator(MapOperatorBuilder.Build);
+        CoreBootstrap.RegisterDefaultTomlConverters();
+        CoreBootstrap.RegisterDefaultResourceOperators();
 
         ModLoader.Discover(true, []);
         ModLoader.Commit(assets);

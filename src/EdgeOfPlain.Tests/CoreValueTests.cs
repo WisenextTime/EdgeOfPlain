@@ -5,8 +5,8 @@ using System.Numerics;
 using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Framework.Mods;
 using EdgeOfPlain.Core.Framework.Time;
+using EdgeOfPlain.Core.Mods;
 using FixedMathSharp;
 using Xunit;
 

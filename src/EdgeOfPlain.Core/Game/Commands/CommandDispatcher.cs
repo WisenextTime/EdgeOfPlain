@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Game.Commands;

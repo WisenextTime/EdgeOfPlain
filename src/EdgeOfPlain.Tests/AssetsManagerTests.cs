@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

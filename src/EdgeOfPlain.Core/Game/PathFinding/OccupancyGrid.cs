@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions.Traits;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Game.PathFinding;
+namespace EdgeOfPlain.Core.Game.Pathfinding;
 
 public sealed class OccupancyGrid
 {

@@ -6,11 +6,12 @@ using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Game.Maps;
 using SFML.Graphics;
 using SFML.Graphics.Glsl;
 using SFML.System;
 using Zio;
+
 using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;

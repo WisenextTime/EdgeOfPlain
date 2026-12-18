@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using FixedMathSharp;
 using Xunit;
 

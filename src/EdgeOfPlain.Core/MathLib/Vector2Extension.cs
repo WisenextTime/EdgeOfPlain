@@ -12,6 +12,9 @@ public static class Vector2Extension
 		public static Fixed64 Cross(Vector2d a, Vector2d b) => a.X * b.Y - a.Y * b.X;
 		public Vector2d Perpendicular() => new(-vec2.Y, vec2.X);
 
+		public Vector2d Rotate(Fixed64 cos, Fixed64 sin)
+			=> new(vec2.X * cos - vec2.Y * sin, vec2.X * sin + vec2.Y * cos);
+
 		public Vector2d RotateAround(Vector2d pivot, Fixed64 rad) => pivot + (vec2 - pivot).Rotate(rad);
 
 		public Vector2d Project(Vector2d onto)

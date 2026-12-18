@@ -2,8 +2,8 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Threading;
-using EdgeOfPlain.Core.Framework.Resource;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Framework.Resources;
 using Microsoft.Extensions.Logging;
 using Zio;
 

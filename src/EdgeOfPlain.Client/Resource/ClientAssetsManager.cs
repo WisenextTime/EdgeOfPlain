@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Client.Resource.Textures;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using Zio;
 
 namespace EdgeOfPlain.Client.Resource;

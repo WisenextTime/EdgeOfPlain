@@ -4,8 +4,9 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Mods;
 using FixedMathSharp;
 using Xunit;
 

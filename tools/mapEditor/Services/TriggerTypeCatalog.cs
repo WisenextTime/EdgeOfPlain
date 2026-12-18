@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Game.Worlds.Triggers;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Triggers;
 
 namespace EdgeOfPlain.MapEditor.Services;
 

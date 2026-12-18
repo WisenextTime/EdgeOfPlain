@@ -7,7 +7,7 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
 using FixedMathSharp;

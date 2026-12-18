@@ -4,9 +4,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Resource;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Mods;
 using Microsoft.Extensions.Logging;
 using Zio;
 

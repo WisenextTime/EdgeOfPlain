@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Resources;
 using FixedMathSharp;
 

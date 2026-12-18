@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Behaviors.Applier;
-using EdgeOfPlain.Core.Content.Behaviors.Systems;
-using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Core.Content.Systems;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Worlds;
 using LiteNetLib.Utils;

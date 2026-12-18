@@ -8,10 +8,10 @@ using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Net;
 using SFML.System;
 

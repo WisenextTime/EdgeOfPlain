@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;

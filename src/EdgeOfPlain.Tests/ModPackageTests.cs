@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
+using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 using Zio;
 using Zio.FileSystems;

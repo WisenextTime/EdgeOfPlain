@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
+using EdgeOfPlain.Core.Mods;
+using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

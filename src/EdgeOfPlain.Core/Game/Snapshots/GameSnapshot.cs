@@ -10,10 +10,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Resources;
+using EdgeOfPlain.Core.Game.Triggers;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Game.Worlds.Triggers;
-using EdgeOfPlain.Core.Utils;
 using FixedMathSharp;
 using Tomlyn;
 

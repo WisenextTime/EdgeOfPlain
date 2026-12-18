@@ -1,4 +1,4 @@
-using EdgeOfPlain.Core.Framework.Mods.Loading;
+using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

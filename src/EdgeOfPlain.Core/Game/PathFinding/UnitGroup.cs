@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Game.Worlds;
 
-namespace EdgeOfPlain.Core.Game.PathFinding;
+namespace EdgeOfPlain.Core.Game.Pathfinding;
 
 public sealed class UnitGroup(params UnitId[] units)
 {

@@ -1,5 +1,5 @@
 using System;
-using EdgeOfPlain.Core.Utils.Toml;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

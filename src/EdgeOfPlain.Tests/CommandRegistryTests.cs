@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
-using EdgeOfPlain.Core.Content.Behaviors;
+using EdgeOfPlain.Core.Content.Commands;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Mods;
 using LiteNetLib.Utils;
 using Xunit;
 
@@ -36,10 +37,15 @@ public sealed class CommandRegistryTests : IDisposable
 	public CommandRegistryTests()
 	{
 		CommandRegistry.Reset();
+		SystemRegistry.Reset();
 		TestBlueprints.ResetAndSeal();
 	}
 
-	public void Dispose() => CommandRegistry.Reset();
+	public void Dispose()
+	{
+		CommandRegistry.Reset();
+		SystemRegistry.Reset();
+	}
 
 	[Fact]
 	public void ModContextRegistersAnApplierThatDispatchesCommands()
@@ -107,6 +113,7 @@ public sealed class CommandRegistryTests : IDisposable
 
 		BlueprintManager.Reset();
 		CommandRegistry.Reset();
+		SystemRegistry.Reset();
 
 		var mod = new Base();
 		using var context = new ModContext(mod);
@@ -115,6 +122,8 @@ public sealed class CommandRegistryTests : IDisposable
 		Assert.Equal(3, CommandRegistry.ApplierCount);
 		Assert.NotNull(CommandRegistry.FindApplier(typeof(SpawnEntityCommand)));
 		Assert.NotNull(CommandRegistry.FindApplier(typeof(DeleteEntityCommand)));
+		Assert.Equal(1, SystemRegistry.QueueCount);
+		Assert.Equal(3, SystemRegistry.FrameSystemCount);
 
 		IconManager.Seal();
 		IconManager.Reset();
@@ -127,10 +136,15 @@ public sealed class CommandRegistryTests : IDisposable
 		using var context = new ModContext(new TestMod());
 		context.AddApplier(new PingApplier([]));
 		CommandRegistry.Seal();
+		SystemRegistry.Seal();
 
 		CommandRegistry.Reset();
+		SystemRegistry.Reset();
 
 		Assert.False(CommandRegistry.IsSealed);
 		Assert.Equal(0, CommandRegistry.ApplierCount);
+		Assert.False(SystemRegistry.IsSealed);
+		Assert.Equal(0, SystemRegistry.QueueCount);
+		Assert.Equal(0, SystemRegistry.FrameSystemCount);
 	}
 }

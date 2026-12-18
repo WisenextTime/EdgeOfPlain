@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Game.PathFinding;
+namespace EdgeOfPlain.Core.Game.Pathfinding;
 
 public sealed class WorldPathfinding
 {

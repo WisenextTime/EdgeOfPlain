@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using EdgeOfPlain.Core;
-using EdgeOfPlain.Core.Localizations;
+using EdgeOfPlain.Core.Framework.Localization;
 using Linguini.Shared.Types.Bundle;
 using Xunit;
 

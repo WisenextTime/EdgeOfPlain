@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
-using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Worlds;
 using LiteNetLib.Utils;
 
@@ -93,8 +92,6 @@ public static class CommandRegistry
 	private static readonly Dictionary<Type, ICommandApplierEntry> _applierByType = [];
 	private static readonly List<ICoreCommandApplierEntry> _coreAppliers = [];
 	private static readonly Dictionary<Type, ICoreCommandApplierEntry> _coreApplierByType = [];
-	private static readonly List<IQueueSystem> _queues = [];
-	private static readonly List<IFrameSystem> _frameSystems = [];
 	private static readonly Dictionary<Type, INetCommandEntry> _networkByType = [];
 	private static readonly List<INetCommandEntry> _networkById = [];
 
@@ -104,16 +101,9 @@ public static class CommandRegistry
 
 	public static int CoreApplierCount => _coreAppliers.Count;
 
-	public static int QueueCount => _queues.Count;
-
-	public static int FrameSystemCount => _frameSystems.Count;
 	public static IReadOnlyList<string> NetworkSignatures => _networkById.ConvertAll(entry => entry.Signature);
 
 	internal static IReadOnlyList<ICommandApplierEntry> Appliers => _appliers;
-
-	public static IReadOnlyList<IQueueSystem> Queues => _queues;
-
-	public static IReadOnlyList<IFrameSystem> FrameSystems => _frameSystems;
 
 	internal static void RegisterApplier<TCommand>(ICommandApplier<TCommand> applier)
 		where TCommand : struct, ICommand
@@ -177,40 +167,6 @@ public static class CommandRegistry
 		return true;
 	}
 
-	internal static void RegisterQueue(IQueueSystem queue)
-	{
-		ArgumentNullException.ThrowIfNull(queue);
-		ThrowIfSealed();
-
-		if (_queues.Contains(queue))
-			throw new InvalidOperationException($"Queue '{queue.GetType().FullName}' is already registered.");
-
-		_queues.Add(queue);
-	}
-
-	internal static bool TryUnregisterQueue(IQueueSystem queue)
-	{
-		ArgumentNullException.ThrowIfNull(queue);
-		return _queues.Remove(queue);
-	}
-
-	internal static void RegisterFrameSystem(IFrameSystem system)
-	{
-		ArgumentNullException.ThrowIfNull(system);
-		ThrowIfSealed();
-
-		if (_frameSystems.Contains(system))
-			throw new InvalidOperationException($"Frame system '{system.GetType().FullName}' is already registered.");
-
-		_frameSystems.Add(system);
-	}
-
-	internal static bool TryUnregisterFrameSystem(IFrameSystem system)
-	{
-		ArgumentNullException.ThrowIfNull(system);
-		return _frameSystems.Remove(system);
-	}
-
 	internal static ICommandApplierEntry? FindApplier(Type commandType)
 		=> _applierByType.GetValueOrDefault(commandType);
 
@@ -255,8 +211,6 @@ public static class CommandRegistry
 		_applierByType.Clear();
 		_coreAppliers.Clear();
 		_coreApplierByType.Clear();
-		_queues.Clear();
-		_frameSystems.Clear();
 		_networkByType.Clear();
 		_networkById.Clear();
 		IsSealed = false;

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
 using Tomlyn.Model;

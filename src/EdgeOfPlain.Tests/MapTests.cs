@@ -1,6 +1,6 @@
 using System;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Game.Maps;
 using Tomlyn;
 using Xunit;
 

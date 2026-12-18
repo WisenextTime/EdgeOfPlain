@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Definitions;
 
 namespace EdgeOfPlain.Core.Definitions.Turrets;
 

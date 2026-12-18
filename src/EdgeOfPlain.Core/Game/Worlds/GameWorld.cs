@@ -1,9 +1,11 @@
 using System;
 using Arch.Core;
 using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.PathFinding;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Resources;
-using EdgeOfPlain.Core.Game.Worlds.Triggers;
+using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game.Triggers;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Worlds;
@@ -62,7 +64,7 @@ public class GameWorld : IDisposable
 	public int RunFrameSystems(Fixed64 delta)
 	{
 		if (IsPaused) return 0;
-		var systems = CommandRegistry.FrameSystems;
+		var systems = SystemRegistry.FrameSystems;
 		if (systems.Count == 0) return 0;
 
 		foreach (var system in systems) system.Operation(World, delta);

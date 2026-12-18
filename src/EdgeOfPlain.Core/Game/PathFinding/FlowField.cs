@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Maps;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Core.Game.PathFinding;
+namespace EdgeOfPlain.Core.Game.Pathfinding;
 
 public sealed class FlowField
 {

@@ -1,8 +1,7 @@
 using EdgeOfPlain.Core.Content.TraitBinders;
+using EdgeOfPlain.Core.Content.Turrets;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Blueprints;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Tests;

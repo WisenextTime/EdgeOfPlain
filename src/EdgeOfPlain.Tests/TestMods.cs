@@ -1,5 +1,5 @@
 using System;
-using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Mods;
 
 namespace EdgeOfPlain.Tests;
 

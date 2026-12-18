@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
-using Zio;
 using Xunit;
+using Zio;
 
 namespace EdgeOfPlain.Tests;
 

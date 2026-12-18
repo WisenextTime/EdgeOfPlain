@@ -1,3 +1,5 @@
+using EdgeOfPlain.Core.Definitions;
+
 namespace EdgeOfPlain.Core.Definitions.Traits;
 
 [ContentTypeName("buildingTrait")]

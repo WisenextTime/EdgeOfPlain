@@ -7,12 +7,13 @@ using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Localizations;
+using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Mods;
+using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 using Zio;
 
@@ -99,6 +100,7 @@ public sealed class ModPipelineTests
 		Run();
 
 		Assert.True(CommandRegistry.IsSealed);
+		Assert.True(SystemRegistry.IsSealed);
 	}
 
 	[Fact]
@@ -215,6 +217,7 @@ public sealed class ModPipelineTests
 		ContentSerializer.ResetOptions();
 		BundlersManager.Reset();
 		CommandRegistry.Reset();
+		SystemRegistry.Reset();
 		BlueprintManager.Reset();
 		AssetsManager.Clear();
 		AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);

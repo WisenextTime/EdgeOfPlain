@@ -3,7 +3,7 @@ using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using EdgeOfPlain.Core.Framework.Mods.Loading;
+using EdgeOfPlain.Core.Mods.Loading;
 using EdgeOfPlain.MapEditor.Services;
 
 namespace EdgeOfPlain.MapEditor.Views;

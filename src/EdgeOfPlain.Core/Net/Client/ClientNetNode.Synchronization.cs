@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Net.Synchronization;
 using FixedMathSharp;
 using LiteNetLib.Utils;

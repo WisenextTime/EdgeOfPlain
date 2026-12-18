@@ -5,8 +5,8 @@ using System.Linq;
 using Avalonia.Media.Imaging;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.MapEditor.Models;
 using Zio;
 

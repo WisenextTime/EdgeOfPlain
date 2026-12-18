@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using Zio;
 using Zio.FileSystems;
 

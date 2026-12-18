@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Mods;
+using EdgeOfPlain.Core.Mods;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;

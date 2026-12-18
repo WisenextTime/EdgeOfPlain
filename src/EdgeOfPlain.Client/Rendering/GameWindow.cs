@@ -5,6 +5,7 @@ using EdgeOfPlain.Core.Framework.Graphics;
 using SFML.Graphics;
 using SFML.System;
 using SFML.Window;
+
 using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;

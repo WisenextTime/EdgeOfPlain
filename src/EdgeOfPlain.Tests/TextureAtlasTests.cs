@@ -1,4 +1,4 @@
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using Tomlyn;
 using Xunit;
 using Zio;

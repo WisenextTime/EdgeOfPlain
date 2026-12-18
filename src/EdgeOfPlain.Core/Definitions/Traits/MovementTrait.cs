@@ -1,3 +1,4 @@
+using EdgeOfPlain.Core.Definitions;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

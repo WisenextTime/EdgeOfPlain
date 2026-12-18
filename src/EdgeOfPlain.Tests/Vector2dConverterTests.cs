@@ -1,6 +1,6 @@
 using System;
 using System.Text.Json;
-using EdgeOfPlain.Core.Utils.Toml;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
 using Tomlyn;
 using Tomlyn.Serialization;

@@ -5,11 +5,12 @@ using System.Numerics;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Logging;
 using Microsoft.Extensions.Logging;
 using SFML.Graphics;
 using SFML.System;
 using Zio;
+
 using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;

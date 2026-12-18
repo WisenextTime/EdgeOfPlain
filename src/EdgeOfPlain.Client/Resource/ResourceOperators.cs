@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using EdgeOfPlain.Client.Utils;
-using EdgeOfPlain.Core.Framework.Resource;
+using EdgeOfPlain.Core.Framework.Resources;
 using SFML.Graphics;
 
 namespace EdgeOfPlain.Client.Resource;

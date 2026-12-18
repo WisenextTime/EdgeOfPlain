@@ -1,7 +1,7 @@
 using System;
 using System.Drawing;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Tomlyn;
 using Xunit;
 

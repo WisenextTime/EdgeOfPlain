@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Utils;
+using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Mods;
 using Microsoft.Extensions.Logging;
 using SFML.Graphics;
 using Zio;

@@ -1,14 +1,15 @@
 using System;
-using EdgeOfPlain.Core.Content.Behaviors.Applier;
-using EdgeOfPlain.Core.Content.Behaviors.Systems;
+using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Core.Content.Systems;
 using EdgeOfPlain.Core.Content.TraitBinders;
 using EdgeOfPlain.Core.Content.Triggers.Actions;
 using EdgeOfPlain.Core.Content.Triggers.Conditions;
+using EdgeOfPlain.Core.Content.Turrets;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Definitions.Turrets;
-using EdgeOfPlain.Core.Framework.Mods;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Mods;
 
 namespace EdgeOfPlain.Core.Content;
 

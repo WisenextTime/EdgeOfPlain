@@ -6,8 +6,8 @@ using System.Net;
 using System.Threading;
 using Arch.Core;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
 using EdgeOfPlain.Core.Net;
 using EdgeOfPlain.Core.Net.Ai;
 using EdgeOfPlain.Core.Net.Client;
@@ -15,6 +15,7 @@ using EdgeOfPlain.Core.Net.Server;
 using FixedMathSharp;
 using LiteNetLib.Utils;
 using Xunit;
+
 // ReSharper disable AccessToDisposedClosure
 
 namespace EdgeOfPlain.Tests;

@@ -1052,7 +1052,7 @@ internal static class AtlasTextWriter
 		   && left.Y < right.Y + right.Height
 		   && right.Y < left.Y + left.Height;
 
-	// Mirrors EdgeOfPlain.Core.Framework.Resource.TextureAtlas. The tool intentionally does not
+	// Mirrors EdgeOfPlain.Core.Framework.Resources.TextureAtlas. The tool intentionally does not
 	// reference the Core project: it runs from Core's own pre-build step, and a project reference
 	// would make that build recursively build itself.
 	private sealed class ValidationAtlas

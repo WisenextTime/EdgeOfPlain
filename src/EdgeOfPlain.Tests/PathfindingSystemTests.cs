@@ -1,10 +1,11 @@
 using Arch.Core;
-using EdgeOfPlain.Core.Content.Behaviors;
-using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Game.PathFinding;
-using EdgeOfPlain.Core.Game.Waypoint;
+using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Pathfinding;
+using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Game.Worlds.Maps;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
