@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Mods;
 using FixedMathSharp;
@@ -220,6 +221,7 @@ public sealed class ContentSerializerTests
 	[Fact]
 	public void EntityDefRoundTripsThroughTomlWithTraits()
 	{
+		CoreBootstrap.RegisterDefaultTomlConverters();
 		RegistryProbes.Ensure(typeof(EntityDef));
 		RegistryProbes.Ensure(typeof(MovementTrait));
 		ContentSerializer.ResetOptions();

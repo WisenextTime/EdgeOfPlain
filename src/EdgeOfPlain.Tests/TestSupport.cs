@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
+using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
 using Zio;
@@ -9,6 +11,12 @@ using Zio.FileSystems;
 [assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 
 namespace EdgeOfPlain.Tests;
+
+internal static class TestModuleInitializer
+{
+	[ModuleInitializer]
+	internal static void Initialize() => CoreBootstrap.RegisterDefaultTomlConverters();
+}
 
 internal sealed class TempDirectory : IDisposable
 {

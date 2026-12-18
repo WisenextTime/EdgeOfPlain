@@ -97,10 +97,10 @@ public sealed class ModPipelineTests
 	[Fact]
 	public void CommandRegistryIsSealedAfterLoading()
 	{
-		Run();
+		var pipeline = Run();
 
-		Assert.True(CommandRegistry.IsSealed);
-		Assert.True(SystemRegistry.IsSealed);
+		Assert.True(pipeline.CommandRegistryIsSealed);
+		Assert.True(pipeline.SystemRegistryIsSealed);
 	}
 
 	[Fact]
@@ -109,9 +109,8 @@ public sealed class ModPipelineTests
 		var pipeline = Run();
 
 		Assert.Null(pipeline.Error);
-		Assert.True(BundlersManager.TryGetBundle("en", out var bundle));
-		Assert.True(bundle.HasMessage("hello"));
-		Assert.True(bundle.HasMessage("bye"));
+		Assert.True(pipeline.HasEnHello);
+		Assert.True(pipeline.HasEnBye);
 	}
 
 	[Fact]
@@ -189,7 +188,7 @@ public sealed class ModPipelineTests
 
 	private static Pipeline Execute()
 	{
-		var root = new TempDirectory();
+		using var root = new TempDirectory();
 		var baseDirectory = Path.Combine(root.Path, "base");
 		var libDirectory = Path.Combine(root.Path, "lib");
 		var appDirectory = Path.Combine(root.Path, "app");
@@ -212,78 +211,104 @@ public sealed class ModPipelineTests
 		Directory.CreateDirectory(Path.Combine(baseDirectory, "Textures", "Icons"));
 		File.WriteAllText(Path.Combine(baseDirectory, "Textures", "Icons", "emoji.atlas"), TestIcons.AtlasText);
 
-		ContentStore.Reset();
-		ContentTypeRegistry.Reset();
-		ContentSerializer.ResetOptions();
-		BundlersManager.Reset();
-		CommandRegistry.Reset();
-		SystemRegistry.Reset();
-		BlueprintManager.Reset();
-		AssetsManager.Clear();
-		AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
-		IconManager.Reset();
-
-		FileIO.Reset();
-		FileIO.Initialize(Path.Combine(root.Path, "data"), Path.Combine(root.Path, "mods"));
-
-		var assets = new ModFileSystem();
-		assets.RegisterNamespace("base", ZioTestExtensions.MountDirectory(baseDirectory));
-		assets.RegisterNamespace("lib", ZioTestExtensions.MountDirectory(libDirectory));
-		assets.RegisterNamespace("app", ZioTestExtensions.MountDirectory(appDirectory));
-		FileIO.Mount(FileIO.Assets, assets);
-
-		var leftover = new List<Mod>(ModRegistry.RegisteredMods);
-		foreach (var registered in leftover) ModRegistry.Unregister(registered);
-
-		Register(new TestMod(Info("lib"), init: context => context.AddContent(new TerrainDef("libsand"))));
-		Register(new TestMod(Info("app", ("lib", "1.0.0")),
-			init: context => context.AddContent(new TerrainDef("appstone"))));
-
-		var probeCalls = 0;
-		UPath? probePath = null;
-		string[] probeFiles = [];
-		ModResourceLoader.TryRegister("Probe", directory =>
-		{
-			probeCalls++;
-			probePath = directory.Path;
-			probeFiles = [.. directory.Files.Select(file => file.FullName)];
-		});
-
-		Exception? error = null;
 		try
 		{
-			ModLoader.LoadRegistered();
-		}
-		catch(Exception exception)
-		{
-			error = exception;
-		}
+			ContentStore.Reset();
+			ContentTypeRegistry.Reset();
+			ContentSerializer.ResetOptions();
+			BundlersManager.Reset();
+			CommandRegistry.Reset();
+			SystemRegistry.Reset();
+			BlueprintManager.Reset();
+			AssetsManager.Clear();
+			AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
+			AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
+			IconManager.Reset();
 
-		var lateRejected = false;
-		try
-		{
-			Register(new TestMod(Info("late")));
-		}
-		catch(Exception)
-		{
-			lateRejected = true;
-		}
+			FileIO.Reset();
+			FileIO.Initialize(Path.Combine(root.Path, "data"), Path.Combine(root.Path, "mods"));
 
-		return new Pipeline(
-			[.. ModLoader.LoadedMods.Select(mod => mod.ModInfo.Id)],
-			ModLoader.IsLoaded,
-			Globals.ModChecksum,
-			error,
-			ContentStore.Get("libsand") is not null,
-			ContentStore.Get("appstone") is not null,
-			ContentStore.Get("basedirt") is not null,
-			lateRejected,
-			ContentTypeRegistry.ByType.ContainsKey(typeof(TilesetDef))
-			&& ContentTypeRegistry.ByType.ContainsKey(typeof(TileRendererDef)),
-			probeCalls,
-			probePath,
-			probeFiles);
+			var assets = new ModFileSystem();
+			assets.RegisterNamespace("base", ZioTestExtensions.MountDirectory(baseDirectory));
+			assets.RegisterNamespace("lib", ZioTestExtensions.MountDirectory(libDirectory));
+			assets.RegisterNamespace("app", ZioTestExtensions.MountDirectory(appDirectory));
+			FileIO.Mount(FileIO.Assets, assets);
+
+			var leftover = new List<Mod>(ModRegistry.RegisteredMods);
+			foreach (var registered in leftover) ModRegistry.Unregister(registered);
+
+			Register(new TestMod(Info("lib"), init: context => context.AddContent(new TerrainDef("libsand"))));
+			Register(new TestMod(Info("app", ("lib", "1.0.0")),
+				init: context => context.AddContent(new TerrainDef("appstone"))));
+
+			var probeCalls = 0;
+			UPath? probePath = null;
+			string[] probeFiles = [];
+			ModResourceLoader.TryRegister("Probe", directory =>
+			{
+				probeCalls++;
+				probePath = directory.Path;
+				probeFiles = [.. directory.Files.Select(file => file.FullName)];
+			});
+
+			Exception? error = null;
+			try
+			{
+				ModLoader.LoadRegistered();
+			}
+			catch(Exception exception)
+			{
+				error = exception;
+			}
+
+			var lateRejected = false;
+			try
+			{
+				Register(new TestMod(Info("late")));
+			}
+			catch(Exception)
+			{
+				lateRejected = true;
+			}
+
+			var commandRegistryIsSealed = CommandRegistry.IsSealed;
+			var systemRegistryIsSealed = SystemRegistry.IsSealed;
+			var hasEn = BundlersManager.TryGetBundle("en", out var enBundle);
+			var hasEnHello = hasEn && enBundle.HasMessage("hello");
+			var hasEnBye = hasEn && enBundle.HasMessage("bye");
+
+			return new Pipeline(
+				[.. ModLoader.LoadedMods.Select(mod => mod.ModInfo.Id)],
+				ModLoader.IsLoaded,
+				Globals.ModChecksum,
+				error,
+				ContentStore.Get("libsand") is not null,
+				ContentStore.Get("appstone") is not null,
+				ContentStore.Get("basedirt") is not null,
+				lateRejected,
+				ContentTypeRegistry.ByType.ContainsKey(typeof(TilesetDef))
+				&& ContentTypeRegistry.ByType.ContainsKey(typeof(TileRendererDef)),
+				probeCalls,
+				probePath,
+				probeFiles,
+				commandRegistryIsSealed,
+				systemRegistryIsSealed,
+				hasEnHello,
+				hasEnBye);
+		}
+		finally
+		{
+			ContentStore.Reset();
+			ContentTypeRegistry.Reset();
+			ContentSerializer.ResetOptions();
+			BundlersManager.Reset();
+			CommandRegistry.Reset();
+			SystemRegistry.Reset();
+			BlueprintManager.Reset();
+			AssetsManager.Clear();
+			IconManager.Reset();
+			FileIO.Reset();
+		}
 	}
 
 	private static void Register(Mod mod) => ModRegistry.Register(mod, mod.ModInfo);
@@ -308,7 +333,11 @@ public sealed class ModPipelineTests
 		bool HasBuiltInContentTypes,
 		int ProbeCalls,
 		UPath? ProbePath,
-		string[] ProbeFiles);
+		string[] ProbeFiles,
+		bool CommandRegistryIsSealed,
+		bool SystemRegistryIsSealed,
+		bool HasEnHello,
+		bool HasEnBye);
 
 	private sealed class TestMod(ModInfo info, Type[]? types = null, Action<ModContext>? init = null) : Mod
 	{

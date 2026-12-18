@@ -1,4 +1,11 @@
+using System.IO;
+using System.Linq;
+using EdgeOfPlain.Core;
+using EdgeOfPlain.Core.Content;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Resources;
+using FixedMathSharp;
 using Xunit;
 using Zio;
 
@@ -33,5 +40,32 @@ public sealed class CoreAssetsTests
 	public void EngineImportSidecarsAreNotEmbedded()
 	{
 		Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Preload/Fonts/zpix.ttf.import")));
+	}
+
+	[Fact]
+	public void BuiltInContentTomlFilesDeserializeSuccessfully()
+	{
+		CoreBootstrap.RegisterDefaultTomlConverters();
+		foreach (var type in new Base().RegisterTypes!) RegistryProbes.Ensure(type);
+		ContentSerializer.ResetOptions();
+
+		var files = CoreAssets.Content.EnumeratePaths(new UPath("/Contents"), "*.toml", SearchOption.AllDirectories)
+			.ToArray();
+		Assert.NotEmpty(files);
+
+		EntityDef? testUnit = null;
+		foreach (var file in files)
+		{
+			var text = CoreAssets.Content.ReadAllText(file);
+			var definition = ContentSerializer.Deserialize<ContentDef>(text);
+			Assert.NotNull(definition);
+			if (definition is EntityDef { Id: "testUnit" } entity) testUnit = entity;
+		}
+
+		Assert.NotNull(testUnit);
+		var movement = Assert.Single(testUnit.Traits.OfType<MovementTrait>());
+		Assert.Equal((Fixed64)120, movement.MaxVelocity);
+		Assert.Equal((Fixed64)70, movement.Acceleration);
+		Assert.Equal((Fixed64)5, movement.RotationalVelocity);
 	}
 }

@@ -6,3 +6,6 @@ texture = "Textures/Units/Test/test#circle"
 
 [[traits]]
 type = "movementTrait"
+maxVelocity = 120
+acceleration = 70
+rotationalVelocity = 5
