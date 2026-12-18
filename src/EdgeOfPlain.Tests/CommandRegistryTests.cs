@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
 using Arch.Core;
+using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Core.Content.Systems;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods;
 using LiteNetLib.Utils;
 using Xunit;
@@ -27,6 +32,13 @@ public sealed class CommandRegistryTests : IDisposable
 	private sealed class PingApplier(List<int> sink) : ICommandApplier<PingCommand>
 	{
 		public void Apply(World world, in PingCommand command) => sink.Add(command.Value);
+	}
+
+	private sealed class CountingQueue : IQueueSystem
+	{
+		public int Calls;
+
+		public void Operation(QueueWorld world) => Calls++;
 	}
 
 	private sealed class TestMod : Mod
@@ -81,11 +93,14 @@ public sealed class CommandRegistryTests : IDisposable
 	public void SealedRegistryRejectsFurtherRegistration()
 	{
 		CommandRegistry.Seal();
+		SystemRegistry.Seal();
 
 		using var context = new ModContext(new TestMod());
 
 		Assert.True(CommandRegistry.IsSealed);
+		Assert.True(SystemRegistry.IsSealed);
 		Assert.Throws<InvalidOperationException>(() => context.AddApplier(new PingApplier([])));
+		Assert.Throws<InvalidOperationException>(() => context.AddQueue(new CountingQueue()));
 	}
 
 	[Fact]
@@ -93,13 +108,59 @@ public sealed class CommandRegistryTests : IDisposable
 	{
 		var context = new ModContext(new TestMod());
 		context.AddApplier(new PingApplier([]));
+		context.AddQueue(new CountingQueue());
 
 		Assert.Equal(1, CommandRegistry.ApplierCount);
+		Assert.Equal(1, SystemRegistry.QueueCount);
 
 		context.Return();
 
 		Assert.Equal(0, CommandRegistry.ApplierCount);
+		Assert.Equal(0, SystemRegistry.QueueCount);
 		Assert.Null(CommandRegistry.FindApplier(typeof(PingCommand)));
+	}
+
+	[Fact]
+	public void GameWorldRunsQueuesRegisteredByMods()
+	{
+		var queue = new CountingQueue();
+		using var context = new ModContext(new TestMod());
+		context.AddQueue(queue);
+
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2)));
+
+		world.RunQueues();
+		world.Step();
+		world.Step();
+
+		Assert.Equal(3, queue.Calls);
+
+		world.IsPaused = true;
+		Assert.Equal(0, world.RunQueues());
+		Assert.Equal(0, world.Step());
+		Assert.Equal(3, queue.Calls);
+	}
+
+	[Fact]
+	public void GameWorldStepExecutesEntityDeathQueueAndAppliesDelete()
+	{
+		using var context = new ModContext(new TestMod());
+		context.AddQueue(new EntityDeathQueueSystem());
+		context.AddApplier(new DeleteEntityApplier());
+
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2)));
+		var doomed = world.World.Create(new HealthComponent { MaxHealth = 10, Health = 0 });
+		var survivor = world.World.Create(new HealthComponent { MaxHealth = 10, Health = 5 });
+		var doomedId = world.Units.Register(doomed);
+		var survivorId = world.Units.Register(survivor);
+
+		var applied = world.Step();
+
+		Assert.Equal(1, applied);
+		Assert.False(doomed.IsAlive());
+		Assert.False(world.Units.TryResolve(world.World, doomedId, out _));
+		Assert.True(survivor.IsAlive());
+		Assert.True(world.Units.TryResolve(world.World, survivorId, out _));
 	}
 
 	[Fact]

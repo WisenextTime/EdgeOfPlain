@@ -61,6 +61,8 @@ public class GameWorld : IDisposable
 	                                       ?? throw new InvalidOperationException(
 		                                       "World pathfinding is not registered for this world.");
 
+	public QueueWorld QueueView() => new(World, Commands);
+
 	public int RunFrameSystems(Fixed64 delta)
 	{
 		if (IsPaused) return 0;
@@ -70,6 +72,18 @@ public class GameWorld : IDisposable
 		foreach (var system in systems) system.Operation(World, delta);
 
 		return systems.Count;
+	}
+
+	public int RunQueues()
+	{
+		if (IsPaused) return 0;
+		var queues = SystemRegistry.Queues;
+		if (queues.Count == 0) return 0;
+
+		var view = QueueView();
+		foreach (var queue in queues) queue.Operation(view);
+
+		return Commands.PendingCount;
 	}
 
 	public int ApplyCommands() => IsPaused ? 0 : Dispatcher.ApplyAll(World);
@@ -120,6 +134,7 @@ public class GameWorld : IDisposable
 		RunFrameSystems(delta);
 		Tick++;
 		Triggers.Step(this);
+		RunQueues();
 		var applied = ApplyCommands();
 		Resources.Settle();
 		if (_ownsResourceManager) _resourceManager.Settle();
