@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Threading;
 using Arch.Core;
 using Arch.Core.Extensions;
+using EdgeOfPlain.Core.Definitions;
 
-namespace EdgeOfPlain.Core.Definitions;
+namespace EdgeOfPlain.Core.Framework.Mods;
 
 public sealed class EntityBlueprintBuilder
 {

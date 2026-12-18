@@ -18,7 +18,7 @@ public sealed class TraitBinderTests
 
 	private sealed class TestTrait : TraitDef
 	{
-		public int Bonus { get; set; }
+		public int Bonus { get; init; }
 	}
 
 	private struct MarkerComponent

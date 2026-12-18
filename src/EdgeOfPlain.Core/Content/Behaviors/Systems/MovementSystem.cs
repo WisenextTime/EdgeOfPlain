@@ -101,7 +101,11 @@ public sealed class MovementSystem(PathfindingSystem pathfinding) : IFrameSystem
 					desiredAngle,
 					velocity.RotationalVelocity * delta);
 
-				velocity.Velocity = FixedMath.Max(velocity.Velocity - velocity.Acceleration * delta, Fixed64.Zero);
+				velocity.Velocity = MoveVelocity(
+					velocity.Velocity,
+					Fixed64.Zero,
+					velocity.Acceleration,
+					delta);
 			}
 			else
 			{
@@ -110,10 +114,11 @@ public sealed class MovementSystem(PathfindingSystem pathfinding) : IFrameSystem
 					desiredAngle,
 					velocity.RotationalVelocity * delta);
 
-				velocity.Velocity += FixedMath.Clamp(
-					targetSpeed - velocity.Velocity,
-					-velocity.Acceleration * delta,
-					velocity.Acceleration * delta);
+				velocity.Velocity = MoveVelocity(
+					velocity.Velocity,
+					targetSpeed,
+					velocity.Acceleration,
+					delta);
 
 				var heading = new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation));
 				transform.Position += heading * velocity.Velocity * delta;
@@ -168,6 +173,16 @@ public sealed class MovementSystem(PathfindingSystem pathfinding) : IFrameSystem
 
 		_arrived.Clear();
 		_repath.Clear();
+	}
+
+	private static Fixed64 MoveVelocity(Fixed64 current, Fixed64 target, Fixed64 acceleration, Fixed64 delta)
+	{
+		if (acceleration <= Fixed64.Zero) return target;
+
+		return current + FixedMath.Clamp(
+			target - current,
+			-acceleration * delta,
+			acceleration * delta);
 	}
 
 	private static (Vector2d Avoidance, Fixed64 Strength) SteerAroundObstacles(

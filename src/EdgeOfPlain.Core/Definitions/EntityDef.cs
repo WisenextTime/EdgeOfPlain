@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Game.Worlds.Maps;
-using EdgeOfPlain.Core.Utils.Toml;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
@@ -27,13 +26,12 @@ public class EntityDef(string id) : ContentDef(id)
 	[TomlRequired]
 	public int MaxHealth { get; set; }
 
-	[TomlConverter(typeof(Fixed64Converter))]
 	public Fixed64 InitHealth
 	{
 		get;
 		set
 		{
-			if (value > 1 || value < 0) throw new ArgumentOutOfRangeException();
+			if (value > 1 || value < 0) throw new ArgumentOutOfRangeException(nameof(InitHealth));
 			field = value;
 		}
 	} = (Fixed64)1;

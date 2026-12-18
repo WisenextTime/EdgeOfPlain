@@ -1,3 +1,4 @@
+using EdgeOfPlain.Core.Framework.Mods;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Definitions;

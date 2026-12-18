@@ -1,6 +1,7 @@
 using EdgeOfPlain.Core.Content.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Traits;
+using EdgeOfPlain.Core.Framework.Mods;
 
 namespace EdgeOfPlain.Core.Content.TraitBinders;
 

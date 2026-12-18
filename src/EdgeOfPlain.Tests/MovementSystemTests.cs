@@ -219,6 +219,37 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	}
 
 	[Fact]
+	public void ZeroAccelerationReachesMaxVelocityImmediately()
+	{
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
+		using var game = new GameWorld(map);
+		RegisterSystems(game);
+
+		var def = TestBlueprints.Unit(
+			"instant",
+			maxVelocity: 60,
+			acceleration: 0,
+			rotationalVelocity: 10);
+		game.Commands.Enqueue(new SpawnEntityCommand(def, new TransformComponent { Position = V(16f, 16f) }));
+		game.Step();
+
+		var entity = SingleEntity(game);
+		var handle = new EntityHandle(entity);
+
+		game.Commands.Enqueue(new WaypointCommand(
+			game.Select(handle),
+			WaypointType.Move,
+			WaypointAddType.Replace,
+			new GroundTarget(V(7 * 32f + 16f, 7 * 32f + 16f))));
+		game.Step();
+
+		game.Step((Fixed64)0.1);
+
+		var velocity = entity.Get<VelocityComponent>();
+		Assert.Equal(velocity.MaxVelocity, velocity.Velocity);
+	}
+
+	[Fact]
 	public void DenseQueueDoesNotCircleForever()
 	{
 		var map = PathTestMaps.Build(16, 16, (_, _) => PathTestMaps.GroundKind);
