@@ -5,6 +5,7 @@ namespace EdgeOfPlain.Client.UI.Widgets;
 public class ColorRect() : UiElement
 {
 	public ColorF Color = ColorF.White;
+	public bool BlockPointer = false;
 	
 	public ColorRect(ColorF color) : this()
 	{
@@ -20,5 +21,10 @@ public class ColorRect() : UiElement
 			Size = Size,
 		};
 		batch.Draw(quad, Bounds.X, Bounds.Y);
+	}
+
+	protected override bool OnPointer(in PointerInput pointer)
+	{
+		return BlockPointer;
 	}
 }
