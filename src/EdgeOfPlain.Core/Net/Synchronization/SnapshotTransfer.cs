@@ -2,7 +2,6 @@ using System;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Net;
 using LiteNetLib.Utils;
 
 namespace EdgeOfPlain.Core.Net.Synchronization;

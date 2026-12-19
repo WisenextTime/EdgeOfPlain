@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Definitions.Turrets;
 
 namespace EdgeOfPlain.Core.Definitions.Traits;

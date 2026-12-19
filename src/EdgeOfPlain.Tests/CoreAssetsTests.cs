@@ -1,9 +1,7 @@
 using System.IO;
 using System.Linq;
 using EdgeOfPlain.Core;
-using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Resources;
 using FixedMathSharp;
 using Xunit;

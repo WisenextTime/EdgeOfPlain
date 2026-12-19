@@ -4,7 +4,6 @@ using System.Linq;
 using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
-using EdgeOfPlain.Core.Mods;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Mods.Loading;

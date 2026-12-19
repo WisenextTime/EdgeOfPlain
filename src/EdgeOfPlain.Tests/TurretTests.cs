@@ -9,7 +9,6 @@ using EdgeOfPlain.Core.Content.Systems;
 using EdgeOfPlain.Core.Content.Turrets;
 using EdgeOfPlain.Core.Content.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Definitions.Turrets;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Components;

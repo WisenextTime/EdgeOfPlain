@@ -4,7 +4,6 @@ using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
-using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 

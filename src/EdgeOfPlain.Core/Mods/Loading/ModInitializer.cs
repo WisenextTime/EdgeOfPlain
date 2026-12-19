@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
-using EdgeOfPlain.Core.Mods;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Mods.Loading;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
@@ -11,7 +10,6 @@ using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Systems;
-using EdgeOfPlain.Core.Mods;
 using Microsoft.Extensions.Logging;
 using Zio;
 

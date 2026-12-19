@@ -12,7 +12,6 @@ using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Resources;
 using EdgeOfPlain.Core.Game.Triggers;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;

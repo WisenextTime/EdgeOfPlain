@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Framework.Logging;
 using Linguini.Bundle;
 using Linguini.Bundle.Builder;

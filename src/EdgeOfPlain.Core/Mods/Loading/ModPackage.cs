@@ -5,7 +5,6 @@ using System.Linq;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Serialization;
-using EdgeOfPlain.Core.Mods;
 using Tomlyn;
 using Zio;
 using Zio.FileSystems;
