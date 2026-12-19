@@ -30,4 +30,6 @@ public static class GameContext
 
 		if (ui is not null) Ui = ui;
 	}
+
+	public static void Exit() => Window.Close();
 }

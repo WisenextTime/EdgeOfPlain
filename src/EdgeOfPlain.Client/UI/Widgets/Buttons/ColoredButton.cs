@@ -14,7 +14,8 @@ public sealed class ColoredButton() : UiButtonBase
 		Border = theme.ColoredButtonBorderColor;
 		DisabledBorder = theme.ColoredButtonDisableBorderColor;
 		BackgroundTexture = theme.ResolvePath(theme.ColoredButtonBackground);
-		BackgroundNineSlice = theme.ColoredButtonNineSlice;
+		if (!BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
+			BackgroundNineSlice = theme.ColoredButtonNineSlice;
 	}
 
 	public ColorF Fill { get; set; } = new(58, 64, 76, 235);
@@ -35,14 +36,14 @@ public sealed class ColoredButton() : UiButtonBase
 	{
 		var fill = ResolveFill();
 
-		if (BackgroundNineSlice is { } slice && !BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
+		if (BackgroundNineSlice is { } slice && BackgroundTexture is { IsNull: false, IsEmpty: false })
 		{
 			batch.DrawNineSlice(BackgroundTexture, slice, Bounds, (uint)Layer, fill);
 
 			return;
 		}
 
-		if (!BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
+		if (BackgroundTexture is { IsNull: false, IsEmpty: false })
 		{
 			BackgroundTint = fill;
 			base.DrawBackground(batch);

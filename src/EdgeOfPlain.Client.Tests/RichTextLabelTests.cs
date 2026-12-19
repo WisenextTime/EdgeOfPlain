@@ -111,10 +111,11 @@ public sealed class RichTextLabelTests : IDisposable
 		var lineHeight = _batch.MeasureText("a", 24).Y;
 		var offsetA = _batch.MeasureTextOffset("a", 24).Y;
 		var offsetB = _batch.MeasureTextOffset("b", 24).Y;
+		var spacing = RichTextLayout.DefaultLineSpacing(24);
 
 		Assert.Equal(2, layout.Texts.Count);
 		Assert.Equal(-offsetA, layout.Texts[0].Y, 2);
-		Assert.Equal(lineHeight - offsetB, layout.Texts[1].Y, 2);
+		Assert.Equal(lineHeight + spacing - offsetB, layout.Texts[1].Y, 2);
 		Assert.Equal(0f, layout.Texts[1].X, 2);
 	}
 
@@ -280,6 +281,39 @@ public sealed class RichTextLabelTests : IDisposable
 		Assert.True(
 			label.Bounds.Height > _batch.MeasureText("A", 24).Y * 1.5f,
 			"The wrapped content must measure more than one line high.");
+	}
+
+	[Fact]
+	public void RichTextLabelParsesEscapedNewlines()
+	{
+		var label = new RichTextLabel(@"a\n[red]b[/]") { TextSize = 24 };
+		SetLabelBounds(label);
+
+		label.Draw(_recording);
+
+		Assert.Equal(2, _recording.Texts.Count);
+		Assert.Equal(("a", ColorF.White), (_recording.Texts[0].Content, _recording.Texts[0].Color));
+		Assert.Equal(("b", ColorF.Red), (_recording.Texts[1].Content, _recording.Texts[1].Color));
+		Assert.True(_recording.Texts[1].Y > _recording.Texts[0].Y);
+	}
+
+	[Fact]
+	public void RichTextLabelUsesCustomLineSpacing()
+	{
+		var tight = new RichTextLabel("自定义\n遭遇战") { TextSize = 24, LineSpacing = 0f };
+		var spaced = new RichTextLabel("自定义\n遭遇战") { TextSize = 24, LineSpacing = 12f };
+		SetLabelBounds(tight);
+		SetLabelBounds(spaced);
+
+		var tightRecording = new RecordingSpriteBatch(_batch);
+		var spacedRecording = new RecordingSpriteBatch(_batch);
+		tight.Draw(tightRecording);
+		spaced.Draw(spacedRecording);
+
+		Assert.Equal(
+			tightRecording.Texts[1].Y + 12f,
+			spacedRecording.Texts[1].Y,
+			1);
 	}
 
 	private static void SetLabelBounds(RichTextLabel label)

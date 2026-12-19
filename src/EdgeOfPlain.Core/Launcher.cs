@@ -119,7 +119,14 @@ public abstract class Launcher
 				Loop.BeginFrame();
 
 				Scenes.HandleInput(Input);
-				while (Loop.TryStep(out var time)) Scenes.Update(time, Input);
+				if (!window.IsOpen) break;
+
+				while (Loop.TryStep(out var time))
+				{
+					Scenes.Update(time, Input);
+					if (!window.IsOpen) break;
+				}
+				if (!window.IsOpen) break;
 
 				window.Clear(ClearColor);
 				Scenes.Draw(Loop.RenderTime);
@@ -132,6 +139,10 @@ public abstract class Launcher
 		{
 			LogUtils.Logger<Launcher>().LogError("{Error}", e.ToString());
 			throw;
+		}
+		finally
+		{
+			Scenes.ClearImmediate();
 		}
 	}
 

@@ -44,4 +44,14 @@ public sealed class GameContextTests : IDisposable
 		Assert.Equal(new Vector2(50, 0), half.Position);
 		Assert.Equal(1.5f, half.Zoom, 3);
 	}
+
+	[Fact]
+	public void ExitClosesTheAttachedWindow()
+	{
+		Assert.True(_window.IsOpen);
+
+		GameContext.Exit();
+
+		Assert.False(_window.IsOpen);
+	}
 }

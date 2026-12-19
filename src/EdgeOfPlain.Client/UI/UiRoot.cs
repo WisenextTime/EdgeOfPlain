@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 
 namespace EdgeOfPlain.Client.UI;
@@ -15,6 +16,10 @@ public sealed class UiRoot : UiElement
 	public Vector2 Viewport => Size;
 
 	public bool PointerOverUi { get; private set; }
+
+	public PointerResult LastPointerResult { get; private set; }
+
+	public UiTooltip TooltipOverlay { get; } = new();
 
 	public void Resize(Vector2 viewport)
 	{
@@ -36,8 +41,18 @@ public sealed class UiRoot : UiElement
 
 	public bool UpdatePointer(in PointerInput pointer)
 	{
-		PointerOverUi = base.Update(pointer);
+		LastPointerResult = DispatchPointer(pointer);
+		PointerOverUi = LastPointerResult != PointerResult.Pass;
+		TooltipOverlay.UpdatePointer(this, pointer);
 
 		return PointerOverUi;
 	}
+
+	public void UpdateTooltip(float deltaSeconds) => TooltipOverlay.Advance(this, deltaSeconds);
+
+	public void ResetTooltip() => TooltipOverlay.Reset();
+
+	protected override void OnCleared() => TooltipOverlay.Reset();
+
+	protected override void OnAfterDraw(ISpriteBatch batch) => TooltipOverlay.Draw(this, batch, Viewport);
 }

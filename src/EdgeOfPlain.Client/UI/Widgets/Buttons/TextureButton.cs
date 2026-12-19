@@ -1,3 +1,4 @@
+using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
@@ -48,18 +49,31 @@ public sealed class TextureButton() : UiButtonBase
 			Bounds.Y);
 	}
 
+	public override bool TrySetXmlAttribute(string name, string value, in UiXmlContext context)
+	{
+		if (base.TrySetXmlAttribute(name, value, in context)) return true;
+
+		if (name.Equals("nineslice", System.StringComparison.OrdinalIgnoreCase))
+		{
+			Background = UiXmlParsers.ParseNineSlice(value, name);
+			return true;
+		}
+
+		return false;
+	}
+
 	private UPath? ResolveTexture()
 	{
-		return Enabled switch
+		var resolved = Enabled switch
 		{
 			false => DisableTexture,
 			_ => IsPressed
 				? PressedTexture
-				: IsHovered switch
-				{
-					true => HoverTexture,
-					_ => NormalTexture,
-				},
+				: IsHovered
+					? HoverTexture
+					: NormalTexture,
 		};
+
+		return resolved is { IsNull: false, IsEmpty: false } ? resolved : NormalTexture;
 	}
 }

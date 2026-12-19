@@ -10,6 +10,14 @@ public sealed class UiSurface : IRenderTarget, IDisposable
 	public const uint LogicalWidth = 1280;
 	public const uint LogicalHeight = 720;
 
+	internal static readonly BlendMode PremultipliedAlpha = new(
+		BlendMode.Factor.One,
+		BlendMode.Factor.OneMinusSrcAlpha,
+		BlendMode.Equation.Add,
+		BlendMode.Factor.One,
+		BlendMode.Factor.OneMinusSrcAlpha,
+		BlendMode.Equation.Add);
+
 	private RenderTexture _target;
 	private Sprite _sprite;
 	private Vector2u _windowSize;
@@ -97,7 +105,7 @@ public sealed class UiSurface : IRenderTarget, IDisposable
 		_sprite.Scale = new Vector2f(_scale, _scale);
 		_sprite.Color = Color.White;
 
-		window.Draw(_sprite, RenderStates.Default);
+		window.Draw(_sprite, new RenderStates(PremultipliedAlpha));
 	}
 
 	public void Dispose()

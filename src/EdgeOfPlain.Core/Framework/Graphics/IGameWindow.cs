@@ -26,4 +26,6 @@ public interface IGameWindow
 	void Clear(ColorF color);
 
 	void Present();
+
+	void Close();
 }

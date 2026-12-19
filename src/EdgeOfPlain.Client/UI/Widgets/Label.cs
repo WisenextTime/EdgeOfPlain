@@ -2,11 +2,12 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets;
 
-public class Label() : UiElement
+public class Label() : UiElement, IUiXmlElement
 {
 	public Label(string text) : this()
 	{
@@ -25,6 +26,8 @@ public class Label() : UiElement
 
 	public TextAlignment TextAlignment { get; set; } = TextAlignment.Center;
 
+	public float? LineSpacing { get; set; }
+
 	private ISpriteBatch? _measuredBatch;
 	private RichTextLayout? _layout;
 	private string _measuredText = string.Empty;
@@ -34,6 +37,7 @@ public class Label() : UiElement
 	private TextAlignment _measuredAlignment;
 	private float _measuredWrapWidth;
 	private float _measuredContainerWidth;
+	private float? _measuredLineSpacing;
 
 	public void SetAligned(
 		ISpriteBatch batch,
@@ -48,6 +52,33 @@ public class Label() : UiElement
 	}
 
 	protected override Vector2? GetContentSize(ISpriteBatch batch) => GetLayout(batch).Size;
+
+	bool IUiXmlElement.TrySetXmlAttribute(string name, string value, in UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "fontsize":
+				TextSize = UiXmlParsers.ParseInt(value, name);
+				return true;
+			case "color":
+				TextColor = UiXmlParsers.ParseColor(value, name);
+				return true;
+			case "textalign":
+				TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
+				return true;
+			case "linespacing":
+				LineSpacing = UiXmlParsers.ParseFloat(value, name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	bool IUiXmlElement.TrySetXmlInnerText(string text, in UiXmlContext context)
+	{
+		Text = UiXmlParsers.ResolveText(text);
+		return true;
+	}
 
 	protected override void OnDraw(ISpriteBatch batch)
 	{
@@ -94,7 +125,8 @@ public class Label() : UiElement
 			&& _measuredAutoWrap == AutoWrap
 			&& _measuredAlignment == TextAlignment
 			&& _measuredWrapWidth == wrapWidth
-			&& _measuredContainerWidth == containerWidth)
+			&& _measuredContainerWidth == containerWidth
+			&& _measuredLineSpacing == LineSpacing)
 		{
 			return _layout;
 		}
@@ -105,7 +137,8 @@ public class Label() : UiElement
 			TextSize,
 			wrapWidth > 0f ? wrapWidth : null,
 			TextAlignment,
-			containerWidth > 0f ? containerWidth : null);
+			containerWidth > 0f ? containerWidth : null,
+			LineSpacing);
 
 		_measuredBatch = batch;
 		_measuredText = Text;
@@ -115,6 +148,7 @@ public class Label() : UiElement
 		_measuredAlignment = TextAlignment;
 		_measuredWrapWidth = wrapWidth;
 		_measuredContainerWidth = containerWidth;
+		_measuredLineSpacing = LineSpacing;
 
 		return _layout;
 	}

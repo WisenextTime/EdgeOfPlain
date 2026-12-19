@@ -11,3 +11,10 @@ x = 12
 y = 0
 width = 12
 height = 12
+
+[[sprite]]
+id = "angry"
+x = 24
+y = 0
+width = 12
+height = 12

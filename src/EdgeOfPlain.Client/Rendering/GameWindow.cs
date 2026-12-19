@@ -13,6 +13,8 @@ namespace EdgeOfPlain.Client.Rendering;
 public sealed class GameWindow : IGameWindow, IDisposable
 {
 	private readonly RenderWindow _window;
+	private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+	private volatile bool _closeRequested;
 	private Rectangle _viewport;
 	private bool _viewportDirty;
 	private bool _viewportIsFull = true;
@@ -77,7 +79,7 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	public IRenderTarget Target => _window;
 
-	public bool IsOpen => _window.IsOpen;
+	public bool IsOpen => !_closeRequested && _window.IsOpen;
 
 	public Size Size
 	{
@@ -116,11 +118,30 @@ public sealed class GameWindow : IGameWindow, IDisposable
 		ApplyView();
 	}
 
-	public void PollEvents() => _window.DispatchEvents();
+	public void PollEvents()
+	{
+		if (_closeRequested)
+		{
+			if (Environment.CurrentManagedThreadId == _ownerThreadId && _window.IsOpen)
+				_window.Close();
+			return;
+		}
+
+		_window.DispatchEvents();
+	}
 
 	public void WaitForEvents(TimeSpan timeout)
-		=> _window.WaitAndDispatchEvents(
+	{
+		if (_closeRequested)
+		{
+			if (Environment.CurrentManagedThreadId == _ownerThreadId && _window.IsOpen)
+				_window.Close();
+			return;
+		}
+
+		_window.WaitAndDispatchEvents(
 			timeout <= TimeSpan.Zero ? Time.Zero : Time.FromSeconds((float)timeout.TotalSeconds));
+	}
 
 	public void ActivateContext()
 	{
@@ -145,6 +166,13 @@ public sealed class GameWindow : IGameWindow, IDisposable
 	}
 
 	public void Present() => _window.Display();
+
+	public void Close()
+	{
+		_closeRequested = true;
+		if (Environment.CurrentManagedThreadId == _ownerThreadId && _window.IsOpen)
+			_window.Close();
+	}
 
 	public void Dispose() => _window.Dispose();
 

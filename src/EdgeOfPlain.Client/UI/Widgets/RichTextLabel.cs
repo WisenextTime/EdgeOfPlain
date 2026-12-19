@@ -2,11 +2,12 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets;
 
-public sealed class RichTextLabel() : UiElement
+public sealed class RichTextLabel() : UiElement, IUiXmlElement
 {
 	public RichTextLabel(string text) : this()
 	{
@@ -25,6 +26,8 @@ public sealed class RichTextLabel() : UiElement
 
 	public TextAlignment TextAlignment { get; set; } = TextAlignment.Left;
 
+	public float? LineSpacing { get; set; }
+
 	private ISpriteBatch? _batch;
 	private RichTextLayout? _layout;
 	private string _layoutText = string.Empty;
@@ -34,6 +37,7 @@ public sealed class RichTextLabel() : UiElement
 	private TextAlignment _layoutAlignment;
 	private float _layoutWrapWidth;
 	private float _layoutContainerWidth;
+	private float? _layoutLineSpacing;
 
 	public void SetAligned(
 		ISpriteBatch batch,
@@ -48,6 +52,33 @@ public sealed class RichTextLabel() : UiElement
 	}
 
 	protected override Vector2? GetContentSize(ISpriteBatch batch) => GetLayout(batch).Size;
+
+	bool IUiXmlElement.TrySetXmlAttribute(string name, string value, in UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "fontsize":
+				TextSize = UiXmlParsers.ParseInt(value, name);
+				return true;
+			case "color":
+				DefaultColor = UiXmlParsers.ParseColor(value, name);
+				return true;
+			case "textalign":
+				TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
+				return true;
+			case "linespacing":
+				LineSpacing = UiXmlParsers.ParseFloat(value, name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	bool IUiXmlElement.TrySetXmlInnerText(string text, in UiXmlContext context)
+	{
+		Text = UiXmlParsers.ResolveText(text);
+		return true;
+	}
 
 	protected override void OnDraw(ISpriteBatch batch)
 	{
@@ -112,7 +143,8 @@ public sealed class RichTextLabel() : UiElement
 			&& _layoutAutoWrap == AutoWrap
 			&& _layoutAlignment == TextAlignment
 			&& _layoutWrapWidth == wrapWidth
-			&& _layoutContainerWidth == containerWidth)
+			&& _layoutContainerWidth == containerWidth
+			&& _layoutLineSpacing == LineSpacing)
 		{
 			return _layout;
 		}
@@ -123,7 +155,8 @@ public sealed class RichTextLabel() : UiElement
 			TextSize,
 			wrapWidth > 0f ? wrapWidth : null,
 			TextAlignment,
-			containerWidth > 0f ? containerWidth : null);
+			containerWidth > 0f ? containerWidth : null,
+			LineSpacing);
 
 		_batch = batch;
 		_layoutText = Text;
@@ -133,6 +166,7 @@ public sealed class RichTextLabel() : UiElement
 		_layoutAlignment = TextAlignment;
 		_layoutWrapWidth = wrapWidth;
 		_layoutContainerWidth = containerWidth;
+		_layoutLineSpacing = LineSpacing;
 
 		return _layout;
 	}

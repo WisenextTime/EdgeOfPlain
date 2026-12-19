@@ -1,0 +1,19 @@
+<Ui theme="default">
+	<ColorRect 
+			stretch="0" 
+			color = "#000000CC"
+			pointerblockmode = "Unhandled">
+		<HStack align="Center,Center">
+			<TextureButton name="campaign" text="@campaign"
+						   size="160,160" fontSize="24" textColor="White"
+						   onClick="campaign" />
+			<TextureButton name="skirmish" text="@skirmish"
+						   size="160,160" fontSize="24" textColor="White"
+						   onClick="skirmish" />
+			<TextureButton name="battlefield" text="@battlefield"
+						   size="160,160" fontSize="24" textColor="White"
+						   onClick="battlefield" enabled="false"
+						   tooltip="@tooltip-coming"/>
+		</HStack>
+	</ColorRect> 
+</Ui>

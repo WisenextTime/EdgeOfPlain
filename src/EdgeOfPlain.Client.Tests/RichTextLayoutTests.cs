@@ -223,4 +223,33 @@ public sealed class RichTextLayoutTests : IDisposable
 		Assert.Equal("b", layout.Texts[1].Content);
 		Assert.True(layout.Texts[1].Y > layout.Texts[0].Y);
 	}
+
+	[Fact]
+	public void EscapedNewlinesSplitLinesAndPreserveEscapedBackslashes()
+	{
+		var crlf = RichTextLayout.Build(_batch, Parse(@"a\r\nb"), 24);
+
+		Assert.Equal(2, crlf.Texts.Count);
+		Assert.Equal("a", crlf.Texts[0].Content);
+		Assert.Equal("b", crlf.Texts[1].Content);
+		Assert.True(crlf.Texts[1].Y > crlf.Texts[0].Y);
+
+		var literal = RichTextLayout.Build(_batch, Parse(@"a\\nb"), 24);
+
+		Assert.Equal(@"a\nb", Assert.Single(literal.Texts).Content);
+	}
+
+	[Fact]
+	public void LineSpacingDoesNotAffectSingleLineHeightAndAddsSpaceBetweenLines()
+	{
+		var single = RichTextLayout.Build(_batch, Parse("自定义"), 24);
+		var twoLinesTight = RichTextLayout.Build(_batch, Parse("自定义\n遭遇战"), 24, lineSpacing: 0f);
+		var twoLinesDefault = RichTextLayout.Build(_batch, Parse("自定义\n遭遇战"), 24);
+
+		Assert.Equal(_batch.MeasureText("自定义", 24).Y, single.Size.Y, 2);
+		Assert.Equal(
+			twoLinesTight.Size.Y + RichTextLayout.DefaultLineSpacing(24),
+			twoLinesDefault.Size.Y,
+			2);
+	}
 }

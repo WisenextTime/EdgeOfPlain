@@ -1,18 +1,25 @@
 #globals
 -game-title = 平原边缘
--game-studio = 催了白催工作室 (暂定)
+-game-studio = 大白菜工作室 (暂定)
 
 #game
 game-title = { -game-title }
 game-studio = { -game-studio }
 
+#ui
 single = 单人游戏
 multiplayer = 多人游戏
 options = 选项
 exit = 退出
 mods = 模组
 
-#triggers
+campaign = 战役模式
+skirmish = 自定义\n遭遇战
+battlefield = 世界战场
+
+tooltip-coming = 敬请期待
+
+#trigger errors
 error-trigger-label-named = 触发器 "{ $id }"
 error-trigger-label-unnamed = 第 { $index } 个触发器
 error-trigger-invalid-definition = Trigger 定义无效:
@@ -60,7 +67,7 @@ error-trigger-set-variable-value-type-mismatch = { $trigger } 的 setVariable �
 error-trigger-call-trigger-missing-trigger = { $trigger } 的 callTrigger 缺少 trigger。
 error-trigger-call-trigger-undefined-trigger = { $trigger } 的 callTrigger 引用了未定义触发器 "{ $target }"。
 
-#mods
+#mod errors
 error-mod-dependency-not-loaded = 模组 "{ $mod }" 依赖 "{ $dependency }"，但该依赖尚未加载。
 error-mod-initialize-failed = 模组 "{ $mod }" 初始化失败：{ $error }
 error-mod-cannot-load = 模组 "{ $mod }" 无法加载：{ $problem }。

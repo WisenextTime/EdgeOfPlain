@@ -1,18 +1,25 @@
 #globals
 -game-title = Edge of Plain
--game-studio = Pugeonhole Games (provisional)
+-game-studio = DBC Studio (provisional)
 
 #game
 game-title = { -game-title }
 game-studio = { -game-studio }
 
+#ui
 single = Single Player
 multiplayer = Multiplayer
 options = Options
 exit = Exit
 mods = Mods
 
-#triggers
+campaign = Campaigns
+skirmish = Custom\nSkirmishes
+battlefield = Battlefield
+
+tooltip-coming = coming soon
+
+#trigger errors
 error-trigger-label-named = Trigger "{ $id }"
 error-trigger-label-unnamed = Trigger #{ $index }
 error-trigger-invalid-definition = Trigger definitions are invalid:
@@ -60,7 +67,7 @@ error-trigger-set-variable-value-type-mismatch = { $trigger } setVariable value 
 error-trigger-call-trigger-missing-trigger = { $trigger } callTrigger is missing trigger.
 error-trigger-call-trigger-undefined-trigger = { $trigger } callTrigger references undefined trigger "{ $target }".
 
-#mods
+#mod errors
 error-mod-dependency-not-loaded = Mod "{ $mod }" depends on "{ $dependency }", which was not loaded.
 error-mod-initialize-failed = Mod "{ $mod }" failed to initialize: { $error }
 error-mod-cannot-load = Mod "{ $mod }" cannot be loaded: { $problem }.

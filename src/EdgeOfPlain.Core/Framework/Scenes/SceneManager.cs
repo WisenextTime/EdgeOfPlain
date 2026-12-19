@@ -95,6 +95,16 @@ public sealed class SceneManager
 
 	public void Clear() => _pending.Add(new SceneCommand(SceneChangeKind.Clear, null));
 
+	internal void ClearImmediate()
+	{
+		_pending.Clear();
+		if (_scenes.Count == 0) return;
+
+		var previous = Active;
+		while (_scenes.Count > 0) Exit();
+		EventBus.Publish(new SceneChangedEvent(SceneChangeKind.Clear, previous, null));
+	}
+
 	private void Flush()
 	{
 		foreach (var t in _pending) Apply(t);

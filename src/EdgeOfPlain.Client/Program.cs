@@ -131,9 +131,9 @@ public class Program : Launcher
 
 		void LoadTheme(string name)
 		{
-			var text = AssetsManager.LoadResource<string>(basePath + "default.toml");
+			var text = AssetsManager.LoadResource<string>(basePath + name + ".toml");
 			var theme = TomlSerializer.Deserialize<UiTheme>(text, TomlynUtils.Options);
-			if(theme != null) UiTheme.AddTheme(name, theme);
+			if (theme is not null) UiTheme.AddTheme(name, theme);
 		}
 	}
 }

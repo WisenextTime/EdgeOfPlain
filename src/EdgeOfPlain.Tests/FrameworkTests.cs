@@ -382,6 +382,8 @@ internal sealed class FakeWindow : IGameWindow
 	public void Clear(ColorF color) => ClearCount++;
 
 	public void Present() => PresentCount++;
+
+	public void Close() => IsOpen = false;
 }
 
 internal sealed class RecordingScene(string name) : Scene

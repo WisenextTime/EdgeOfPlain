@@ -156,4 +156,44 @@ public sealed class LabelTests : IDisposable
 			Assert.Equal(MathF.Round(expected), Assert.Single(recording.Texts).X);
 		}
 	}
+
+	[Fact]
+	public void LabelParsesEscapedNewlines()
+	{
+		var recording = new RecordingSpriteBatch(_batch);
+		var label = new Label(@"a\nb") { TextSize = 24 };
+		label.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(320f, 80f));
+
+		label.Draw(recording);
+
+		Assert.Equal(2, recording.Texts.Count);
+		Assert.Equal("a", recording.Texts[0].Content);
+		Assert.Equal("b", recording.Texts[1].Content);
+		Assert.True(recording.Texts[1].Y > recording.Texts[0].Y);
+	}
+
+	[Fact]
+	public void LabelAddsDefaultLineSpacingAndSupportsCustomOverride()
+	{
+		var line1Height = _batch.MeasureText("自定义", 24).Y;
+		var line2Height = _batch.MeasureText("遭遇战", 24).Y;
+
+		var root = new UiRoot();
+		var label = new Label(@"自定义\n遭遇战") { TextSize = 24 };
+		root.Add(label);
+		label.SetAligned(_batch, HorizontalAlignment.Center, VerticalAlignment.Center);
+		root.Resize(new Vector2(1280f, 720f));
+
+		var expectedDefaultHeight = line1Height + EdgeOfPlain.Client.Rendering.RichText.RichTextLayout.DefaultLineSpacing(24) + line2Height;
+		Assert.Equal(expectedDefaultHeight, label.Bounds.Height, 2);
+
+		label.LineSpacing = 12f;
+		var recording = new RecordingSpriteBatch(_batch);
+		label.Draw(recording);
+
+		var expectedDelta = line1Height + 12f
+			+ _batch.MeasureTextOffset("自定义", 24).Y
+			- _batch.MeasureTextOffset("遭遇战", 24).Y;
+		Assert.InRange(recording.Texts[1].Y - recording.Texts[0].Y, expectedDelta - 1f, expectedDelta + 1f);
+	}
 }

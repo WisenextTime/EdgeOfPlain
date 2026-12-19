@@ -9,6 +9,20 @@ namespace EdgeOfPlain.Client.UI;
 
 public readonly record struct PointerInput(Vector2 Position, bool IsDown, bool Pressed, bool Released);
 
+public enum PointerBlockMode
+{
+	None,
+	Consume,
+	Unhandled,
+}
+
+public enum PointerResult
+{
+	Pass,
+	Unhandled,
+	Handled,
+}
+
 public class UiElement
 {
 	private readonly List<UiElement> _children = [];
@@ -71,9 +85,41 @@ public class UiElement
 
 	public RectangleF Bounds { get; private set; }
 
-	public bool Visible { get; set; } = true;
+	public bool Visible
+	{
+		get;
+		set
+		{
+			if (field == value) return;
+			field = value;
+
+			if (field && Parent is { } parent && (parent.Bounds.Width > 0f || parent.Bounds.Height > 0f))
+				Layout(parent.Bounds);
+		}
+	} = true;
 
 	public bool Enabled { get; set; } = true;
+
+	public string? Tooltip { get; set; }
+
+	public PointerBlockMode PointerBlockMode { get; set; } = PointerBlockMode.None;
+
+	public bool BlockPointer
+	{
+		get => PointerBlockMode != PointerBlockMode.None;
+		set
+		{
+			if (value)
+			{
+				if (PointerBlockMode == PointerBlockMode.None)
+					PointerBlockMode = PointerBlockMode.Consume;
+			}
+			else
+			{
+				PointerBlockMode = PointerBlockMode.None;
+			}
+		}
+	}
 
 	public bool IsHovered { get; private set; }
 
@@ -107,11 +153,22 @@ public class UiElement
 	private Vector2 _pivot;
 	private bool _refreshSuspended;
 
+	protected bool HasAlignment => _horizontalAlignment is not null;
+
+	protected bool HasExplicitAlignmentSize => _alignmentSize is not null;
+
+	private void ClearAlignment()
+	{
+		_horizontalAlignment = null;
+		_verticalAlignment = null;
+		_alignmentSize = null;
+	}
+
 	private void RefreshBounds()
 	{
 		if (_refreshSuspended) return;
 
-		if (Parent is { } parent) Bounds = ResolveBounds(parent.Bounds);
+		if (Parent is { } parent) Layout(parent.Bounds);
 	}
 
 	private void SuspendRefresh() => _refreshSuspended = true;
@@ -138,6 +195,11 @@ public class UiElement
 		if (Bounds.Width > 0f || Bounds.Height > 0f) child.Layout(Bounds);
 	}
 
+	public void Add(params ReadOnlySpan<UiElement> children)
+	{
+		foreach (var child in children) Add(child);
+	}
+
 	public bool Remove(UiElement child)
 	{
 		ArgumentNullException.ThrowIfNull(child);
@@ -151,13 +213,15 @@ public class UiElement
 
 	public void Clear()
 	{
-		foreach (var child in _children) Remove(child);
+		foreach (var child in _children) child.Parent = null;
 
 		_children.Clear();
+		OnCleared();
 	}
 
 	public void SetAnchors(Vector2 min, Vector2 max)
 	{
+		ClearAlignment();
 		SuspendRefresh();
 
 		try
@@ -190,15 +254,16 @@ public class UiElement
 	{
 		var resolvedPivot = pivot ?? Vector2.Zero;
 
+		ClearAlignment();
 		SuspendRefresh();
 
 		try
 		{
-			AnchorMin = anchor;
-			AnchorMax = anchor;
-			Pivot = resolvedPivot;
-			OffsetMin = position - size * resolvedPivot;
-			OffsetMax = OffsetMin + size;
+			_anchorMin = anchor;
+			_anchorMax = anchor;
+			_pivot = resolvedPivot;
+			_offsetMin = position - size * resolvedPivot;
+			_offsetMax = _offsetMin + size;
 		}
 		finally
 		{
@@ -208,8 +273,20 @@ public class UiElement
 
 	public void SetStretch(Vector2 margin)
 	{
-		SetAnchors(Vector2.Zero, Vector2.One);
-		SetOffsets(margin, -margin);
+		ClearAlignment();
+		SuspendRefresh();
+
+		try
+		{
+			_anchorMin = Vector2.Zero;
+			_anchorMax = Vector2.One;
+			_offsetMin = margin;
+			_offsetMax = -margin;
+		}
+		finally
+		{
+			ResumeRefresh();
+		}
 	}
 
 	public void SetSize(Vector2 size)
@@ -224,16 +301,23 @@ public class UiElement
 			throw new ArgumentOutOfRangeException(nameof(size), size, "Size must be non-negative.");
 		}
 
+		if (_horizontalAlignment is not null)
+		{
+			_alignmentSize = size;
+			ApplyAlignment(size);
+			return;
+		}
+
 		var currentSize = AnchorMin == AnchorMax ? OffsetMax - OffsetMin : Size;
 
 		SuspendRefresh();
 
 		try
 		{
-			if (AnchorMin != AnchorMax) SetAnchors(AnchorMin, AnchorMin);
+			if (AnchorMin != AnchorMax) _anchorMax = _anchorMin;
 
-			OffsetMin += (currentSize - size) * Pivot;
-			OffsetMax = OffsetMin + size;
+			_offsetMin += (currentSize - size) * _pivot;
+			_offsetMax = _offsetMin + size;
 		}
 		finally
 		{
@@ -270,8 +354,6 @@ public class UiElement
 	protected void ResolveAlignment(Vector2 contentSize)
 	{
 		ApplyAlignment(contentSize);
-
-		if (Parent is { } parent) Bounds = ResolveBounds(parent.Bounds);
 	}
 
 	private void UpdateAutoAlignment(ISpriteBatch batch)
@@ -303,11 +385,11 @@ public class UiElement
 
 		try
 		{
-			AnchorMin = anchor;
-			AnchorMax = anchor;
-			Pivot = anchor;
-			OffsetMin = offset;
-			OffsetMax = offset + size;
+			_anchorMin = anchor;
+			_anchorMax = anchor;
+			_pivot = anchor;
+			_offsetMin = offset;
+			_offsetMax = offset + size;
 		}
 		finally
 		{
@@ -381,7 +463,9 @@ public class UiElement
 
 	public bool Contains(Vector2 point) => Bounds.Contains(point.X, point.Y);
 
-	public bool Update(in PointerInput pointer)
+	public bool Update(in PointerInput pointer) => DispatchPointer(pointer) != PointerResult.Pass;
+
+	public PointerResult DispatchPointer(in PointerInput pointer)
 	{
 		ResetHover();
 
@@ -400,18 +484,21 @@ public class UiElement
 
 		OnDraw(batch);
 
-		if (_children.Count == 0) return;
-
-		if (ClipChildren) batch.PushClip(Bounds);
-
-		try
+		if (_children.Count > 0)
 		{
-			foreach (var child in _children) child.Draw(batch);
+			if (ClipChildren) batch.PushClip(Bounds);
+
+			try
+			{
+				foreach (var child in _children) child.Draw(batch);
+			}
+			finally
+			{
+				if (ClipChildren) batch.PopClip();
+			}
 		}
-		finally
-		{
-			if (ClipChildren) batch.PopClip();
-		}
+
+		OnAfterDraw(batch);
 	}
 
 	protected virtual void OnLayout()
@@ -445,7 +532,63 @@ public class UiElement
 	{
 	}
 
+	protected virtual void OnAfterDraw(ISpriteBatch batch)
+	{
+	}
+
+	protected virtual void OnCleared()
+	{
+	}
+
 	protected virtual bool OnPointer(in PointerInput pointer) => false;
+
+	protected virtual PointerResult HandlePointer(in PointerInput pointer)
+	{
+		if (OnPointer(pointer)) return PointerResult.Handled;
+
+		return ResolvePointerBlock();
+	}
+
+	private PointerResult ResolvePointerBlock() => PointerBlockMode switch
+	{
+		PointerBlockMode.Consume => PointerResult.Handled,
+		PointerBlockMode.Unhandled => PointerResult.Unhandled,
+		_ => PointerResult.Pass,
+	};
+
+	internal UiElement? FindTooltipTarget(Vector2 point)
+	{
+		TryFindTooltipTarget(point, out var target);
+		return target;
+	}
+
+	private bool TryFindTooltipTarget(Vector2 point, out UiElement? target)
+	{
+		target = null;
+
+		if (!Visible) return false;
+
+		if (ClipChildren && !Contains(point)) return false;
+
+		for (var index = _children.Count - 1; index >= 0; index--)
+		{
+			if (_children[index].TryFindTooltipTarget(point, out var childTarget))
+			{
+				target = childTarget;
+				return true;
+			}
+		}
+
+		if (!Contains(point)) return false;
+
+		if (!string.IsNullOrWhiteSpace(Tooltip))
+		{
+			target = this;
+			return true;
+		}
+
+		return PointerBlockMode != PointerBlockMode.None;
+	}
 
 	private void ResetHover()
 	{
@@ -454,20 +597,28 @@ public class UiElement
 		foreach (var child in _children) child.ResetHover();
 	}
 
-	private bool Dispatch(in PointerInput pointer)
+	private PointerResult Dispatch(in PointerInput pointer)
 	{
-		if (!Visible) return false;
+		if (!Visible) return PointerResult.Pass;
 
 		for (var index = _children.Count - 1; index >= 0; index--)
 		{
-			if (_children[index].Dispatch(pointer)) return true;
+			var childResult = _children[index].Dispatch(pointer);
+			if (childResult != PointerResult.Pass) return childResult;
 		}
 
-		IsHovered = Enabled && Contains(pointer.Position);
+		var contains = Contains(pointer.Position);
+		IsHovered = Enabled && contains;
 
-		if (!IsHovered && !CapturesPointer) return false;
+		if (!Enabled)
+		{
+			if (CapturesPointer) HandlePointer(pointer);
+			return contains ? ResolvePointerBlock() : PointerResult.Pass;
+		}
 
-		return OnPointer(pointer);
+		if (!IsHovered && !CapturesPointer) return PointerResult.Pass;
+
+		return HandlePointer(pointer);
 	}
 
 	private RectangleF ResolveBounds(RectangleF parentBounds)

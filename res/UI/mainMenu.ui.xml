@@ -1,0 +1,23 @@
+<Ui theme="default">
+	<Panel stretch="0">
+		<Label name="title"
+		       text="@game-title"
+		       fontSize="96"
+		       color="Black"
+		       outline="10,White"
+		       align="Right,Top"
+		       margin="64,64" />
+
+		<VStack name="menu"
+		        spacing="8"
+		        fitContent="true"
+		        align="Left,Bottom"
+		        margin="128,128">
+			<TextureButton name="single" text="@single" size="160,70" fontSize="24" textColor="White" onClick="single" />
+			<TextureButton name="multiplayer" text="@multiplayer" size="160,70" fontSize="24" textColor="White" onClick="multiplayer" />
+			<TextureButton name="options" text="@options" size="160,70" fontSize="24" textColor="White" onClick="options" />
+			<TextureButton name="mods" text="@mods" size="160,70" fontSize="24" textColor="White" onClick="mods" />
+			<TextureButton name="exit" text="@exit" size="160,70" fontSize="24" textColor="White" onClick="exit" />
+		</VStack>
+	</Panel>
+</Ui>

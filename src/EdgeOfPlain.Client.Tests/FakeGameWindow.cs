@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using EdgeOfPlain.Core.Framework.Graphics;
 
@@ -24,7 +25,11 @@ internal sealed class FakeGameWindow : IGameWindow
 
 	public void DeactivateContext() { }
 
-	public void Clear(ColorF color) { }
+	public List<ColorF> ClearCalls { get; } = [];
+
+	public void Clear(ColorF color) => ClearCalls.Add(color);
 
 	public void Present() { }
+
+	public void Close() => IsOpen = false;
 }

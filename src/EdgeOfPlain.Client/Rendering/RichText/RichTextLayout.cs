@@ -44,11 +44,15 @@ public sealed class RichTextLayout
 		Size = size;
 	}
 
+	public const float DefaultLineSpacingRatio = 0.25f;
+
 	public IReadOnlyList<RichTextTextRun> Texts { get; }
 
 	public IReadOnlyList<RichTextImage> Images { get; }
 
 	public Vector2 Size { get; }
+
+	public static float DefaultLineSpacing(int textSize) => textSize * DefaultLineSpacingRatio;
 
 	public static RichTextLayout Build(
 		ISpriteBatch batch,
@@ -56,7 +60,8 @@ public sealed class RichTextLayout
 		int textSize,
 		float? wrapWidth = null,
 		TextAlignment alignment = TextAlignment.Left,
-		float? containerWidth = null)
+		float? containerWidth = null,
+		float? lineSpacing = null)
 	{
 		ArgumentNullException.ThrowIfNull(batch);
 		ArgumentNullException.ThrowIfNull(spans);
@@ -68,14 +73,16 @@ public sealed class RichTextLayout
 		var images = new List<RichTextImage>();
 		var contentWidth = 0f;
 		var emptyLineHeight = 0f;
+		var spacing = lineSpacing is { } value ? MathF.Max(0f, value) : DefaultLineSpacing(textSize);
 
 		foreach (var line in lines) contentWidth = MathF.Max(contentWidth, line.Width);
 
 		var alignmentWidth = containerWidth ?? contentWidth;
 		var lineTop = 0f;
 
-		foreach (var line in lines)
+		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
+			var line = lines[lineIndex];
 			var inkTop = 0f;
 			var hasInk = false;
 
@@ -131,6 +138,8 @@ public sealed class RichTextLayout
 			}
 
 			lineTop += lineHeight;
+
+			if (lineIndex < lines.Count - 1) lineTop += spacing;
 		}
 
 		return new RichTextLayout(texts, images, new Vector2(contentWidth, lineTop));
@@ -312,6 +321,17 @@ public sealed class RichTextLayout
 					continue;
 				}
 
+				if (TryReadEscape(content, index, out var escaped))
+				{
+					if (escaped == 'n')
+						atoms.Add(new Atom("\n", AtomKind.Newline, span.Color, 0f));
+					else if (escaped == '\\')
+						atoms.Add(new Atom("\\", AtomKind.Text, span.Color, batch.MeasureText("\\", textSize).X));
+
+					index += 2;
+					continue;
+				}
+
 				if (character == ' ' || character == '\u3000')
 				{
 					var text = character.ToString();
@@ -335,7 +355,12 @@ public sealed class RichTextLayout
 				{
 					var current = content[index];
 
-					if (current == '\r' || current == '\n' || current == ' ' || current == '\u3000' || IsBreakable(current))
+					if (current == '\r'
+						|| current == '\n'
+						|| current == ' '
+						|| current == '\u3000'
+						|| IsBreakable(current)
+						|| TryReadEscape(content, index, out _))
 						break;
 
 					index += GetLength(content, index);
@@ -347,6 +372,23 @@ public sealed class RichTextLayout
 		}
 
 		return atoms;
+	}
+
+	private static bool TryReadEscape(string text, int index, out char escaped)
+	{
+		if (text[index] == '\\' && index + 1 < text.Length)
+		{
+			var next = text[index + 1];
+
+			if (next is 'n' or 'r' or '\\')
+			{
+				escaped = next;
+				return true;
+			}
+		}
+
+		escaped = default;
+		return false;
 	}
 
 	private static int GetLength(string text, int index)
