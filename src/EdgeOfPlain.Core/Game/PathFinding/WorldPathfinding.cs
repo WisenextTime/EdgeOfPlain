@@ -12,6 +12,13 @@ public sealed class WorldPathfinding
 {
 	private static readonly Dictionary<World, WorldPathfinding> _byWorld = [];
 
+	private static readonly Fixed64 _tileSize = (Fixed64)GameMap.TileSize;
+	private static readonly Fixed64 _pointEpsilon = (Fixed64)0.01;
+	private static readonly Fixed64 _overlapTolerance = (Fixed64)0.01;
+	private static readonly Fixed64 _cornerPushBias = (Fixed64)0.002;
+	private const int MaxSubSteps = 16;
+	private const int MaxDepenetratePasses = 4;
+
 	private readonly Dictionary<EntityHandle, EntityPath> _paths = [];
 
 	private WorldPathfinding(GameMap map)
@@ -51,6 +58,8 @@ public sealed class WorldPathfinding
 		path.Waypoints.Clear();
 		path.Waypoints.AddRange(waypoints);
 		path.Index = 0;
+		path.StuckFrames = 0;
+		path.BestGoalDistance = Fixed64.MaxValue;
 	}
 
 	public void ClearPath(EntityHandle entity) => _paths.Remove(entity);
@@ -71,11 +80,15 @@ public sealed class WorldPathfinding
 
 				var dy = radius - Math.Abs(dx);
 
-				foreach (var y in new[] { goal.Y + dy, goal.Y - dy })
-				{
-					if ((uint)y >= (uint)Map.Height) continue;
+				var yPlus = goal.Y + dy;
+				if ((uint)yPlus < (uint)Map.Height && Cost(x, yPlus, mask, collisionRadius, enableCollision) > 0)
+					return (x, yPlus);
 
-					if (Cost(x, y, mask, collisionRadius, enableCollision) > 0) return (x, y);
+				if (dy != 0)
+				{
+					var yMinus = goal.Y - dy;
+					if ((uint)yMinus < (uint)Map.Height && Cost(x, yMinus, mask, collisionRadius, enableCollision) > 0)
+						return (x, yMinus);
 				}
 			}
 		}
@@ -131,6 +144,493 @@ public sealed class WorldPathfinding
 		return best;
 	}
 
+	public bool IsTilePassable(int tileX, int tileY, PassageMask mask, bool enableCollision = true)
+		=> Map.IsInside(tileX, tileY) && PointCost(tileX, tileY, mask, enableCollision) > 0;
+
+	public bool OverlapsBlockedTile(Vector2d position, PassageMask mask, int radius, bool enableCollision = true)
+	{
+		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
+		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
+		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
+
+		if (effectiveRadius == 0)
+		{
+			if (position.X < Fixed64.Zero || position.Y < Fixed64.Zero ||
+			    position.X >= mapWidth || position.Y >= mapHeight)
+				return true;
+
+			var tile = Map.WorldToTile(position);
+			return !IsTilePassable(tile.X, tile.Y, mask, enableCollision);
+		}
+
+		var r = (Fixed64)effectiveRadius;
+		if (position.X < r - _overlapTolerance || position.Y < r - _overlapTolerance ||
+		    position.X > mapWidth - r + _overlapTolerance || position.Y > mapHeight - r + _overlapTolerance)
+			return true;
+
+		var rSq = r * r;
+		var thresholdSq = FixedMath.Max(Fixed64.Zero, rSq - _overlapTolerance);
+		var (minX, minY, maxX, maxY) = GetTileRange(position, r);
+
+		for (var y = minY; y <= maxY; y++)
+		for (var x = minX; x <= maxX; x++)
+		{
+			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+
+			var tileMinX = (Fixed64)x * _tileSize;
+			var tileMinY = (Fixed64)y * _tileSize;
+			var closestX = FixedMath.Clamp(position.X, tileMinX, tileMinX + _tileSize);
+			var closestY = FixedMath.Clamp(position.Y, tileMinY, tileMinY + _tileSize);
+			var dx = position.X - closestX;
+			var dy = position.Y - closestY;
+			if (dx * dx + dy * dy < thresholdSq) return true;
+		}
+
+		return false;
+	}
+
+	public Vector2d ComputeWallNormal(
+		Vector2d position,
+		PassageMask mask,
+		int radius,
+		Fixed64 probeMargin,
+		bool enableCollision = true)
+	{
+		if (probeMargin <= Fixed64.Zero) return Vector2d.Zero;
+
+		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
+		var probeRadius = (Fixed64)effectiveRadius + probeMargin;
+		var probeRadiusSq = probeRadius * probeRadius;
+		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
+		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
+		var normal = Vector2d.Zero;
+
+		if (position.X < probeRadius)
+		{
+			var weight = FixedMath.Clamp((probeRadius - position.X) / probeMargin, Fixed64.Zero, Fixed64.One);
+			normal += new Vector2d(weight, Fixed64.Zero);
+		}
+		if (mapWidth - position.X < probeRadius)
+		{
+			var weight = FixedMath.Clamp((probeRadius - (mapWidth - position.X)) / probeMargin, Fixed64.Zero, Fixed64.One);
+			normal += new Vector2d(-weight, Fixed64.Zero);
+		}
+		if (position.Y < probeRadius)
+		{
+			var weight = FixedMath.Clamp((probeRadius - position.Y) / probeMargin, Fixed64.Zero, Fixed64.One);
+			normal += new Vector2d(Fixed64.Zero, weight);
+		}
+		if (mapHeight - position.Y < probeRadius)
+		{
+			var weight = FixedMath.Clamp((probeRadius - (mapHeight - position.Y)) / probeMargin, Fixed64.Zero, Fixed64.One);
+			normal += new Vector2d(Fixed64.Zero, -weight);
+		}
+
+		var (minX, minY, maxX, maxY) = GetTileRange(position, probeRadius);
+
+		for (var y = minY; y <= maxY; y++)
+		for (var x = minX; x <= maxX; x++)
+		{
+			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+
+			var tileMinX = (Fixed64)x * _tileSize;
+			var tileMinY = (Fixed64)y * _tileSize;
+			var tileMaxX = tileMinX + _tileSize;
+			var tileMaxY = tileMinY + _tileSize;
+			var closestX = FixedMath.Clamp(position.X, tileMinX, tileMaxX);
+			var closestY = FixedMath.Clamp(position.Y, tileMinY, tileMaxY);
+			var dx = position.X - closestX;
+			var dy = position.Y - closestY;
+			var distSq = dx * dx + dy * dy;
+
+			if (distSq >= probeRadiusSq) continue;
+
+			if (distSq == Fixed64.Zero)
+			{
+				var toLeft = position.X - tileMinX;
+				var toRight = tileMaxX - position.X;
+				var toTop = position.Y - tileMinY;
+				var toBottom = tileMaxY - position.Y;
+
+				var leftOpen = IsTilePassable(x - 1, y, mask, enableCollision);
+				var rightOpen = IsTilePassable(x + 1, y, mask, enableCollision);
+				var topOpen = IsTilePassable(x, y - 1, mask, enableCollision);
+				var bottomOpen = IsTilePassable(x, y + 1, mask, enableCollision);
+
+				if (!leftOpen && !rightOpen && !topOpen && !bottomOpen)
+				{
+					leftOpen = true;
+					rightOpen = true;
+					topOpen = true;
+					bottomOpen = true;
+				}
+
+				var minDist = Fixed64.MaxValue;
+				var side = 0;
+				if (leftOpen && toLeft < minDist) { minDist = toLeft; side = 1; }
+				if (rightOpen && toRight < minDist) { minDist = toRight; side = 2; }
+				if (topOpen && toTop < minDist) { minDist = toTop; side = 3; }
+				if (bottomOpen && toBottom < minDist) { minDist = toBottom; side = 4; }
+
+				normal += side switch
+				{
+					1 => new Vector2d(-Fixed64.One, Fixed64.Zero),
+					2 => new Vector2d(Fixed64.One, Fixed64.Zero),
+					3 => new Vector2d(Fixed64.Zero, -Fixed64.One),
+					_ => new Vector2d(Fixed64.Zero, Fixed64.One),
+				};
+				continue;
+			}
+
+			var dist = FixedMath.Sqrt(distSq);
+			var weight = FixedMath.Clamp((probeRadius - dist) / probeMargin, Fixed64.Zero, Fixed64.One);
+			normal += new Vector2d(dx / dist, dy / dist) * weight;
+		}
+
+		return normal.MagnitudeSquared > Fixed64.Zero ? normal.Normalized : Vector2d.Zero;
+	}
+
+	public Vector2d MoveWithTerrainCollision(
+		Vector2d start,
+		Vector2d displacement,
+		PassageMask mask,
+		int radius,
+		bool enableCollision = true)
+	{
+		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
+
+		if (displacement.MagnitudeSquared == Fixed64.Zero)
+		{
+			return OverlapsBlockedTile(start, mask, effectiveRadius, enableCollision)
+				? ResolveTerrainCollision(start, start, mask, effectiveRadius, enableCollision)
+				: start;
+		}
+
+		var maxStep = ComputeMaxStep(effectiveRadius);
+		var length = displacement.Magnitude;
+		var steps = Math.Clamp(CeilToInt(length / maxStep), 1, MaxSubSteps);
+		var stepDelta = displacement / (Fixed64)steps;
+		var current = start;
+
+		for (var i = 0; i < steps; i++)
+		{
+			var next = ResolveTerrainCollision(current + stepDelta, current, mask, effectiveRadius, enableCollision);
+			if ((next - current).MagnitudeSquared == Fixed64.Zero) break;
+			current = next;
+		}
+
+		return current;
+	}
+
+	public bool HasLineOfSight(
+		Vector2d start,
+		Vector2d end,
+		PassageMask mask,
+		int radius,
+		bool enableCollision = true)
+	{
+		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
+		var delta = end - start;
+		var lengthSq = delta.MagnitudeSquared;
+		if (lengthSq == Fixed64.Zero) return !OverlapsBlockedTile(end, mask, effectiveRadius, enableCollision);
+
+		var maxStep = ComputeMaxStep(effectiveRadius);
+		var length = FixedMath.Sqrt(lengthSq);
+		var steps = Math.Max(1, CeilToInt(length / maxStep));
+
+		for (var i = 1; i <= steps; i++)
+		{
+			var sample = i == steps ? end : start + delta * ((Fixed64)i / (Fixed64)steps);
+			if (OverlapsBlockedTile(sample, mask, effectiveRadius, enableCollision)) return false;
+		}
+
+		return true;
+	}
+
+	private static int CeilToInt(Fixed64 value)
+	{
+		var floor = FixedMath.Floor(value);
+		return floor < value ? (int)floor + 1 : (int)floor;
+	}
+
+	private static Fixed64 ComputeMaxStep(int effectiveRadius)
+		=> effectiveRadius > 0
+			? FixedMath.Max((Fixed64)4, (Fixed64)effectiveRadius * Fixed64.Half)
+			: (Fixed64)8;
+
+	private (int MinX, int MinY, int MaxX, int MaxY) GetTileRange(Vector2d position, Fixed64 reach)
+	{
+		var maxWorldX = (Fixed64)(Map.Width * GameMap.TileSize);
+		var maxWorldY = (Fixed64)(Map.Height * GameMap.TileSize);
+		var minX = Math.Clamp((int)FixedMath.Floor(FixedMath.Clamp(position.X - reach, Fixed64.Zero, maxWorldX) / _tileSize), 0, Map.Width - 1);
+		var minY = Math.Clamp((int)FixedMath.Floor(FixedMath.Clamp(position.Y - reach, Fixed64.Zero, maxWorldY) / _tileSize), 0, Map.Height - 1);
+		var maxX = Math.Clamp((int)FixedMath.Floor(FixedMath.Clamp(position.X + reach, Fixed64.Zero, maxWorldX) / _tileSize), 0, Map.Width - 1);
+		var maxY = Math.Clamp((int)FixedMath.Floor(FixedMath.Clamp(position.Y + reach, Fixed64.Zero, maxWorldY) / _tileSize), 0, Map.Height - 1);
+		return (minX, minY, maxX, maxY);
+	}
+
+	private Vector2d ClampToMap(Vector2d position, Fixed64 r)
+	{
+		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
+		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
+		var minX = FixedMath.Min(r, mapWidth * Fixed64.Half);
+		var maxX = FixedMath.Max(minX, mapWidth - r);
+		var minY = FixedMath.Min(r, mapHeight * Fixed64.Half);
+		var maxY = FixedMath.Max(minY, mapHeight - r);
+		return new Vector2d(
+			FixedMath.Clamp(position.X, minX, maxX),
+			FixedMath.Clamp(position.Y, minY, maxY));
+	}
+
+	private Vector2d ResolveTerrainCollision(
+		Vector2d candidate,
+		Vector2d fallback,
+		PassageMask mask,
+		int effectiveRadius,
+		bool enableCollision)
+	{
+		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
+		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
+
+		if (effectiveRadius == 0)
+		{
+			var maxX = FixedMath.Max(Fixed64.Zero, mapWidth - _pointEpsilon);
+			var maxY = FixedMath.Max(Fixed64.Zero, mapHeight - _pointEpsilon);
+			var clamped = new Vector2d(
+				FixedMath.Clamp(candidate.X, Fixed64.Zero, maxX),
+				FixedMath.Clamp(candidate.Y, Fixed64.Zero, maxY));
+			var tile = Map.WorldToTile(clamped);
+			if (IsTilePassable(tile.X, tile.Y, mask, enableCollision)) return clamped;
+
+			var slideX = new Vector2d(clamped.X, FixedMath.Clamp(fallback.Y, Fixed64.Zero, maxY));
+			var slideXTile = Map.WorldToTile(slideX);
+			if (IsTilePassable(slideXTile.X, slideXTile.Y, mask, enableCollision)) return slideX;
+
+			var slideY = new Vector2d(FixedMath.Clamp(fallback.X, Fixed64.Zero, maxX), clamped.Y);
+			var slideYTile = Map.WorldToTile(slideY);
+			if (IsTilePassable(slideYTile.X, slideYTile.Y, mask, enableCollision)) return slideY;
+
+			return fallback;
+		}
+
+		var r = (Fixed64)effectiveRadius;
+		var resolved = Depenetrate(candidate, r, mask, enableCollision);
+		var resolvedPen = MaxBlockedPenetration(resolved, r, mask, enableCollision);
+		if (resolvedPen <= _overlapTolerance) return resolved;
+
+		var fallbackPen = MaxBlockedPenetration(fallback, r, mask, enableCollision);
+		var slideXPos = Depenetrate(new Vector2d(candidate.X, fallback.Y), r, mask, enableCollision);
+		var slideXPen = MaxBlockedPenetration(slideXPos, r, mask, enableCollision);
+		var slideYPos = Depenetrate(new Vector2d(fallback.X, candidate.Y), r, mask, enableCollision);
+		var slideYPen = MaxBlockedPenetration(slideYPos, r, mask, enableCollision);
+
+		var bestPos = fallback;
+		var bestPen = fallbackPen;
+		var bestValid = false;
+		var bestMoveSq = Fixed64.Zero;
+
+		ConsiderSlide(slideXPos, slideXPen, fallback, ref bestPos, ref bestPen, ref bestValid, ref bestMoveSq);
+		ConsiderSlide(slideYPos, slideYPen, fallback, ref bestPos, ref bestPen, ref bestValid, ref bestMoveSq);
+
+		if (bestValid) return bestPos;
+		if (fallbackPen > _overlapTolerance && resolvedPen < bestPen) return resolved;
+		return bestPen < fallbackPen ? bestPos : fallback;
+	}
+
+	private static void ConsiderSlide(
+		Vector2d candidate,
+		Fixed64 penetration,
+		Vector2d fallback,
+		ref Vector2d bestPos,
+		ref Fixed64 bestPen,
+		ref bool bestValid,
+		ref Fixed64 bestMoveSq)
+	{
+		var isValid = penetration <= _overlapTolerance;
+		var moveSq = (candidate - fallback).MagnitudeSquared;
+
+		if (isValid)
+		{
+			if (!bestValid || moveSq > bestMoveSq)
+			{
+				bestPos = candidate;
+				bestPen = penetration;
+				bestValid = true;
+				bestMoveSq = moveSq;
+			}
+			return;
+		}
+
+		if (!bestValid && (penetration < bestPen || penetration == bestPen && moveSq > bestMoveSq))
+		{
+			bestPos = candidate;
+			bestPen = penetration;
+			bestMoveSq = moveSq;
+		}
+	}
+
+	private Vector2d Depenetrate(Vector2d position, Fixed64 r, PassageMask mask, bool enableCollision)
+	{
+		var rSq = r * r;
+		var thresholdSq = FixedMath.Max(Fixed64.Zero, rSq - _overlapTolerance);
+		var current = ClampToMap(position, r);
+
+		for (var pass = 0; pass < MaxDepenetratePasses; pass++)
+		{
+			var bestPen = Fixed64.Zero;
+			var hasContact = false;
+			var contactType = 0; // 1 = exact X, 2 = exact Y, 3 = corner push
+			var snapValue = Fixed64.Zero;
+			var pushVector = Vector2d.Zero;
+
+			var (minX, minY, maxX, maxY) = GetTileRange(current, r);
+
+			for (var y = minY; y <= maxY; y++)
+			for (var x = minX; x <= maxX; x++)
+			{
+				if (IsTilePassable(x, y, mask, enableCollision)) continue;
+
+				var tileMinX = (Fixed64)x * _tileSize;
+				var tileMinY = (Fixed64)y * _tileSize;
+				var tileMaxX = tileMinX + _tileSize;
+				var tileMaxY = tileMinY + _tileSize;
+				var closestX = FixedMath.Clamp(current.X, tileMinX, tileMaxX);
+				var closestY = FixedMath.Clamp(current.Y, tileMinY, tileMaxY);
+				var dx = current.X - closestX;
+				var dy = current.Y - closestY;
+				var distSq = dx * dx + dy * dy;
+
+				if (distSq >= thresholdSq) continue;
+
+				if (distSq == Fixed64.Zero)
+				{
+					var toLeft = current.X - tileMinX;
+					var toRight = tileMaxX - current.X;
+					var toTop = current.Y - tileMinY;
+					var toBottom = tileMaxY - current.Y;
+
+					var leftOpen = IsTilePassable(x - 1, y, mask, enableCollision);
+					var rightOpen = IsTilePassable(x + 1, y, mask, enableCollision);
+					var topOpen = IsTilePassable(x, y - 1, mask, enableCollision);
+					var bottomOpen = IsTilePassable(x, y + 1, mask, enableCollision);
+
+					if (!leftOpen && !rightOpen && !topOpen && !bottomOpen)
+					{
+						leftOpen = true;
+						rightOpen = true;
+						topOpen = true;
+						bottomOpen = true;
+					}
+
+					var minEdge = Fixed64.MaxValue;
+					var side = 0;
+					if (leftOpen && toLeft < minEdge) { minEdge = toLeft; side = 1; }
+					if (rightOpen && toRight < minEdge) { minEdge = toRight; side = 2; }
+					if (topOpen && toTop < minEdge) { minEdge = toTop; side = 3; }
+					if (bottomOpen && toBottom < minEdge) { minEdge = toBottom; side = 4; }
+
+					var pen = r + minEdge;
+					if (pen <= bestPen) continue;
+
+					bestPen = pen;
+					hasContact = true;
+					switch (side)
+					{
+						case 1: contactType = 1; snapValue = tileMinX - r; break;
+						case 2: contactType = 1; snapValue = tileMaxX + r; break;
+						case 3: contactType = 2; snapValue = tileMinY - r; break;
+						default: contactType = 2; snapValue = tileMaxY + r; break;
+					}
+				}
+				else if (dy == Fixed64.Zero)
+				{
+					var pen = r - FixedMath.Abs(dx);
+					if (pen <= bestPen) continue;
+
+					bestPen = pen;
+					hasContact = true;
+					contactType = 1;
+					snapValue = dx > Fixed64.Zero ? tileMaxX + r : tileMinX - r;
+				}
+				else if (dx == Fixed64.Zero)
+				{
+					var pen = r - FixedMath.Abs(dy);
+					if (pen <= bestPen) continue;
+
+					bestPen = pen;
+					hasContact = true;
+					contactType = 2;
+					snapValue = dy > Fixed64.Zero ? tileMaxY + r : tileMinY - r;
+				}
+				else
+				{
+					var dist = FixedMath.Sqrt(distSq);
+					var pen = r - dist;
+					if (pen <= bestPen) continue;
+
+					bestPen = pen;
+					hasContact = true;
+					contactType = 3;
+					pushVector = new Vector2d(dx / dist, dy / dist) * (pen + _cornerPushBias);
+				}
+			}
+
+			if (!hasContact) break;
+
+			current = contactType switch
+			{
+				1 => new Vector2d(snapValue, current.Y),
+				2 => new Vector2d(current.X, snapValue),
+				_ => current + pushVector,
+			};
+			current = ClampToMap(current, r);
+		}
+
+		return current;
+	}
+
+	private Fixed64 MaxBlockedPenetration(Vector2d position, Fixed64 r, PassageMask mask, bool enableCollision)
+	{
+		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
+		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
+		var maxPen = Fixed64.Zero;
+
+		maxPen = FixedMath.Max(maxPen, r - position.X);
+		maxPen = FixedMath.Max(maxPen, position.X - (mapWidth - r));
+		maxPen = FixedMath.Max(maxPen, r - position.Y);
+		maxPen = FixedMath.Max(maxPen, position.Y - (mapHeight - r));
+
+		var rSq = r * r;
+		var (minX, minY, maxX, maxY) = GetTileRange(position, r);
+
+		for (var y = minY; y <= maxY; y++)
+		for (var x = minX; x <= maxX; x++)
+		{
+			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+
+			var tileMinX = (Fixed64)x * _tileSize;
+			var tileMinY = (Fixed64)y * _tileSize;
+			var tileMaxX = tileMinX + _tileSize;
+			var tileMaxY = tileMinY + _tileSize;
+			var closestX = FixedMath.Clamp(position.X, tileMinX, tileMaxX);
+			var closestY = FixedMath.Clamp(position.Y, tileMinY, tileMaxY);
+			var dx = position.X - closestX;
+			var dy = position.Y - closestY;
+			var distSq = dx * dx + dy * dy;
+
+			if (distSq >= rSq) continue;
+
+			var pen = distSq == Fixed64.Zero
+				? r + FixedMath.Min(
+					FixedMath.Min(position.X - tileMinX, tileMaxX - position.X),
+					FixedMath.Min(position.Y - tileMinY, tileMaxY - position.Y))
+				: r - FixedMath.Sqrt(distSq);
+			if (pen > maxPen) maxPen = pen;
+		}
+
+		return maxPen;
+	}
+
 	public Vector2d TileCenter(int tileX, int tileY) => Map.TileCenter(tileX, tileY);
 }
 
@@ -141,4 +641,6 @@ public sealed class EntityPath(List<Vector2d> waypoints, long targetTile)
 	public long TargetTile { get; } = targetTile;
 	public int Index { get; set; }
 	public int RepathAttempts { get; set; }
+	internal int StuckFrames { get; set; }
+	internal Fixed64 BestGoalDistance { get; set; } = Fixed64.MaxValue;
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
 
@@ -15,6 +14,7 @@ public sealed class FlowFieldCache(
 
 	private readonly Dictionary<(long Goal, PassageMask Mask, int Radius, bool Collision, int Version), FlowField> _fields = [];
 	private readonly LinkedList<FlowField> _order = new();
+	private readonly List<(long Goal, PassageMask Mask, int Radius, bool Collision, int Version)> _staleKeys = [];
 
 	public FlowField GetOrCreate(long goalTile, PassageMask mask, int radius = 0, bool enableCollision = true)
 	{
@@ -37,11 +37,17 @@ public sealed class FlowFieldCache(
 		_order.AddFirst(field);
 
 		if (_fields.Count <= MaxFields) return field;
-		var oldest = _order.Last;
+		var oldest = _order.Last?.Value;
 		_order.RemoveLast();
 
-		foreach (var stale in _fields.Where(pair => ReferenceEquals(pair.Value, oldest?.Value)).ToList())
-			_fields.Remove(stale.Key);
+		if (oldest is null) return field;
+
+		_staleKeys.Clear();
+		foreach (var pair in _fields)
+		{
+			if (ReferenceEquals(pair.Value, oldest)) _staleKeys.Add(pair.Key);
+		}
+		foreach (var staleKey in _staleKeys) _fields.Remove(staleKey);
 
 		return field;
 	}
@@ -50,7 +56,12 @@ public sealed class FlowFieldCache(
 	{
 		if (_fields.Count == 0) return;
 
-		foreach (var key in _fields.Keys.Where(key => key.Version != version).ToList())
+		_staleKeys.Clear();
+		foreach (var key in _fields.Keys)
+		{
+			if (key.Version != version) _staleKeys.Add(key);
+		}
+		foreach (var key in _staleKeys)
 		{
 			var field = _fields[key];
 			_fields.Remove(key);

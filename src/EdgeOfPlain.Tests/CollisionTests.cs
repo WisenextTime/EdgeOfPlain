@@ -4,7 +4,6 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Content.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -188,6 +187,31 @@ public sealed class CollisionTests : PathSystemTestBase
 		var entity = Spawn(game, definition, map.TileCenter(0, 0));
 		Plan(game, entity, map.TileCenter(0, 0));
 		Assert.False(game.Pathfinding.HasPath(new EntityHandle(entity)));
+	}
+
+	[Fact]
+	public void MoveWithTerrainCollisionSlidesSmoothlyAcrossWallSeams()
+	{
+		var map = PathTestMaps.Build(10, 6,
+			(_, y) => y == 3 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
+		using var game = new GameWorld(map);
+		var state = game.Pathfinding;
+
+		// Radius 16 touching the horizontal cliff wall at y = 96 (center y = 80), sliding diagonally across tile seams.
+		var start = new Vector2d((Fixed64)48, (Fixed64)80);
+		var current = start;
+		for (var i = 0; i < 20; i++)
+		{
+			current = state.MoveWithTerrainCollision(
+				current,
+				new Vector2d((Fixed64)10, (Fixed64)5),
+				PassageMask.Ground,
+				16);
+			Assert.False(state.OverlapsBlockedTile(current, PassageMask.Ground, 16));
+			Assert.Equal((Fixed64)80, current.Y);
+		}
+
+		Assert.Equal((Fixed64)248, current.X);
 	}
 
 	private Vector2d Steer(int radius, int otherRadius, bool selfEnabled = true, bool otherEnabled = true,

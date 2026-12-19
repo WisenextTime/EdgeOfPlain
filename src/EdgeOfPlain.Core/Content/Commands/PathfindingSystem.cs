@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using Arch.Core;
 using Arch.Core.Extensions;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -83,8 +83,9 @@ public sealed class PathfindingSystem : ICommandApplier<WaypointCommand>
 		var packed = FlowField.Pack(clamped.X, clamped.Y);
 		var field = pathfinding.Fields.GetOrCreate(packed, move.Type, radius, hasCollision);
 
-		var tile = pathfinding.Map.WorldToTile(entity.Get<TransformComponent>().Position);
-		var waypoints = BuildPath(field, pathfinding.Map, tile.X, tile.Y);
+		var position = entity.Get<TransformComponent>().Position;
+		var tile = pathfinding.Map.WorldToTile(position);
+		var waypoints = BuildPath(field, pathfinding, position, tile.X, tile.Y, move.Type, hasCollision);
 
 		if (fresh || !pathfinding.HasPath(handle))
 			pathfinding.SetPath(handle, waypoints, packed);
@@ -92,11 +93,56 @@ public sealed class PathfindingSystem : ICommandApplier<WaypointCommand>
 			pathfinding.Repath(handle, waypoints);
 	}
 
-	private static List<Vector2d> BuildPath(FlowField field, GameMap map, int startX, int startY)
+	private static List<Vector2d> BuildPath(
+		FlowField field,
+		WorldPathfinding pathfinding,
+		Vector2d startPosition,
+		int startX,
+		int startY,
+		PassageMask mask,
+		bool enableCollision)
 	{
+		var map = pathfinding.Map;
 		var waypoints = new List<Vector2d>();
 		var (x, y) = (startX, startY);
 		var (goalX, goalY) = FlowField.Unpack(field.GoalTile);
+
+		if (!(x == goalX && y == goalY) && field.Next(x, y) is null)
+		{
+			var bestDistSq = Fixed64.MaxValue;
+			var bestFieldDist = Fixed64.MaxValue;
+			(int X, int Y)? fallback = null;
+
+			for (var dy = -1; dy <= 1; dy++)
+			for (var dx = -1; dx <= 1; dx++)
+			{
+				if (dx == 0 && dy == 0) continue;
+
+				var nx = x + dx;
+				var ny = y + dy;
+				var fieldDist = field.Distance(nx, ny);
+				if (fieldDist >= Fixed64.MaxValue) continue;
+				if (!pathfinding.IsTilePassable(nx, ny, mask, enableCollision)) continue;
+				if (dx != 0 && dy != 0 &&
+				    (!pathfinding.IsTilePassable(x + dx, y, mask, enableCollision) ||
+				     !pathfinding.IsTilePassable(x, y + dy, mask, enableCollision)))
+					continue;
+
+				var center = map.TileCenter(nx, ny);
+				var distSq = startPosition.DistanceSquared(center);
+				if (distSq < bestDistSq || distSq == bestDistSq && fieldDist < bestFieldDist)
+				{
+					bestDistSq = distSq;
+					bestFieldDist = fieldDist;
+					fallback = (nx, ny);
+				}
+			}
+
+			if (fallback is null) return waypoints;
+
+			(x, y) = fallback.Value;
+			waypoints.Add(map.TileCenter(x, y));
+		}
 
 		while (!(x == goalX && y == goalY))
 		{
