@@ -33,9 +33,9 @@
 			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
 			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
 		</EmbeddedResource>
-		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import" />
-		<UpToDateCheckInput Include="$(ResRawDir)\**\*" />
-		<UpToDateCheckInput Include="$(MergeAtlasTool)" />
+		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import" Visible="false" />
+		<UpToDateCheckInput Include="$(ResRawDir)\**\*" Visible="false" />
+		<UpToDateCheckInput Include="$(MergeAtlasTool)" Visible="false" />
 	</ItemGroup>
 
 	<Target Name="UpdateResRawState">
