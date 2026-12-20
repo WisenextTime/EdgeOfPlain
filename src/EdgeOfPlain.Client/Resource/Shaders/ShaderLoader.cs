@@ -8,20 +8,22 @@ using Zio;
 
 namespace EdgeOfPlain.Client.Resource.Shaders;
 
-public static class ShaderLoader
+public sealed class ShaderLoader
 {
 	public const string DirectoryName = "Shaders";
 
-	private static readonly List<UPath> _pending = [];
-	private static readonly HashSet<UPath> _seen = new(UPathComparer.Ordinal);
-	private static int _next;
+	private readonly List<UPath> _pending = [];
+	private readonly HashSet<UPath> _seen = new(UPathComparer.Ordinal);
+	private int _next;
 
-	public static int PendingCount => _pending.Count;
+	public int PendingCount => _pending.Count;
 
-	public static bool Register() => ModResourceLoader.TryRegister(DirectoryName, Collect);
+	public bool Register(ModResourcePipeline pipeline) => pipeline.TryRegister(DirectoryName, Collect);
 
-	public static bool WarmupNext(out int completed, out int total)
+	public bool WarmupNext(ClientAssetCatalog catalog, out int completed, out int total)
 	{
+		ArgumentNullException.ThrowIfNull(catalog);
+
 		completed = _next;
 		total = _pending.Count;
 
@@ -31,11 +33,11 @@ public static class ShaderLoader
 
 		try
 		{
-			_ = ClientAssetsManager.Get<Shader>(path);
+			_ = catalog.Get<Shader>(path);
 		}
-		catch(Exception e)
+		catch (Exception e)
 		{
-			LogUtils.Logger(typeof(ShaderLoader)).LogError("Failed to compile shader '{Path}': {EMessage}", path, e.Message);
+			LogUtils.Logger<ShaderLoader>().LogError("Failed to compile shader '{Path}': {EMessage}", path, e.Message);
 		}
 
 		completed = _next;
@@ -43,7 +45,7 @@ public static class ShaderLoader
 		return true;
 	}
 
-	private static void Collect(ModResourceDirectory directory)
+	private void Collect(ModResourceDirectory directory)
 	{
 		foreach (var file in directory.Files)
 		{

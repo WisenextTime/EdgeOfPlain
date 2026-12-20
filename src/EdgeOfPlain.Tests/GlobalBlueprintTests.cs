@@ -2,6 +2,7 @@ using System;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Mods;
 using Xunit;
@@ -35,14 +36,14 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void GlobalComponentIsAppliedToEveryBlueprint()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddGlobalComponent(new MarkerComponent { Value = 7 });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
-		var first = BlueprintManager.Create(world, new EntityDef("first"));
-		var second = BlueprintManager.Create(world, new EntityDef("second") { MaxHealth = 99 });
+		var first = content.Blueprints.Create(world, new EntityDef("first"));
+		var second = content.Blueprints.Create(world, new EntityDef("second") { MaxHealth = 99 });
 
 		Assert.Equal(7, first.Get<MarkerComponent>().Value);
 		Assert.Equal(7, second.Get<MarkerComponent>().Value);
@@ -51,14 +52,14 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void GlobalComponentFactoryReceivesEachDefinition()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddGlobalComponent(definition => new MarkerComponent { Value = definition.MaxHealth });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
-		var first = BlueprintManager.Create(world, new EntityDef("first") { MaxHealth = 42 });
-		var second = BlueprintManager.Create(world, new EntityDef("second") { MaxHealth = 13 });
+		var first = content.Blueprints.Create(world, new EntityDef("first") { MaxHealth = 42 });
+		var second = content.Blueprints.Create(world, new EntityDef("second") { MaxHealth = 13 });
 
 		Assert.Equal(42, first.Get<MarkerComponent>().Value);
 		Assert.Equal(13, second.Get<MarkerComponent>().Value);
@@ -67,14 +68,14 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void GlobalTraitIsAppliedToEveryBlueprint()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddTraitBinder(new MarkerBinder());
 		context.AddGlobalTrait(new TestTrait { Bonus = 8 });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
-		var entity = BlueprintManager.Create(world, new EntityDef("unmarked"));
+		var entity = content.Blueprints.Create(world, new EntityDef("unmarked"));
 
 		Assert.Equal(8, entity.Get<MarkerComponent>().Value);
 	}
@@ -82,15 +83,15 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void EntityTraitOverridesGlobalTraitOfTheSameType()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddTraitBinder(new MarkerBinder());
 		context.AddGlobalTrait(new TestTrait { Bonus = 8 });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = new EntityDef("explicit") { Traits = [new TestTrait { Bonus = 3 }] };
 
-		var entity = BlueprintManager.Create(world, definition);
+		var entity = content.Blueprints.Create(world, definition);
 
 		Assert.Equal(3, entity.Get<MarkerComponent>().Value);
 	}
@@ -98,17 +99,17 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void ReturningAContextRemovesItsGlobalRegistrations()
 	{
-		TestBlueprints.Reset();
-		var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		var context = new ModContext(new FakeMod("moda"), content);
 		context.AddGlobalComponent(new MarkerComponent { Value = 7 });
 		context.AddGlobalTrait(new TestTrait { Bonus = 9 });
 		context.Return();
-		using var binderContext = new ModContext(new FakeMod("modb"));
+		using var binderContext = new ModContext(new FakeMod("modb"), content);
 		binderContext.AddTraitBinder(new MarkerBinder());
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
-		var entity = BlueprintManager.Create(world, new EntityDef("plain"));
+		var entity = content.Blueprints.Create(world, new EntityDef("plain"));
 
 		Assert.False(entity.Has<MarkerComponent>());
 	}
@@ -116,10 +117,10 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void DuplicateGlobalComponentNamesTheOwningMod()
 	{
-		TestBlueprints.Reset();
-		using var first = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var first = new ModContext(new FakeMod("moda"), content);
 		first.AddGlobalComponent(new MarkerComponent());
-		using var second = new ModContext(new FakeMod("modb"));
+		using var second = new ModContext(new FakeMod("modb"), content);
 
 		var exception = Assert.Throws<InvalidOperationException>(
 			() => second.AddGlobalComponent(new MarkerComponent()));
@@ -130,10 +131,10 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void DuplicateGlobalTraitNamesTheOwningMod()
 	{
-		TestBlueprints.Reset();
-		using var first = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var first = new ModContext(new FakeMod("moda"), content);
 		first.AddGlobalTrait(new TestTrait());
-		using var second = new ModContext(new FakeMod("modb"));
+		using var second = new ModContext(new FakeMod("modb"), content);
 
 		var exception = Assert.Throws<InvalidOperationException>(
 			() => second.AddGlobalTrait(new TestTrait()));
@@ -144,9 +145,9 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void SealedManagerRejectsGlobalRegistrations()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.Seal();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		content.Blueprints.Seal();
+		using var context = new ModContext(new FakeMod("moda"), content);
 
 		Assert.Throws<InvalidOperationException>(
 			() => context.AddGlobalComponent(new MarkerComponent()));
@@ -157,16 +158,16 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void GlobalComponentConflictingWithTraitComponentIsRejected()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddTraitBinder(new MarkerBinder());
 		context.AddGlobalComponent(new MarkerComponent { Value = 1 });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = new EntityDef("conflict") { Traits = [new TestTrait { Bonus = 2 }] };
 
 		var exception = Assert.Throws<InvalidOperationException>(
-			() => BlueprintManager.Create(world, definition));
+			() => content.Blueprints.Create(world, definition));
 
 		Assert.Contains("more than once", exception.Message);
 	}
@@ -174,14 +175,14 @@ public sealed class GlobalBlueprintTests
 	[Fact]
 	public void GlobalTraitWithoutBinderReportsTheTraitAndEntity()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddGlobalTrait(new TestTrait { Bonus = 1 });
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
 		var exception = Assert.Throws<InvalidOperationException>(
-			() => BlueprintManager.Create(world, new EntityDef("unbound")));
+			() => content.Blueprints.Create(world, new EntityDef("unbound")));
 
 		Assert.Contains("global trait", exception.Message);
 		Assert.Contains("TestTrait", exception.Message);

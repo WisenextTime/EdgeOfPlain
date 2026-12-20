@@ -1,7 +1,7 @@
 using System;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Net;
+using EdgeOfPlain.Net;
 
 namespace EdgeOfPlain.Client.Net;
 
@@ -10,7 +10,7 @@ public sealed class MatchLoop : IDisposable
 	private const int MaxCatchUpFrames = 256;
 
 	private readonly MatchSession _session;
-	private readonly NetworkCommandInput _input = new();
+	private readonly NetworkCommandInput _input;
 
 	private long _tick;
 	private bool _waitingForFrame;
@@ -18,6 +18,7 @@ public sealed class MatchLoop : IDisposable
 	public MatchLoop(MatchSession session)
 	{
 		_session = session ?? throw new ArgumentNullException(nameof(session));
+		_input = new NetworkCommandInput(session.Content);
 		ResetProgress();
 		session.Client.Synchronized += OnSynchronized;
 	}

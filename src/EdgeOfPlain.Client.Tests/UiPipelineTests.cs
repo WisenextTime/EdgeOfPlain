@@ -19,12 +19,13 @@ public sealed class UiPipelineTests : IDisposable
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
 	private readonly FakeGameWindow _window = new();
+	private readonly ClientContext _client;
 
-	public UiPipelineTests() => GameContext.Initialize(_window, _fonts, _target);
+	public UiPipelineTests() => _client = new ClientContext(_window, _fonts, _target);
 
 	public void Dispose()
 	{
-		ClientAssetsManager.Dispose();
+		_client.Dispose();
 		_fonts.Dispose();
 	}
 
@@ -44,7 +45,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void UiSceneDoesNotClearWindowByDefault()
 	{
-		var scene = new DefaultUiScene();
+		var scene = new DefaultUiScene(_client);
 
 		scene.Draw(default);
 
@@ -54,7 +55,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void UiSceneClearsWindowWhenClearColorIsOverridden()
 	{
-		var scene = new ClearingUiScene();
+		var scene = new ClearingUiScene(_client);
 
 		scene.Draw(default);
 
@@ -64,7 +65,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void UiSceneInvokesOnUnhandledPointerWhenNoElementHandlesIt()
 	{
-		var scene = new RecordingUiScene();
+		var scene = new RecordingUiScene(_client);
 		scene.Prepare(new Vector2(640, 480));
 
 		var input = new InputState();
@@ -85,7 +86,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void UiSceneSkipsOnUnhandledPointerWhenElementHandlesIt()
 	{
-		var scene = new RecordingUiScene();
+		var scene = new RecordingUiScene(_client);
 		var panel = new Panel { BlockPointer = true };
 		panel.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(200f, 200f));
 		scene.Prepare(new Vector2(640, 480), panel);
@@ -111,7 +112,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void UiSceneBlocksInputByDefaultAndAllowsPassThroughWhenDisabled()
 	{
-		var scene = new PassThroughUiScene();
+		var scene = new PassThroughUiScene(_client);
 		scene.Prepare(new Vector2(640, 480));
 
 		var input = new InputState();
@@ -128,7 +129,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void PointerBlockModeUnhandledBlocksLowerUiAndEscalatesToScene()
 	{
-		var scene = new UnhandledShieldScene();
+		var scene = new UnhandledShieldScene(_client);
 		var lowerClicks = 0;
 		var upperClicks = 0;
 
@@ -183,7 +184,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void DisabledButtonConsumesPointerOverUnhandledBackdropByDefault()
 	{
-		var scene = new UnhandledShieldScene();
+		var scene = new UnhandledShieldScene(_client);
 		var clicks = 0;
 
 		var backdrop = new ColorRect { PointerBlockMode = PointerBlockMode.Unhandled };
@@ -244,7 +245,7 @@ public sealed class UiPipelineTests : IDisposable
 	[Fact]
 	public void DisabledButtonRespectsExplicitPointerBlockMode()
 	{
-		var scene = new UnhandledShieldScene();
+		var scene = new UnhandledShieldScene(_client);
 		var lowerClicks = 0;
 
 		var lower = new ColoredButton();
@@ -314,14 +315,14 @@ public sealed class UiPipelineTests : IDisposable
 		Assert.Equal(0, clicks);
 	}
 
-	private sealed class DefaultUiScene : UiScene;
+	private sealed class DefaultUiScene(ClientContext client) : UiScene(client);
 
-	private sealed class ClearingUiScene : UiScene
+	private sealed class ClearingUiScene(ClientContext client) : UiScene(client)
 	{
 		protected override ColorF? ClearColor => ColorF.Blue;
 	}
 
-	private sealed class RecordingUiScene : UiScene
+	private sealed class RecordingUiScene(ClientContext client) : UiScene(client)
 	{
 		public List<PointerInput> UnhandledPointers { get; } = [];
 
@@ -339,7 +340,7 @@ public sealed class UiPipelineTests : IDisposable
 		}
 	}
 
-	private sealed class PassThroughUiScene : UiScene
+	private sealed class PassThroughUiScene(ClientContext client) : UiScene(client)
 	{
 		public bool ConsumeUnhandled { get; set; }
 
@@ -350,7 +351,7 @@ public sealed class UiPipelineTests : IDisposable
 		protected override bool OnUnhandledPointer(in PointerInput pointer) => ConsumeUnhandled;
 	}
 
-	private sealed class UnhandledShieldScene : UiScene
+	private sealed class UnhandledShieldScene(ClientContext client) : UiScene(client)
 	{
 		public List<PointerInput> UnhandledPointers { get; } = [];
 

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Mods;
 using FixedMathSharp;
 using Xunit;
@@ -35,9 +35,9 @@ public sealed class SnapshotProbeDef(string id) : ContentDef(id);
 
 internal static class RegistryProbes
 {
-	public static void Ensure(Type type)
+	public static void Ensure(SchemaRegistry schema, Type type)
 	{
-		if (!ContentTypeRegistry.ByType.ContainsKey(type)) ContentTypeRegistry.RegisterType(type);
+		if (!schema.ByType.ContainsKey(type)) schema.RegisterType(type);
 	}
 }
 
@@ -78,38 +78,36 @@ public sealed class TerrainTests
 	}
 }
 
-public sealed class ContentTypeRegistryTests : IDisposable
+public sealed class ContentTypeRegistryTests
 {
-	public ContentTypeRegistryTests() => ContentTypeRegistry.Reset();
-
-	public void Dispose() => ContentTypeRegistry.Reset();
+	private readonly SchemaRegistry _schema = new();
 
 	[Fact]
 	public void RegisterType_RejectsDuplicateType()
 	{
 		var type = typeof(DuplicateProbeDef);
-		RegistryProbes.Ensure(type);
+		RegistryProbes.Ensure(_schema, type);
 
-		Assert.Throws<InvalidOperationException>(() => ContentTypeRegistry.RegisterType(type));
+		Assert.Throws<InvalidOperationException>(() => _schema.RegisterType(type));
 	}
 
 	[Fact]
 	public void RegisterType_RejectsDuplicateDiscriminator()
 	{
-		RegistryProbes.Ensure(typeof(SharedNameProbeDef));
+		RegistryProbes.Ensure(_schema, typeof(SharedNameProbeDef));
 
-		Assert.Throws<InvalidOperationException>(() => ContentTypeRegistry.RegisterType(typeof(SharedNameProbeDef2)));
+		Assert.Throws<InvalidOperationException>(() => _schema.RegisterType(typeof(SharedNameProbeDef2)));
 	}
 
 	[Fact]
 	public void RegisteredTypesAreVisibleInSnapshots()
 	{
-		RegistryProbes.Ensure(typeof(SnapshotProbeDef));
+		RegistryProbes.Ensure(_schema, typeof(SnapshotProbeDef));
 
-		Assert.Contains(typeof(SnapshotProbeDef), (IEnumerable<Type>)ContentTypeRegistry.Types);
-		Assert.Equal(typeof(SnapshotProbeDef), ContentTypeRegistry.ByName["snapshot"]);
-		Assert.Equal("snapshot", ContentTypeRegistry.ByType[typeof(SnapshotProbeDef)]);
-		Assert.NotEmpty(ContentTypeRegistry.BuildDerivedTypes());
+		Assert.Contains(typeof(SnapshotProbeDef), (IEnumerable<Type>)_schema.Types);
+		Assert.Equal(typeof(SnapshotProbeDef), _schema.ByName["snapshot"]);
+		Assert.Equal("snapshot", _schema.ByType[typeof(SnapshotProbeDef)]);
+		Assert.NotEmpty(_schema.BuildDerivedTypes<ContentDef>());
 	}
 
 	[Fact]
@@ -163,11 +161,13 @@ public sealed class ContentDefPathTests
 
 public sealed class ContentSerializerTests
 {
+	private readonly SchemaRegistry _schema = new SchemaRegistry().RegisterDefaultConverters();
+
 	[Fact]
 	public void TerrainRoundTripsThroughToml()
 	{
-		RegistryProbes.Ensure(typeof(TerrainDef));
-		ContentSerializer.ResetOptions();
+		RegistryProbes.Ensure(_schema, typeof(TerrainDef));
+		_schema.Refresh();
 
 		var original = new TerrainDef("mud")
 		{
@@ -175,8 +175,8 @@ public sealed class ContentSerializerTests
 			MoveCost = 3,
 		};
 
-		var toml = ContentSerializer.Serialize(original);
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
+		var toml = ContentSerializer.Serialize(original, _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
 
 		var terrain = Assert.IsType<TerrainDef>(restored);
 		Assert.Equal("mud", terrain.Id);
@@ -187,8 +187,8 @@ public sealed class ContentSerializerTests
 	[Fact]
 	public void TilesetTomlCanBeDeserialized()
 	{
-		RegistryProbes.Ensure(typeof(TilesetDef));
-		ContentSerializer.ResetOptions();
+		RegistryProbes.Ensure(_schema, typeof(TilesetDef));
+		_schema.Refresh();
 
 		var toml = """
 		           type = "tileset"
@@ -199,7 +199,7 @@ public sealed class ContentSerializerTests
 		           tileWidth = 16
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
+		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
 
 		var tileset = Assert.IsType<TilesetDef>(restored);
 		Assert.Equal(8, tileset.Width);
@@ -210,10 +210,10 @@ public sealed class ContentSerializerTests
 	[Fact]
 	public void SerializerPicksUpTypesRegisteredLater()
 	{
-		ContentSerializer.ResetOptions();
-		RegistryProbes.Ensure(typeof(LateProbeDef));
+		_schema.Refresh();
+		RegistryProbes.Ensure(_schema, typeof(LateProbeDef));
 
-		var restored = ContentSerializer.Deserialize<ContentDef>("type = \"late\"\nid = \"x\"\nvalue = 7\n");
+		var restored = ContentSerializer.Deserialize<ContentDef>("type = \"late\"\nid = \"x\"\nvalue = 7\n", _schema);
 
 		Assert.Equal(7, Assert.IsType<LateProbeDef>(restored).Value);
 	}
@@ -221,10 +221,9 @@ public sealed class ContentSerializerTests
 	[Fact]
 	public void EntityDefRoundTripsThroughTomlWithTraits()
 	{
-		CoreBootstrap.RegisterDefaultTomlConverters();
-		RegistryProbes.Ensure(typeof(EntityDef));
-		RegistryProbes.Ensure(typeof(MovementTrait));
-		ContentSerializer.ResetOptions();
+		RegistryProbes.Ensure(_schema, typeof(EntityDef));
+		RegistryProbes.Ensure(_schema, typeof(MovementTrait));
+		_schema.Refresh();
 
 		var toml = """
 		           type = "entity"
@@ -240,7 +239,7 @@ public sealed class ContentSerializerTests
 		           rotationalVelocity = 5.0
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
+		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
 
 		var entity = Assert.IsType<EntityDef>(restored);
 		Assert.Equal("tower", entity.Id);
@@ -254,8 +253,8 @@ public sealed class ContentSerializerTests
 	[Fact]
 	public void ResourceDefRoundTripsStorageLimitThroughToml()
 	{
-		RegistryProbes.Ensure(typeof(ResourceDef));
-		ContentSerializer.ResetOptions();
+		RegistryProbes.Ensure(_schema, typeof(ResourceDef));
+		_schema.Refresh();
 
 		var toml = """
 		           type = "resource"
@@ -263,7 +262,7 @@ public sealed class ContentSerializerTests
 		           storageLimit = 5.5
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml);
+		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
 
 		var resource = Assert.IsType<ResourceDef>(restored);
 		Assert.Equal("ore", resource.Id);
@@ -273,20 +272,20 @@ public sealed class ContentSerializerTests
 			type = "resource"
 			id = "wood"
 			storageLimit = -1
-			"""));
+			""", _schema));
 		Assert.Equal(ResourceDef.UnlimitedStorageLimit, unlimited.StorageLimit);
 
 		var omitted = Assert.IsType<ResourceDef>(ContentSerializer.Deserialize<ContentDef>("""
 			type = "resource"
 			id = "stone"
-			"""));
+			""", _schema));
 		Assert.Equal(ResourceDef.UnlimitedStorageLimit, omitted.StorageLimit);
 	}
 
 	[Fact]
 	public void ContentDefToStringContainsTypeAndId()
 	{
-		RegistryProbes.Ensure(typeof(DuplicateProbeDef));
+		RegistryProbes.Ensure(_schema, typeof(DuplicateProbeDef));
 
 		var text = new DuplicateProbeDef("mud") { SourceMod = new ModInfo("test", new Version(1, 0, 0)) }.ToString();
 

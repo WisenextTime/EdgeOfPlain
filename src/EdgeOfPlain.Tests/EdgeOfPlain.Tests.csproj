@@ -15,6 +15,8 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\EdgeOfPlain.Core\EdgeOfPlain.Core.csproj"/>
+		<ProjectReference Include="..\EdgeOfPlain.Content.Base\EdgeOfPlain.Content.Base.csproj"/>
+		<ProjectReference Include="..\EdgeOfPlain.Net\EdgeOfPlain.Net.csproj"/>
 	</ItemGroup>
 
 	<ItemGroup>

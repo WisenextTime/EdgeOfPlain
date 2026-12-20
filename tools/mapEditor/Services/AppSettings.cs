@@ -7,7 +7,7 @@ namespace EdgeOfPlain.MapEditor.Services;
 /// <summary>User preferences that survive restarts: interface language and interface scale.</summary>
 public sealed class AppSettings
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
     /// <summary>Language code of the interface; <see langword="null"/> means "follow the system".</summary>
     public string? Language { get; set; }
@@ -28,7 +28,7 @@ public sealed class AppSettings
             if (File.Exists(FilePath))
             {
                 var text = File.ReadAllText(FilePath);
-                if (JsonSerializer.Deserialize<AppSettings>(text, JsonOptions) is { } settings)
+                if (JsonSerializer.Deserialize<AppSettings>(text, _jsonOptions) is { } settings)
                 {
                     return settings;
                 }
@@ -52,7 +52,7 @@ public sealed class AppSettings
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, _jsonOptions));
         }
         catch (Exception)
         {

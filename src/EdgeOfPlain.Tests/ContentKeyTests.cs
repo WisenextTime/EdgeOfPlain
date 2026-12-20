@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Mods;
 using Xunit;
 
@@ -65,20 +66,18 @@ public sealed class ContentKeyTests
 	}
 }
 
-public sealed class ContentStoreResolutionTests : IDisposable
+public sealed class ContentStoreResolutionTests
 {
 	private static readonly ModInfo _alpha = new("alpha", new Version(1, 0, 0));
 	private static readonly ModInfo _beta = new("beta", new Version(1, 0, 0));
 
-	public ContentStoreResolutionTests() => ContentStore.Reset();
+	private readonly ContentStore _store = new(new SchemaRegistry());
 
-	public void Dispose() => ContentStore.Reset();
-
-	private static void Arrange()
+	private void Arrange()
 	{
-		ContentStore.Add(new TerrainDef("Ore") { SourceMod = _alpha, MoveCost = 1 });
-		ContentStore.Add(new TerrainDef("Ore") { SourceMod = _beta, MoveCost = 2 });
-		ContentStore.Add(new TilesetDef("Ore") { SourceMod = _beta });
+		_store.Add(new TerrainDef("Ore") { SourceMod = _alpha, MoveCost = 1 });
+		_store.Add(new TerrainDef("Ore") { SourceMod = _beta, MoveCost = 2 });
+		_store.Add(new TilesetDef("Ore") { SourceMod = _beta });
 	}
 
 	[Fact]
@@ -86,11 +85,11 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		var exception = Assert.Throws<ContentResolutionException>(() => ContentStore.Resolve<TerrainDef>("Ore"));
+		var exception = Assert.Throws<ContentResolutionException>(() => _store.Resolve<TerrainDef>("Ore"));
 
 		Assert.Contains("alpha:terrain/Ore", exception.Message);
 		Assert.Contains("beta:terrain/Ore", exception.Message);
-		Assert.Throws<ContentResolutionException>(() => ContentStore.Get<TerrainDef>("Ore"));
+		Assert.Throws<ContentResolutionException>(() => _store.Get<TerrainDef>("Ore"));
 	}
 
 	[Fact]
@@ -98,8 +97,8 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.Equal(2, ContentStore.Resolve<TerrainDef>("Ore", Referrer(_beta)).MoveCost);
-		Assert.Equal(1, ContentStore.Get<TerrainDef>("Ore", Referrer(_alpha))!.MoveCost);
+		Assert.Equal(2, _store.Resolve<TerrainDef>("Ore", Referrer(_beta)).MoveCost);
+		Assert.Equal(1, _store.Get<TerrainDef>("Ore", Referrer(_alpha))!.MoveCost);
 	}
 
 	[Fact]
@@ -108,7 +107,7 @@ public sealed class ContentStoreResolutionTests : IDisposable
 		Arrange();
 
 		var exception = Assert.Throws<ContentResolutionException>(()
-			=> ContentStore.Resolve<TerrainDef>("Ore", Referrer(new ModInfo("nobody", new Version(1, 0, 0)))));
+			=> _store.Resolve<TerrainDef>("Ore", Referrer(new ModInfo("nobody", new Version(1, 0, 0)))));
 
 		Assert.Contains("not registered", exception.Message, StringComparison.OrdinalIgnoreCase);
 	}
@@ -118,11 +117,11 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		var alpha = ContentStore.Get<TerrainDef>(new ContentKey("alpha", "terrain", "Ore"));
+		var alpha = _store.Get<TerrainDef>(new ContentKey("alpha", "terrain", "Ore"));
 
 		Assert.Equal(1, alpha!.MoveCost);
-		Assert.Equal(2, ContentStore.Get<TerrainDef>("beta:terrain/Ore")!.MoveCost);
-		Assert.Equal("beta", ContentStore.Get<TerrainDef>("beta:terrain/Ore")!.SourceMod.Id);
+		Assert.Equal(2, _store.Get<TerrainDef>("beta:terrain/Ore")!.MoveCost);
+		Assert.Equal("beta", _store.Get<TerrainDef>("beta:terrain/Ore")!.SourceMod.Id);
 	}
 
 	[Fact]
@@ -130,9 +129,9 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.Equal(2, ContentStore.Resolve<TerrainDef>("terrain/Ore", Referrer(_beta)).MoveCost);
-		Assert.Equal("beta", ContentStore.Get<TilesetDef>("tileset/Ore")!.SourceMod.Id);
-		Assert.Equal("Ore", ContentStore.Get<TilesetDef>("tileset/Ore")!.Id);
+		Assert.Equal(2, _store.Resolve<TerrainDef>("terrain/Ore", Referrer(_beta)).MoveCost);
+		Assert.Equal("beta", _store.Get<TilesetDef>("tileset/Ore")!.SourceMod.Id);
+		Assert.Equal("Ore", _store.Get<TilesetDef>("tileset/Ore")!.Id);
 	}
 
 	[Fact]
@@ -140,11 +139,11 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.Null(ContentStore.Get<TerrainDef>("Nothing"));
-		Assert.Null(ContentStore.Get<TerrainDef>("tileset/Ore"));
-		Assert.Null(ContentStore.Get<TerrainDef>("nobody:terrain/Ore"));
-		Assert.Throws<ContentResolutionException>(() => ContentStore.Resolve<TerrainDef>("Nothing"));
-		Assert.Throws<ContentResolutionException>(() => ContentStore.Resolve<TerrainDef>("nobody:terrain/Ore"));
+		Assert.Null(_store.Get<TerrainDef>("Nothing"));
+		Assert.Null(_store.Get<TerrainDef>("tileset/Ore"));
+		Assert.Null(_store.Get<TerrainDef>("nobody:terrain/Ore"));
+		Assert.Throws<ContentResolutionException>(() => _store.Resolve<TerrainDef>("Nothing"));
+		Assert.Throws<ContentResolutionException>(() => _store.Resolve<TerrainDef>("nobody:terrain/Ore"));
 	}
 
 	[Fact]
@@ -152,10 +151,10 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.True(ContentStore.TryResolve("alpha:terrain/Ore", out TerrainDef? resolved));
+		Assert.True(_store.TryResolve("alpha:terrain/Ore", out TerrainDef? resolved));
 		Assert.Equal(1, resolved!.MoveCost);
 
-		Assert.False(ContentStore.TryResolve("nobody:terrain/Ore", out TerrainDef? missing));
+		Assert.False(_store.TryResolve("nobody:terrain/Ore", out TerrainDef? missing));
 		Assert.Null(missing);
 	}
 
@@ -164,10 +163,10 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.Equal(3, ContentStore.Count);
-		Assert.Contains(new ContentKey("alpha", "terrain", "Ore"), ContentStore.Keys);
-		Assert.Equal(2, ContentStore.All<TerrainDef>().Count());
-		Assert.Single(ContentStore.All<TilesetDef>());
+		Assert.Equal(3, _store.Count);
+		Assert.Contains(new ContentKey("alpha", "terrain", "Ore"), _store.Keys);
+		Assert.Equal(2, _store.All<TerrainDef>().Count());
+		Assert.Single(_store.All<TilesetDef>());
 	}
 
 	[Fact]
@@ -175,7 +174,7 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		var def = ContentStore.Resolve<TerrainDef>("beta:terrain/Ore");
+		var def = _store.Resolve<TerrainDef>("beta:terrain/Ore");
 
 		Assert.Equal("beta:terrain/Ore", def.FullId);
 		Assert.Equal(def.FullId, def.Key.ToString());
@@ -185,29 +184,29 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	[Fact]
 	public void SameModDuplicateLocalIdIsRejected()
 	{
-		ContentStore.Add(new TerrainDef("Ore") { SourceMod = _alpha });
+		_store.Add(new TerrainDef("Ore") { SourceMod = _alpha });
 
-		Assert.Throws<InvalidOperationException>(() => ContentStore.Add(new TerrainDef("Ore") { SourceMod = _alpha }));
+		Assert.Throws<InvalidOperationException>(() => _store.Add(new TerrainDef("Ore") { SourceMod = _alpha }));
 	}
 
 	[Fact]
 	public void UnscopedContentResolvesWithoutAmbiguity()
 	{
-		ContentStore.Add(new TerrainDef("ground") { SourceMod = _alpha });
+		_store.Add(new TerrainDef("ground") { SourceMod = _alpha });
 
-		Assert.Equal("ground", ContentStore.Resolve<TerrainDef>("ground").Id);
-		Assert.Equal("alpha:terrain/ground", ContentStore.Resolve("ground").Key.ToString());
+		Assert.Equal("ground", _store.Resolve<TerrainDef>("ground").Id);
+		Assert.Equal("alpha:terrain/ground", _store.Resolve("ground").Key.ToString());
 	}
 
 	[Fact]
 	public void LookupsWorkAfterSeal()
 	{
 		Arrange();
-		ContentStore.Seal();
+		_store.Seal();
 
-		Assert.True(ContentStore.IsSealed);
-		Assert.Equal(2, ContentStore.Resolve<TerrainDef>("Ore", Referrer(_beta)).MoveCost);
-		Assert.Throws<ContentResolutionException>(() => ContentStore.Resolve<TerrainDef>("Ore"));
+		Assert.True(_store.IsSealed);
+		Assert.Equal(2, _store.Resolve<TerrainDef>("Ore", Referrer(_beta)).MoveCost);
+		Assert.Throws<ContentResolutionException>(() => _store.Resolve<TerrainDef>("Ore"));
 	}
 
 	[Fact]
@@ -215,8 +214,8 @@ public sealed class ContentStoreResolutionTests : IDisposable
 	{
 		Arrange();
 
-		Assert.Equal(1, ContentStore.Resolve<TerrainDef>("alpha:terrain/Ore", Referrer(_beta)).MoveCost);
-		Assert.Equal(2, ContentStore.Get<TerrainDef>("Ore", Referrer(_beta))!.MoveCost);
+		Assert.Equal(1, _store.Resolve<TerrainDef>("alpha:terrain/Ore", Referrer(_beta)).MoveCost);
+		Assert.Equal(2, _store.Get<TerrainDef>("Ore", Referrer(_beta))!.MoveCost);
 	}
 
 	private static TerrainDef Referrer(ModInfo mod) => new("__referrer") { SourceMod = mod };

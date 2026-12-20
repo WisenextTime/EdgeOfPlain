@@ -8,11 +8,13 @@ using EdgeOfPlain.Core.Framework.Time;
 
 namespace EdgeOfPlain.Core.Framework.Scenes;
 
-public sealed class SceneManager
+public sealed class SceneManager(EventBus? events = null)
 {
 	private readonly List<IScene> _scenes = [];
 	private readonly List<SceneCommand> _pending = [];
 	private SceneContext? _context;
+
+	public EventBus Events { get; } = events ?? new EventBus();
 
 	public IReadOnlyList<IScene> Scenes => _scenes;
 
@@ -95,14 +97,14 @@ public sealed class SceneManager
 
 	public void Clear() => _pending.Add(new SceneCommand(SceneChangeKind.Clear, null));
 
-	internal void ClearImmediate()
+	public void ClearImmediate()
 	{
 		_pending.Clear();
 		if (_scenes.Count == 0) return;
 
 		var previous = Active;
 		while (_scenes.Count > 0) Exit();
-		EventBus.Publish(new SceneChangedEvent(SceneChangeKind.Clear, previous, null));
+		Events.Publish(new SceneChangedEvent(SceneChangeKind.Clear, previous, null));
 	}
 
 	private void Flush()
@@ -124,7 +126,7 @@ public sealed class SceneManager
 			case SceneChangeKind.Pop:
 				if (previous is null) return;
 				Exit();
-				EventBus.Publish(new SceneChangedEvent(SceneChangeKind.Pop, previous, Active));
+				Events.Publish(new SceneChangedEvent(SceneChangeKind.Pop, previous, Active));
 				break;
 
 			case SceneChangeKind.Replace:
@@ -141,12 +143,12 @@ public sealed class SceneManager
 				{
 					Exit();
 				}
-				EventBus.Publish(new SceneChangedEvent(SceneChangeKind.PopTo, previous, Active));
+				Events.Publish(new SceneChangedEvent(SceneChangeKind.PopTo, previous, Active));
 				break;
 
 			case SceneChangeKind.Clear:
 				while (_scenes.Count > 0) Exit();
-				EventBus.Publish(new SceneChangedEvent(SceneChangeKind.Clear, previous, null));
+				Events.Publish(new SceneChangedEvent(SceneChangeKind.Clear, previous, null));
 				break;
 		}
 	}
@@ -165,7 +167,7 @@ public sealed class SceneManager
 			throw;
 		}
 
-		EventBus.Publish(new SceneChangedEvent(kind, previous, scene));
+		Events.Publish(new SceneChangedEvent(kind, previous, scene));
 	}
 
 	private void Exit()

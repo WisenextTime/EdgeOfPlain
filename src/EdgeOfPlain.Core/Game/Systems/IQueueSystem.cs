@@ -13,24 +13,24 @@ public interface IQueueSystem
 
 public readonly struct QueueWorld
 {
-	private readonly World _world;
-	private readonly CommandBus _bus;
+	private readonly GameWorld _gameWorld;
 
-	internal QueueWorld(World world, CommandBus bus)
+	internal QueueWorld(GameWorld gameWorld)
 	{
-		_world = world;
-		_bus = bus;
+		_gameWorld = gameWorld;
 	}
 
-	public int Count => _world.Size;
+	public GameWorld GameWorld => _gameWorld;
 
-	public int Capacity => _world.Capacity;
+	public int Count => _gameWorld.World.Size;
+
+	public int Capacity => _gameWorld.World.Capacity;
 
 	public void Enqueue<TCommand>(in TCommand command) where TCommand : struct, ICommand =>
-		_bus.Enqueue(in command);
+		_gameWorld.Commands.Enqueue(in command);
 
 	public bool TryGetId(in EntityHandle handle, out UnitId id) =>
-		UnitRegistry.GetOrCreate(_world).TryGet(handle.Value, out id);
+		_gameWorld.Units.TryGet(handle.Value, out id);
 
 	public static bool IsAlive(in EntityHandle handle)
 	{
@@ -57,23 +57,23 @@ public readonly struct QueueWorld
 	}
 
 	public void Query<T0>(in QueryDescription description, QueryAction<T0> action) where T0 : struct =>
-		_world.Query(in description, (Entity entity, ref T0 c0) => action(new EntityHandle(entity), in c0));
+		_gameWorld.World.Query(in description, (Entity entity, ref T0 c0) => action(new EntityHandle(entity), in c0));
 
 	public void Query<T0, T1>(in QueryDescription description, QueryAction<T0, T1> action)
 		where T0 : struct
 		where T1 : struct =>
-		_world.Query(in description,
+		_gameWorld.World.Query(in description,
 			(Entity entity, ref T0 c0, ref T1 c1) => action(new EntityHandle(entity), in c0, in c1));
 
-	public int CountEntities(in QueryDescription description) => _world.CountEntities(in description);
+	public int CountEntities(in QueryDescription description) => _gameWorld.World.CountEntities(in description);
 
 	public int CollectEntities(in QueryDescription description, Span<EntityHandle> destination)
 	{
-		var count = _world.CountEntities(in description);
+		var count = _gameWorld.World.CountEntities(in description);
 		if (count == 0) return 0;
 
 		Span<Entity> entities = count <= 256 ? stackalloc Entity[count] : new Entity[count];
-		_world.GetEntities(in description, entities);
+		_gameWorld.World.GetEntities(in description, entities);
 
 		var copy = Math.Min(count, destination.Length);
 		for (var i = 0; i < copy; i++) destination[i] = new EntityHandle(entities[i]);

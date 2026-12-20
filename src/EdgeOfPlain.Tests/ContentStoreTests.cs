@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
@@ -16,186 +17,151 @@ internal abstract class AbstractProbeDef(string id) : ContentDef(id);
 // ReSharper disable once UnusedTypeParameter
 internal sealed class GenericProbeDef<T>(string id) : ContentDef(id);
 
-public sealed class ContentStoreTests : IDisposable
+public sealed class ContentStoreTests
 {
-	public ContentStoreTests() => ContentStore.Reset();
-
-	public void Dispose() => ContentStore.Reset();
+	private readonly ContentStore _store = new(new SchemaRegistry());
 
 	[Fact]
 	public void AddAndGet_ReturnsRegisteredDefinition()
 	{
 		var terrain = new TerrainDef("store-ground") { SourceMod = TestMods.Base };
 
-		ContentStore.Add(terrain);
+		_store.Add(terrain);
 
-		Assert.Same(terrain, ContentStore.Get("store-ground"));
-		Assert.Same(terrain, ContentStore.Get<TerrainDef>("store-ground"));
-		Assert.Null(ContentStore.Get<TilesetDef>("store-ground"));
-		Assert.Equal(1, ContentStore.Count);
+		Assert.Same(terrain, _store.Get("store-ground"));
+		Assert.Same(terrain, _store.Get<TerrainDef>("store-ground"));
+		Assert.Null(_store.Get<TilesetDef>("store-ground"));
+		Assert.Equal(1, _store.Count);
 	}
 
 	[Fact]
 	public void Get_UnknownIdReturnsNullAndNullIdThrows()
 	{
-		Assert.Null(ContentStore.Get("nothing"));
-		Assert.Throws<ArgumentNullException>(() => ContentStore.Get(null!));
+		Assert.Null(_store.Get("nothing"));
+		Assert.Throws<ArgumentNullException>(() => _store.Get(null!));
 	}
 
 	[Fact]
 	public void All_FiltersByRequestedType()
 	{
-		ContentStore.Add(new TerrainDef("store-a") { SourceMod = TestMods.Base });
-		ContentStore.Add(new TilesetDef("store-b") { SourceMod = TestMods.Base });
-		ContentStore.Add(new TerrainDef("store-c") { SourceMod = TestMods.Base });
+		_store.Add(new TerrainDef("store-a") { SourceMod = TestMods.Base });
+		_store.Add(new TilesetDef("store-b") { SourceMod = TestMods.Base });
+		_store.Add(new TerrainDef("store-c") { SourceMod = TestMods.Base });
 
 		Assert.Equal(
 			new[] { "store-a", "store-c" },
-			ContentStore.All<TerrainDef>().Select(def => def.Id).OrderBy(id => id, StringComparer.InvariantCulture).ToArray());
-		Assert.Single(ContentStore.All<TilesetDef>());
-		Assert.Empty(ContentStore.All<TileRendererDef>());
+			_store.All<TerrainDef>().Select(def => def.Id).OrderBy(id => id, StringComparer.InvariantCulture).ToArray());
+		Assert.Single(_store.All<TilesetDef>());
+		Assert.Empty(_store.All<TileRendererDef>());
 	}
 
 	[Fact]
 	public void Add_DuplicateId_Throws()
 	{
-		ContentStore.Add(new TerrainDef("store-dup") { SourceMod = TestMods.Base });
+		_store.Add(new TerrainDef("store-dup") { SourceMod = TestMods.Base });
 
 		Assert.Throws<InvalidOperationException>(()
-			=> ContentStore.Add(new TerrainDef("store-dup") { SourceMod = TestMods.Base }));
+			=> _store.Add(new TerrainDef("store-dup") { SourceMod = TestMods.Base }));
 	}
 
 	[Fact]
 	public void Remove_DeletesDefinitionAndThrowsWhenMissing()
 	{
-		ContentStore.Add(new TerrainDef("store-remove") { SourceMod = TestMods.Base });
+		_store.Add(new TerrainDef("store-remove") { SourceMod = TestMods.Base });
 
-		ContentStore.Remove(new TerrainDef("store-remove") { SourceMod = TestMods.Base });
+		_store.Remove(new TerrainDef("store-remove") { SourceMod = TestMods.Base });
 
-		Assert.Null(ContentStore.Get("store-remove"));
-		Assert.False(ContentStore.TryRemove(new TerrainDef("store-remove") { SourceMod = TestMods.Base }));
+		Assert.Null(_store.Get("store-remove"));
+		Assert.False(_store.TryRemove(new TerrainDef("store-remove") { SourceMod = TestMods.Base }));
 		Assert.Throws<InvalidOperationException>(()
-			=> ContentStore.Remove(new TerrainDef("store-remove") { SourceMod = TestMods.Base }));
+			=> _store.Remove(new TerrainDef("store-remove") { SourceMod = TestMods.Base }));
 	}
 
 	[Fact]
 	public void TryRemove_ReportsWhetherDefinitionExisted()
 	{
-		ContentStore.Add(new TerrainDef("store-try") { SourceMod = TestMods.Base });
+		_store.Add(new TerrainDef("store-try") { SourceMod = TestMods.Base });
 
-		Assert.True(ContentStore.TryRemove(new TerrainDef("store-try") { SourceMod = TestMods.Base }));
-		Assert.False(ContentStore.TryRemove(new TerrainDef("store-try") { SourceMod = TestMods.Base }));
-		Assert.Equal(0, ContentStore.Count);
+		Assert.True(_store.TryRemove(new TerrainDef("store-try") { SourceMod = TestMods.Base }));
+		Assert.False(_store.TryRemove(new TerrainDef("store-try") { SourceMod = TestMods.Base }));
+		Assert.Equal(0, _store.Count);
 	}
 
 	[Fact]
 	public void Seal_FreezesTheStore()
 	{
-		ContentStore.Add(new TerrainDef("store-sealed") { SourceMod = TestMods.Base });
-		Assert.False(ContentStore.IsSealed);
+		_store.Add(new TerrainDef("store-sealed") { SourceMod = TestMods.Base });
+		Assert.False(_store.IsSealed);
 
-		ContentStore.Seal();
+		_store.Seal();
 
-		Assert.True(ContentStore.IsSealed);
-		Assert.Equal(1, ContentStore.Count);
-		Assert.NotNull(ContentStore.Get("store-sealed"));
+		Assert.True(_store.IsSealed);
+		Assert.Equal(1, _store.Count);
+		Assert.NotNull(_store.Get("store-sealed"));
 		Assert.Throws<InvalidOperationException>(()
-			=> ContentStore.Add(new TerrainDef("store-late") { SourceMod = TestMods.Base }));
+			=> _store.Add(new TerrainDef("store-late") { SourceMod = TestMods.Base }));
 		Assert.Throws<InvalidOperationException>(()
-			=> ContentStore.Remove(new TerrainDef("store-sealed") { SourceMod = TestMods.Base }));
+			=> _store.Remove(new TerrainDef("store-sealed") { SourceMod = TestMods.Base }));
 		Assert.Throws<InvalidOperationException>(()
-			=> ContentStore.TryRemove(new TerrainDef("store-sealed") { SourceMod = TestMods.Base }));
-	}
-
-	[Fact]
-	public void Reset_ClearsDefinitionsAndSeal()
-	{
-		ContentStore.Add(new TerrainDef("store-reset") { SourceMod = TestMods.Base });
-		ContentStore.Seal();
-
-		ContentStore.Reset();
-
-		Assert.False(ContentStore.IsSealed);
-		Assert.Equal(0, ContentStore.Count);
-		Assert.Null(ContentStore.Get("store-reset"));
-		Assert.Empty(ContentStore.All<ContentDef>());
+			=> _store.TryRemove(new TerrainDef("store-sealed") { SourceMod = TestMods.Base }));
 	}
 }
 
-public sealed class ContentTypeRegistryBehaviorTests : IDisposable
+public sealed class ContentTypeRegistryBehaviorTests
 {
-	public ContentTypeRegistryBehaviorTests() => ContentTypeRegistry.Reset();
-
-	public void Dispose() => ContentTypeRegistry.Reset();
+	private readonly SchemaRegistry _schema = new();
 
 	[Fact]
 	public void RegisterType_AddsTypeToSnapshots()
 	{
-		var version = ContentTypeRegistry.Version;
+		var version = _schema.Version;
 
-		ContentTypeRegistry.RegisterType(typeof(UnitProbeDef));
+		_schema.RegisterType(typeof(UnitProbeDef));
 
-		Assert.Contains(typeof(UnitProbeDef), (IEnumerable<Type>)ContentTypeRegistry.Types);
-		Assert.Equal(typeof(UnitProbeDef), ContentTypeRegistry.ByName["unit-probe"]);
-		Assert.Equal("unit-probe", ContentTypeRegistry.ByType[typeof(UnitProbeDef)]);
-		Assert.True(ContentTypeRegistry.Version > version);
+		Assert.Contains(typeof(UnitProbeDef), (IEnumerable<Type>)_schema.Types);
+		Assert.Equal(typeof(UnitProbeDef), _schema.ByName["unit-probe"]);
+		Assert.Equal("unit-probe", _schema.ByType[typeof(UnitProbeDef)]);
+		Assert.True(_schema.Version > version);
 		Assert.Contains(
-			ContentTypeRegistry.BuildDerivedTypes(),
+			_schema.BuildDerivedTypes<ContentDef>(),
 			mapping => mapping.DerivedType == typeof(UnitProbeDef) && mapping.Discriminator == "unit-probe");
 	}
 
 	[Fact]
 	public void RegisterType_RejectsInvalidTypes()
 	{
-		Assert.Throws<ArgumentNullException>(() => ContentTypeRegistry.RegisterType(null!));
-		Assert.Throws<ArgumentException>(() => ContentTypeRegistry.RegisterType(typeof(ContentDef)));
-		Assert.Throws<ArgumentException>(() => ContentTypeRegistry.RegisterType(typeof(string)));
-		Assert.Throws<ArgumentException>(() => ContentTypeRegistry.RegisterType(typeof(AbstractProbeDef)));
-		Assert.Throws<ArgumentException>(() => ContentTypeRegistry.RegisterType(typeof(GenericProbeDef<>)));
+		Assert.Throws<ArgumentNullException>(() => _schema.RegisterType(null!));
+		Assert.Throws<ArgumentException>(() => _schema.RegisterType(typeof(string)));
+		Assert.Throws<ArgumentException>(() => _schema.RegisterType(typeof(AbstractProbeDef)));
+		Assert.Throws<ArgumentException>(() => _schema.RegisterType(typeof(GenericProbeDef<>)));
 	}
 
 	[Fact]
 	public void TryUnRegisterType_RemovesRegistration()
 	{
-		ContentTypeRegistry.RegisterType(typeof(UnitProbeDef));
+		_schema.RegisterType(typeof(UnitProbeDef));
 
-		Assert.True(ContentTypeRegistry.TryUnRegisterType(typeof(UnitProbeDef)));
-		Assert.False(ContentTypeRegistry.TryUnRegisterType(typeof(UnitProbeDef)));
-		Assert.DoesNotContain(typeof(UnitProbeDef), (IEnumerable<Type>)ContentTypeRegistry.Types);
-		Assert.False(ContentTypeRegistry.ByName.ContainsKey("unit-probe"));
-		Assert.False(ContentTypeRegistry.ByType.ContainsKey(typeof(UnitProbeDef)));
+		Assert.True(_schema.TryUnregisterType(typeof(UnitProbeDef)));
+		Assert.False(_schema.TryUnregisterType(typeof(UnitProbeDef)));
+		Assert.DoesNotContain(typeof(UnitProbeDef), (IEnumerable<Type>)_schema.Types);
+		Assert.False(_schema.ByName.ContainsKey("unit-probe"));
+		Assert.False(_schema.ByType.ContainsKey(typeof(UnitProbeDef)));
 	}
 
 	[Fact]
 	public void UnRegisterType_ThrowsWhenUnknown()
 	{
-		Assert.Throws<InvalidOperationException>(() => ContentTypeRegistry.UnRegisterType(typeof(UnitProbeDef)));
+		Assert.Throws<InvalidOperationException>(() => _schema.UnregisterType(typeof(UnitProbeDef)));
 	}
 
 	[Fact]
 	public void Discriminator_UsesAttributeNameOrTypeName()
 	{
-		Assert.Equal("unit-probe", ContentTypeRegistry.Discriminator(typeof(UnitProbeDef)));
-		Assert.Equal("unit-probe", ContentTypeRegistry.ContentTypeName(typeof(UnitProbeDef)));
-		Assert.Equal("BareProbeDef", ContentTypeRegistry.Discriminator(typeof(BareProbeDef)));
-		Assert.Equal("BareProbeDef", ContentTypeRegistry.ContentTypeName(typeof(BareProbeDef)));
+		Assert.Equal("unit-probe", _schema.Discriminator(typeof(UnitProbeDef)));
+		Assert.Equal("BareProbeDef", _schema.Discriminator(typeof(BareProbeDef)));
 
-		ContentTypeRegistry.RegisterType(typeof(BareProbeDef));
+		_schema.RegisterType(typeof(BareProbeDef));
 
-		Assert.Equal("BareProbeDef", ContentTypeRegistry.Discriminator(typeof(BareProbeDef)));
-	}
-
-	[Fact]
-	public void Reset_ClearsSnapshotsAndInvalidatesVersion()
-	{
-		ContentTypeRegistry.RegisterType(typeof(UnitProbeDef));
-		var version = ContentTypeRegistry.Version;
-
-		ContentTypeRegistry.Reset();
-
-		Assert.Empty(ContentTypeRegistry.Types);
-		Assert.Empty(ContentTypeRegistry.ByName);
-		Assert.Empty(ContentTypeRegistry.ByType);
-		Assert.True(ContentTypeRegistry.Version > version);
+		Assert.Equal("BareProbeDef", _schema.Discriminator(typeof(BareProbeDef)));
 	}
 }

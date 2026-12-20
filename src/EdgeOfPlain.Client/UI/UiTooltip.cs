@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Numerics;
-using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
@@ -21,10 +20,13 @@ public sealed class UiTooltip
 	private bool _hasPointer;
 	private bool _pointerDown;
 
-	public UiTooltip()
+	public UiTooltip(UiTheme? theme = null, IconCatalog? icons = null)
 	{
-		if (UiTheme.TryGetDefault(out var theme)) ApplyTheme(theme);
+		Icons = icons;
+		if (theme is not null) ApplyTheme(theme);
 	}
+
+	public IconCatalog? Icons { get; set; }
 
 	public float DelaySeconds
 	{
@@ -215,7 +217,7 @@ public sealed class UiTooltip
 				Scale = Vector2.One * (TextSize / 12f),
 			};
 
-			if (IconManager.TryGetIcon(image.Id, out var icon))
+			if (Icons is { } icons && icons.TryGetIcon(image.Id, out var icon))
 				draw.Texture = icon;
 			else
 			{
@@ -302,9 +304,7 @@ public sealed class UiTooltip
 			batch,
 			RichTextParser.Parse(text, DefaultColor),
 			TextSize,
-			wrapWidth > 0f ? wrapWidth : null,
-			TextAlignment.Left,
-			containerWidth: null);
+			wrapWidth > 0f ? wrapWidth : null);
 
 		_cachedBatch = batch;
 		_cachedText = text;

@@ -1,10 +1,9 @@
 using System;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
@@ -32,14 +31,14 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void TomlSettingsAndDefaultsReachTheSpawnedComponent()
 	{
-		RegistryProbes.Ensure(typeof(EntityDef));
+		Content.Schema.RegisterType(typeof(EntityDef));
 		var defaults = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'entity'\nid = 'default'\nmaxHealth = 10\ntexture = 'unit'"));
+			"type = 'entity'\nid = 'default'\nmaxHealth = 10\ntexture = 'unit'", Content.Schema));
 		Assert.True(defaults.EnableCollision);
 		Assert.Equal(16, defaults.Radius);
 		var definition = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'entity'\nid = 'custom'\nmaxHealth = 10\ntexture = 'unit'\nenableCollision = false\nradius = 29"));
-		using var game = new GameWorld(PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind));
+			"type = 'entity'\nid = 'custom'\nmaxHealth = 10\ntexture = 'unit'\nenableCollision = false\nradius = 29", Content.Schema));
+		using var game = new GameWorld(PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind, Content), Content);
 		var entity = Spawn(game, definition, V(80, 80));
 		var collision = entity.Get<CollisionComponent>();
 		Assert.False(collision.EnableCollision);
@@ -92,8 +91,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	public void A32PixelGapAdmitsRadius16ButRejectsRadius17()
 	{
 		var map = PathTestMaps.Build(11, 9,
-			(x, y) => x == 5 && y != 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, y) => x == 5 && y != 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var small = FastUnit("small");
 		small.Radius = 16;
 		var large = FastUnit("large");
@@ -111,8 +110,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	public void GoalAndFlowCacheRespectCollisionRadius()
 	{
 		var map = PathTestMaps.Build(9, 9,
-			(x, _) => x == 5 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, _) => x == 5 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var state = game.Pathfinding;
 		Assert.True(state.Cost(4, 4, PassageMask.Ground, 16, true) > 0);
 		Assert.Equal(0, state.Cost(4, 4, PassageMask.Ground, 17, true));
@@ -130,8 +129,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	public void DisabledCollisionIgnoresBuildingsButStillRespectsTerrain()
 	{
 		var map = PathTestMaps.Build(9, 3,
-			(_, y) => y == 1 ? PathTestMaps.GroundKind : PathTestMaps.CliffKind);
-		using var game = new GameWorld(map);
+			(_, y) => y == 1 ? PathTestMaps.GroundKind : PathTestMaps.CliffKind, Content);
+		using var game = new GameWorld(map, Content);
 		Spawn(game, TestBlueprints.Building("wall", maxHealth: 100), map.TileCenter(4, 1));
 		var solid = Spawn(game, FastUnit("solid"), map.TileCenter(1, 1));
 		var ghostDef = FastUnit("ghost");
@@ -149,8 +148,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void BuildingRadiusExpandsOccupancyAndDeletionRemovesTheWholeShape()
 	{
-		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var building = Spawn(game, TestBlueprints.Building("wide", maxHealth: 100, radius: 48), map.TileCenter(4, 4));
 		Assert.Equal(48, building.Get<CollisionComponent>().Radius);
 		var occupancy = game.Pathfinding.Occupancy;
@@ -159,7 +158,7 @@ public sealed class CollisionTests : PathSystemTestBase
 		Assert.True(occupancy.IsOccupied(5, 5));
 		Assert.False(occupancy.IsOccupied(2, 4));
 		var id = game.IdOf(new EntityHandle(building));
-		new DeleteEntityApplier().Apply(game.World, new DeleteEntityCommand(id));
+		new DeleteEntityApplier().Apply(game, new DeleteEntityCommand(id));
 		for (var y = 0; y < map.Height; y++)
 		for (var x = 0; x < map.Width; x++)
 			Assert.False(occupancy.IsOccupied(x, y));
@@ -168,8 +167,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void DisabledBuildingDoesNotCreateOccupancy()
 	{
-		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(9, 9, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		Spawn(game, TestBlueprints.Building("ghost", maxHealth: 100, radius: 64,
 			enableCollision: false, collision: new Footprint(2, 2, 2, 2)), map.TileCenter(4, 4));
 		for (var y = 0; y < map.Height; y++)
@@ -180,8 +179,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	[Fact]
 	public void RadiusTooLargeForTheMapProducesNoPath()
 	{
-		var map = PathTestMaps.Build(1, 1, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(1, 1, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var definition = FastUnit("large");
 		definition.Radius = 17;
 		var entity = Spawn(game, definition, map.TileCenter(0, 0));
@@ -193,8 +192,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	public void MoveWithTerrainCollisionSlidesSmoothlyAcrossWallSeams()
 	{
 		var map = PathTestMaps.Build(10, 6,
-			(_, y) => y == 3 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(_, y) => y == 3 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var state = game.Pathfinding;
 
 		// Radius 16 touching the horizontal cliff wall at y = 96 (center y = 80), sliding diagonally across tile seams.
@@ -217,8 +216,8 @@ public sealed class CollisionTests : PathSystemTestBase
 	private Vector2d Steer(int radius, int otherRadius, bool selfEnabled = true, bool otherEnabled = true,
 		bool stationary = false, bool overlap = false)
 	{
-		var map = PathTestMaps.Build(20, 20, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(20, 20, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		var definition = FastUnit("mover");
 		definition.Radius = radius;
 		definition.EnableCollision = selfEnabled;
@@ -230,18 +229,18 @@ public sealed class CollisionTests : PathSystemTestBase
 		obstacle.EnableCollision = otherEnabled;
 		Spawn(game, obstacle, overlap ? V(160, 160) : V(205, 178));
 		game.Pathfinding.SetPath(new EntityHandle(entity), [V(500, 160)], FlowField.Pack(15, 5));
-		Movement.Operation(game.World, (Fixed64)0.1);
+		Movement.Operation(game, (Fixed64)0.1);
 		return entity.Get<TransformComponent>().Position;
 	}
 
 	private static Entity Spawn(GameWorld game, EntityDef definition, Vector2d position)
 	{
-		new SpawnEntityApplier().Apply(game.World, new SpawnEntityCommand(definition, new TransformComponent { Position = position }));
+		new SpawnEntityApplier().Apply(game, new SpawnEntityCommand(definition, new TransformComponent { Position = position }));
 		Assert.True(game.Units.TryGet(new UnitId(game.Units.LastIssuedId), out var entity));
 		return entity;
 	}
 
 	private void Plan(GameWorld game, Entity entity, Vector2d goal)
-		=> Pathfinding.Apply(game.World, new WaypointCommand(game.Select(new EntityHandle(entity)), WaypointType.Move,
+		=> Pathfinding.Apply(game, new WaypointCommand(game.Select(new EntityHandle(entity)), WaypointType.Move,
 			WaypointAddType.Replace, new GroundTarget(goal)));
 }

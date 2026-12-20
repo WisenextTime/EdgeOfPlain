@@ -6,12 +6,8 @@ namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class UnitRegistry
 {
-	private static readonly Dictionary<World, UnitRegistry> _byWorld = [];
-
 	private readonly Dictionary<UnitId, Entity> _entityById = [];
 	private readonly Dictionary<Entity, UnitId> _idByEntity = [];
-
-	private UnitRegistry() { }
 
 	public int Count => _entityById.Count;
 	internal int LastIssuedId { get; private set; } = UnitId.None;
@@ -27,20 +23,6 @@ public sealed class UnitRegistry
 		}
 		LastIssuedId = lastIssuedId;
 	}
-
-	public static UnitRegistry Create(World world)
-	{
-		var registry = new UnitRegistry();
-		_byWorld[world] = registry;
-		return registry;
-	}
-
-	public static UnitRegistry? TryGet(World world) => _byWorld.GetValueOrDefault(world);
-
-	public static UnitRegistry GetOrCreate(World world)
-		=> _byWorld.TryGetValue(world, out var registry) ? registry : Create(world);
-
-	public static void Dispose(World world) => _byWorld.Remove(world);
 
 	public UnitId Register(Entity entity)
 	{

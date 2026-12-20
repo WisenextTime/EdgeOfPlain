@@ -1,4 +1,3 @@
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -25,25 +24,24 @@ public partial class App : Application
             var settings = AppSettings.Load();
             LocalizationService.Initialize(settings.Language);
 
-            if (!EditorBootstrap.TryInitialize(out var error))
+            if (!EditorSession.TryCreate(out var session, out var error))
             {
                 // A mod failure is fatal: tell the user, then leave once the dialog is dismissed.
-                if (UiSmokeTest.Requested)
-                {
-                    System.Console.Error.WriteLine(error);
-                    desktop.Shutdown(1);
-                    return;
-                }
-
-                var dialog = new ModLoadErrorDialog(error!, settings.UiScale);
+                var dialog = new ModLoadErrorDialog(
+                    error!,
+                    settings.UiScale,
+                    EditorSession.ResolveModDirectory(System.AppContext.BaseDirectory));
                 desktop.MainWindow = dialog;
                 dialog.Closed += (_, _) => desktop.Shutdown(1);
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
 
+            desktop.Exit += (_, _) => session!.Dispose();
+
             var window = new MainWindow();
             var viewModel = new MainViewModel(
+                session!,
                 new MapFilePicker(window),
                 settings,
                 new UnsavedChangesPrompt(window));
@@ -55,19 +53,7 @@ public partial class App : Application
             if (Program.StartupMapPath is { } startupMap)
             {
                 Dispatcher.UIThread.Post(
-                    async () => await viewModel.OpenPathAsync(startupMap),
-                    DispatcherPriority.Background);
-            }
-
-            if (UiSmokeTest.Requested)
-            {
-                Dispatcher.UIThread.Post(
-                    async () =>
-                    {
-                        await Task.Delay(800);
-                        var exitCode = await UiSmokeTest.RunAsync(window, viewModel);
-                        desktop.Shutdown(exitCode);
-                    },
+                    async void () => await viewModel.OpenPathAsync(startupMap),
                     DispatcherPriority.Background);
             }
         }

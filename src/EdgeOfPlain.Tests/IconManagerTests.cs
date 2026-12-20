@@ -12,12 +12,6 @@ public sealed class IconManagerTests
 	private const string IconPath = "/assets/base/Textures/Icons/emoji";
 	private const string IconAtlasPath = "/base/Textures/Icons/emoji.atlas";
 
-	private static void EnsureAtlasOperator()
-	{
-		if (!AssetsManager.IsRegistered<TextureAtlas>())
-			AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
-	}
-
 	private static void MountAtlas(GameIoScope io, string atlasText)
 		=> io.Assets.AddText(IconAtlasPath, atlasText);
 
@@ -25,70 +19,50 @@ public sealed class IconManagerTests
 	public void IconsAreOnlyAvailableAfterSeal()
 	{
 		using var io = new GameIoScope();
-		EnsureAtlasOperator();
+		io.Reader.Register(TextureAtlasOperatorBuilder.Build);
 		MountAtlas(io, TestIcons.AtlasText);
-		IconManager.Reset();
+		var icons = new IconCatalog();
 
-		try
-		{
-			IconManager.Register(new UPath(IconPath));
+		icons.Register(new UPath(IconPath), io.Reader);
 
-			Assert.False(IconManager.TryGetIcon("heart", out _));
+		Assert.False(icons.TryGetIcon("heart", out _));
 
-			IconManager.Seal();
+		icons.Seal();
 
-			Assert.True(IconManager.TryGetIcon("heart", out var heart));
-			Assert.True(IconManager.TryGetIcon("smile", out _));
-			Assert.Equal(new UPath(IconPath + "#heart"), heart);
-		}
-		finally
-		{
-			IconManager.Reset();
-		}
+		Assert.True(icons.TryGetIcon("heart", out var heart));
+		Assert.True(icons.TryGetIcon("smile", out _));
+		Assert.Equal(new UPath(IconPath + "#heart"), heart);
 	}
 
 	[Fact]
 	public void RegisterAfterSealThrows()
 	{
 		using var io = new GameIoScope();
-		EnsureAtlasOperator();
+		io.Reader.Register(TextureAtlasOperatorBuilder.Build);
 		MountAtlas(io, TestIcons.AtlasText);
-		IconManager.Reset();
+		var icons = new IconCatalog();
 
-		try
-		{
-			IconManager.Seal();
+		icons.Seal();
 
-			Assert.Throws<InvalidOperationException>(() => IconManager.Register(new UPath(IconPath)));
-		}
-		finally
-		{
-			IconManager.Reset();
-		}
+		Assert.Throws<InvalidOperationException>(() => icons.Register(new UPath(IconPath), io.Reader));
 	}
 
 	[Fact]
-	public void ResetReopensRegistration()
+	public void SeparateCatalogsAreIsolated()
 	{
 		using var io = new GameIoScope();
-		EnsureAtlasOperator();
+		io.Reader.Register(TextureAtlasOperatorBuilder.Build);
 		MountAtlas(io, TestIcons.AtlasText);
-		IconManager.Reset();
 
-		try
-		{
-			IconManager.Seal();
-			IconManager.Reset();
+		var first = new IconCatalog();
+		first.Seal();
 
-			IconManager.Register(new UPath(IconPath));
-			IconManager.Seal();
+		var second = new IconCatalog();
+		second.Register(new UPath(IconPath), io.Reader);
+		second.Seal();
 
-			Assert.True(IconManager.TryGetIcon("heart", out _));
-		}
-		finally
-		{
-			IconManager.Reset();
-		}
+		Assert.False(first.TryGetIcon("heart", out _));
+		Assert.True(second.TryGetIcon("heart", out _));
 	}
 
 	[Fact]
@@ -111,39 +85,24 @@ public sealed class IconManagerTests
 			""";
 
 		using var io = new GameIoScope();
-		EnsureAtlasOperator();
+		io.Reader.Register(TextureAtlasOperatorBuilder.Build);
 		MountAtlas(io, atlas);
-		IconManager.Reset();
+		var icons = new IconCatalog();
 
-		try
-		{
-			IconManager.Register(new UPath(IconPath));
-			IconManager.Seal();
+		icons.Register(new UPath(IconPath), io.Reader);
+		icons.Seal();
 
-			Assert.True(IconManager.TryGetIcon("tiny", out _));
-			Assert.False(IconManager.TryGetIcon("big", out _));
-		}
-		finally
-		{
-			IconManager.Reset();
-		}
+		Assert.True(icons.TryGetIcon("tiny", out _));
+		Assert.False(icons.TryGetIcon("big", out _));
 	}
 
 	[Fact]
 	public void UnknownIconsAreNotResolved()
 	{
-		IconManager.Reset();
+		var icons = new IconCatalog();
+		icons.Seal();
 
-		try
-		{
-			IconManager.Seal();
-
-			Assert.False(IconManager.TryGetIcon("missing", out _));
-			Assert.Throws<KeyNotFoundException>(() => IconManager.GetIcon("missing"));
-		}
-		finally
-		{
-			IconManager.Reset();
-		}
+		Assert.False(icons.TryGetIcon("missing", out _));
+		Assert.Throws<KeyNotFoundException>(() => icons.GetIcon("missing"));
 	}
 }

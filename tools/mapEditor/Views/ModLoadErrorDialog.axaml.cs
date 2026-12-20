@@ -14,17 +14,17 @@ namespace EdgeOfPlain.MapEditor.Views;
 public partial class ModLoadErrorDialog : Window
 {
     public ModLoadErrorDialog()
-        : this(new InvalidOperationException("Mod loading failed."), 1)
+        : this(new InvalidOperationException("Mod loading failed."))
     {
     }
 
-    public ModLoadErrorDialog(Exception error, double uiScale = 1)
+    public ModLoadErrorDialog(Exception error, double uiScale = 1, string modDirectory = "")
     {
         InitializeComponent();
 
         Title = LocalizationService.Get("Dialog.ModLoadTitle");
         HeadingText.Text = LocalizationService.Get("Dialog.ModLoadHeading");
-        MessageText.Text = LocalizationService.Format("Dialog.ModLoadMessage", EditorBootstrap.ModDirectory);
+        MessageText.Text = LocalizationService.Format("Dialog.ModLoadMessage", modDirectory);
         DetailsText.Text = FormatDetails(error);
 
         if (uiScale > 0 && Math.Abs(uiScale - 1) > 0.0001)

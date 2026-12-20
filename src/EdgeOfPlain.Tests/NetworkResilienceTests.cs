@@ -5,13 +5,13 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Net;
-using EdgeOfPlain.Core.Net.Client;
-using EdgeOfPlain.Core.Net.Server;
-using EdgeOfPlain.Core.Net.Synchronization;
+using EdgeOfPlain.Net;
+using EdgeOfPlain.Net.Client;
+using EdgeOfPlain.Net.Server;
+using EdgeOfPlain.Net.Synchronization;
 using LiteNetLib;
 using LiteNetLib.Utils;
 using Xunit;
@@ -22,15 +22,14 @@ using static EdgeOfPlain.Tests.NetworkTestSession;
 namespace EdgeOfPlain.Tests;
 
 [Collection("ComponentManager")]
-public sealed class NetworkResilienceTests : IDisposable
+public sealed class NetworkResilienceTests
 {
+	private readonly GameContent _content = GameContent.CreateDefault();
+
 	public NetworkResilienceTests()
 	{
-		CommandRegistry.Reset();
-		CommandRegistry.Seal();
+		_content.Commands.Seal();
 	}
-
-	public void Dispose() => CommandRegistry.Reset();
 
 	[Fact]
 	public async Task LargeSnapshotIsTransferredAcrossMultiplePollsWithoutLosingBytes()
@@ -70,7 +69,7 @@ public sealed class NetworkResilienceTests : IDisposable
 		{
 			TimeProvider = time, JoinTimeout = TimeSpan.FromSeconds(2), MaxPendingConnections = 1,
 		};
-		using var server = new ServerNetNode(0, 2, Checksum, options);
+		using var server = new ServerNetNode(_content, 0, 2, Checksum, options);
 		using var pending = new RawClient(server.LocalPort, false);
 		PumpUntil(() => server.PendingConnectionCount == 1 && pending.Connected, server, pending);
 		using var extra = new RawClient(server.LocalPort, false);
@@ -81,7 +80,7 @@ public sealed class NetworkResilienceTests : IDisposable
 		PumpUntil(() => pending.Rejection != ConnectionRejection.None, server, pending);
 		Assert.Equal(ConnectionRejection.JoinTimeout, pending.Rejection);
 		Assert.Equal(0, server.PendingConnectionCount);
-		using var replacement = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Replacement", options);
+		using var replacement = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, Checksum, "Replacement", options);
 		PumpUntil(() => replacement.PlayerId is not null, server, replacement);
 		Assert.Equal(0, server.PendingConnectionCount);
 	}
@@ -89,7 +88,7 @@ public sealed class NetworkResilienceTests : IDisposable
 	[Fact]
 	public void IncompatibleProtocolVersionsAreRejectedWithAReason()
 	{
-		using var server = new ServerNetNode(0, 1, Checksum);
+		using var server = new ServerNetNode(_content, 0, 1, Checksum);
 		using var client = new RawClient(server.LocalPort, false, "EdgeOfPlain.Turns.0");
 		PumpUntil(() => client.Rejection != ConnectionRejection.None, server, client);
 		Assert.Equal(ConnectionRejection.ProtocolMismatch, client.Rejection);
@@ -102,8 +101,8 @@ public sealed class NetworkResilienceTests : IDisposable
 	{
 		var time = new ManualNetworkTime();
 		var options = new NetworkOptions { TimeProvider = time, LoadingTimeout = TimeSpan.FromSeconds(2) };
-		using var server = new ServerNetNode(0, 1, Checksum, options);
-		using var client = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Alice", options);
+		using var server = new ServerNetNode(_content, 0, 1, Checksum, options);
+		using var client = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, Checksum, "Alice", options);
 		PumpUntil(() => client.PlayerId is not null, server, client);
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => client.PendingMap is not null, server, client);
@@ -133,7 +132,7 @@ public sealed class NetworkResilienceTests : IDisposable
 	{
 		using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
 		var port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
-		using var client = new ClientNetNode("127.0.0.1", port, Checksum, "Alice",
+		using var client = new ClientNetNode(_content, "127.0.0.1", port, Checksum, "Alice",
 			new NetworkOptions { ConnectRetryDelayMs = 20, MaxConnectAttempts = 1 });
 		PumpUntil(() => client.Status == ClientConnectionStatus.Disconnected, client);
 		Assert.Equal(ConnectionRejection.ConnectionFailed, client.Rejection);
@@ -146,13 +145,13 @@ public sealed class NetworkResilienceTests : IDisposable
 	{
 		var time = new ManualNetworkTime();
 		var options = new NetworkOptions { TimeProvider = time };
-		using var server = new ServerNetNode(0, 2, Checksum, options);
-		using var client = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Alice", options);
+		using var server = new ServerNetNode(_content, 0, 2, Checksum, options);
+		using var client = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, Checksum, "Alice", options);
 		using var attacker = new RawClient(server.LocalPort, true);
 		PumpUntil(() => client.PlayerId is not null && attacker.Joined, server, client, attacker);
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => client.PendingMap is not null, server, client, attacker);
-		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value));
+		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
 		client.MarkWorldReady(world);
 		PumpUntil(() => client.IsStarted && attacker.Started, server, client, attacker);
 
@@ -175,8 +174,8 @@ public sealed class NetworkResilienceTests : IDisposable
 	[Fact]
 	public void DuplicateAddAiRequestsAreIgnoredInsteadOfKickingTheSender()
 	{
-		using var server = new ServerNetNode(0, 4, Checksum);
-		using var admin = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, 4, Checksum);
+		using var admin = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, Checksum, "Alice");
 		PumpUntil(() => admin.PlayerId is not null && admin.Room.AdministratorId == admin.PlayerId, server, admin);
 
 		for (var i = 0; i < 6; i++) admin.RequestAddAi("Bot1");
@@ -191,13 +190,13 @@ public sealed class NetworkResilienceTests : IDisposable
 	[Fact]
 	public void BadPacketsKickOnlyTheSenderAfterTheThreshold()
 	{
-		using var server = new ServerNetNode(0, 2, Checksum);
-		using var client = new ClientNetNode("127.0.0.1", server.LocalPort, Checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, 2, Checksum);
+		using var client = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, Checksum, "Alice");
 		using var attacker = new RawClient(server.LocalPort, true);
 		PumpUntil(() => client.PlayerId is not null && attacker.Joined, server, client, attacker);
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => client.PendingMap is not null, server, client, attacker);
-		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value));
+		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
 		client.MarkWorldReady(world);
 		PumpUntil(() => client.IsStarted && attacker.Started, server, client, attacker);
 

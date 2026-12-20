@@ -34,7 +34,7 @@ public sealed class EntityBlueprint
 		return entity;
 	}
 
-	public void InvokeSpawnCallbacks(World world, Entity entity, UnitId unitId)
+	public void InvokeSpawnCallbacks(GameWorld world, Entity entity, UnitId unitId)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		if (_spawnCallbacks.Length == 0) return;

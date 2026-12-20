@@ -4,9 +4,9 @@ using System.IO;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game;
 using Microsoft.Extensions.Logging;
 using Zio;
 
@@ -28,16 +28,24 @@ public sealed class ModResourceDirectory
 	public IReadOnlyList<UPath> Files { get; }
 }
 
-public static class ModResourceLoader
+public sealed class ModResourcePipeline
 {
 	public const string TomlContentDirectory = "Contents";
 
-	private static readonly Dictionary<string, Action<ModResourceDirectory>> _loaders = new(StringComparer.Ordinal)
-	{
-		[TomlContentDirectory] = LoadTomlContent,
-	};
+	private readonly FileMountTable _files;
+	private readonly AssetReader _assets;
+	private readonly GameContent _content;
+	private readonly Dictionary<string, Action<ModResourceDirectory>> _loaders = new(StringComparer.Ordinal);
 
-	public static bool TryRegister(string directory, Action<ModResourceDirectory> loader)
+	public ModResourcePipeline(FileMountTable files, AssetReader assets, GameContent content)
+	{
+		_files = files ?? throw new ArgumentNullException(nameof(files));
+		_assets = assets ?? throw new ArgumentNullException(nameof(assets));
+		_content = content ?? throw new ArgumentNullException(nameof(content));
+		_loaders[TomlContentDirectory] = LoadTomlContent;
+	}
+
+	public bool TryRegister(string directory, Action<ModResourceDirectory> loader)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 		ArgumentNullException.ThrowIfNull(loader);
@@ -45,21 +53,21 @@ public static class ModResourceLoader
 		return _loaders.TryAdd(directory, loader);
 	}
 
-	internal static void LoadAll(IReadOnlyList<Mod> mods)
+	internal void LoadAll(IReadOnlyList<Mod> mods)
 	{
 		ArgumentNullException.ThrowIfNull(mods);
 
 		foreach (var mod in mods) LoadMod(mod);
 
-		LogUtils.Logger(typeof(ModResourceLoader)).LogInformation(
+		LogUtils.Logger<ModResourcePipeline>().LogInformation(
 			"Resource loading finished: {ModCount} mod(s) processed.", mods.Count);
 	}
 
-	private static void LoadMod(Mod mod)
+	private void LoadMod(Mod mod)
 	{
 		foreach (var (directory, loader) in _loaders)
 		{
-			var root = FileIO.Assets / mod.ModInfo.Id / directory;
+			var root = FileMountTable.Assets / mod.ModInfo.Id / directory;
 
 			foreach (var resourceDirectory in EnumerateDirectories(mod, root))
 			{
@@ -67,19 +75,19 @@ public static class ModResourceLoader
 				{
 					loader(resourceDirectory);
 				}
-				catch(Exception e)
+				catch (Exception e)
 				{
-					LogUtils.Logger(typeof(ModResourceLoader)).LogError(
-						"{Error}", BundlersManager.GetMessage("error-mod-load-resources-failed",
+					LogUtils.Logger<ModResourcePipeline>().LogError(
+						"{Error}", _content.Localization.GetMessage("error-mod-load-resources-failed",
 							("path", $"{resourceDirectory.Path}"), ("error", e.Message)));
 				}
 			}
 		}
 	}
 
-	private static IEnumerable<ModResourceDirectory> EnumerateDirectories(Mod mod, UPath root)
+	private IEnumerable<ModResourceDirectory> EnumerateDirectories(Mod mod, UPath root)
 	{
-		var fileSystem = FileIO.Root;
+		var fileSystem = _files.Root;
 		if (!fileSystem.DirectoryExists(root)) return [];
 
 		return fileSystem.EnumerateFiles(root, "*", SearchOption.AllDirectories)
@@ -91,22 +99,22 @@ public static class ModResourceLoader
 				[.. group.OrderBy(file => file.FullName, StringComparer.Ordinal)]));
 	}
 
-	private static void LoadTomlContent(ModResourceDirectory directory)
+	private void LoadTomlContent(ModResourceDirectory directory)
 	{
 		foreach (var file in directory.Files)
 		{
 			try
 			{
-				var content = ContentSerializer.Deserialize<ContentDef>(AssetsManager.LoadResource<string>(file)) ??
+				var content = ContentSerializer.Deserialize<ContentDef>(_assets.Load<string>(file), _content.Schema) ??
 				              throw new InvalidDataException(
-					              BundlersManager.GetMessage("error-mod-content-empty"));
+					              _content.Localization.GetMessage("error-mod-content-empty"));
 				content.SourceMod = directory.SourceMod;
-				ContentStore.Add(content);
+				_content.Store.Add(content);
 			}
-			catch(Exception e)
+			catch (Exception e)
 			{
-				LogUtils.Logger(typeof(ModResourceLoader)).LogError(
-					"{Error}", BundlersManager.GetMessage("error-mod-load-content-failed",
+				LogUtils.Logger<ModResourcePipeline>().LogError(
+					"{Error}", _content.Localization.GetMessage("error-mod-load-content-failed",
 						("file", $"{file}"), ("error", e.Message)));
 			}
 		}

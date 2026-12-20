@@ -151,12 +151,16 @@ public sealed class AssemblyResourceFileSystemTests
 	}
 
 	[Fact]
-	public void CoreAssemblyAssetsKeepDefaultPrefix()
+	public void BaseAndCoreAssemblyAssetsKeepDefaultPrefix()
 	{
-		using var resourceSystem = new AssemblyResourceFileSystem(typeof(Core.Launcher).Assembly);
+		using var baseAssets = new AssemblyResourceFileSystem(typeof(BaseAssets).Assembly);
+		Assert.True(baseAssets.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+		Assert.True(baseAssets.FileExists(new UPath("/Textures/Tiles/testTile.png")));
 
-		Assert.True(resourceSystem.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
-		Assert.True(resourceSystem.FileExists(new UPath("/Textures/Tiles/testTile.png")));
+		using var coreAssets = new AssemblyResourceFileSystem(typeof(Core.CoreBootstrap).Assembly);
+		Assert.True(coreAssets.FileExists(new UPath("/Bundlers/en.ftl")));
+		Assert.False(coreAssets.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+		Assert.False(coreAssets.FileExists(new UPath("/Textures/Tiles/testTile.png")));
 	}
 
 	[Fact]

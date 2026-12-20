@@ -1,4 +1,3 @@
-using System.Threading.Tasks;
 using Avalonia.Controls;
 using EdgeOfPlain.MapEditor.ViewModels;
 

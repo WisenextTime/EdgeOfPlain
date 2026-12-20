@@ -11,20 +11,18 @@ namespace EdgeOfPlain.Client.Tests;
 public sealed class LabelTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
-	private readonly FakeRenderTarget _contextTarget = new();
-	private readonly FakeGameWindow _window = new();
+	private readonly ClientAssetCatalog _assets = new();
 	private readonly SpriteBatch _batch;
 
 	public LabelTests()
 	{
-		GameContext.Initialize(_window, _fonts, _contextTarget);
-		_batch = new SpriteBatch(new FakeRenderTarget());
+		_batch = new SpriteBatch(new FakeRenderTarget(), _assets, _fonts);
 	}
 
 	public void Dispose()
 	{
 		_batch.Dispose();
-		ClientAssetsManager.Dispose();
+		_assets.Dispose();
 		_fonts.Dispose();
 	}
 
@@ -184,7 +182,7 @@ public sealed class LabelTests : IDisposable
 		label.SetAligned(_batch, HorizontalAlignment.Center, VerticalAlignment.Center);
 		root.Resize(new Vector2(1280f, 720f));
 
-		var expectedDefaultHeight = line1Height + EdgeOfPlain.Client.Rendering.RichText.RichTextLayout.DefaultLineSpacing(24) + line2Height;
+		var expectedDefaultHeight = line1Height + Rendering.RichText.RichTextLayout.DefaultLineSpacing(24) + line2Height;
 		Assert.Equal(expectedDefaultHeight, label.Bounds.Height, 2);
 
 		label.LineSpacing = 12f;

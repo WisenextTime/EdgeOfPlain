@@ -1,3 +1,4 @@
+using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 
@@ -5,7 +6,9 @@ namespace EdgeOfPlain.Tests;
 
 public sealed class ModChecksumTests
 {
-	private static string Compute(params ModPackage[] packages) => ModChecksum.Compute([], packages);
+	private static readonly CommandRegistry _commands = new();
+
+	private static string Compute(params ModPackage[] packages) => ModChecksum.Compute([], packages, _commands);
 
 	[Fact]
 	public void DigestIsStableForSameContent()

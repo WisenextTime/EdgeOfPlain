@@ -9,7 +9,7 @@ namespace EdgeOfPlain.MapEditor.Views;
 public partial class UnsavedChangesDialog : Window
 {
     public UnsavedChangesDialog()
-        : this(string.Empty, 1)
+        : this(string.Empty)
     {
     }
 

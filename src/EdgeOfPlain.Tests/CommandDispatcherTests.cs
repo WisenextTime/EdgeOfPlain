@@ -1,13 +1,12 @@
 using System.Collections.Generic;
-using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
-using EdgeOfPlain.Core.Content.Systems;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Systems;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using LiteNetLib.Utils;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
@@ -17,31 +16,27 @@ public sealed class CommandDispatcherTests
 	private readonly struct DamageCommand(int value) : ICommand
 	{
 		public readonly int Value = value;
-		public void Serialize(NetDataWriter writer) { }
-		public void Deserialize(NetDataReader reader) { }
 	}
 
 	private readonly struct HealedCommand(int value) : ICommand
 	{
 		public readonly int Value = value;
-		public void Serialize(NetDataWriter writer) { }
-		public void Deserialize(NetDataReader reader) { }
 	}
 
 	private sealed class Recorder<TCommand>(List<TCommand> sink) : ICommandApplier<TCommand>
 		where TCommand : struct, ICommand
 	{
-		public void Apply(World world, in TCommand command) => sink.Add(command);
+		public void Apply(GameWorld world, in TCommand command) => sink.Add(command);
 	}
 
 	private sealed class HealingApplier(CommandBus bus) : ICommandApplier<DamageCommand>
 	{
-		public void Apply(World world, in DamageCommand command) => bus.Enqueue(new HealedCommand(command.Value));
+		public void Apply(GameWorld world, in DamageCommand command) => bus.Enqueue(new HealedCommand(command.Value));
 	}
 
 	private sealed class RecursiveDamageApplier(CommandBus bus, List<DamageCommand> seen) : ICommandApplier<DamageCommand>
 	{
-		public void Apply(World world, in DamageCommand command)
+		public void Apply(GameWorld world, in DamageCommand command)
 		{
 			seen.Add(command);
 			if (command.Value < 2) bus.Enqueue(new DamageCommand(command.Value + 1));
@@ -51,9 +46,10 @@ public sealed class CommandDispatcherTests
 	[Fact]
 	public void ApplyAllDispatchesInEnqueueOrderAndClearsTheBus()
 	{
-		using var world = World.Create();
-		var bus = new CommandBus();
-		var dispatcher = new CommandDispatcher(bus);
+		var content = GameContent.CreateDefault();
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var bus = world.Commands;
+		var dispatcher = world.Dispatcher;
 		var seen = new List<DamageCommand>();
 		dispatcher.Register(new Recorder<DamageCommand>(seen));
 
@@ -70,9 +66,10 @@ public sealed class CommandDispatcherTests
 	[Fact]
 	public void CommandsEnqueuedByAnApplierAreAppliedInTheSameCall()
 	{
-		using var world = World.Create();
-		var bus = new CommandBus();
-		var dispatcher = new CommandDispatcher(bus);
+		var content = GameContent.CreateDefault();
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var bus = world.Commands;
+		var dispatcher = world.Dispatcher;
 		var healed = new List<HealedCommand>();
 		dispatcher.Register(new HealingApplier(bus));
 		dispatcher.Register(new Recorder<HealedCommand>(healed));
@@ -87,9 +84,10 @@ public sealed class CommandDispatcherTests
 	[Fact]
 	public void SameTypeCommandsEnqueuedByAnApplierAreAppliedOnTheNextPass()
 	{
-		using var world = World.Create();
-		var bus = new CommandBus();
-		var dispatcher = new CommandDispatcher(bus);
+		var content = GameContent.CreateDefault();
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var bus = world.Commands;
+		var dispatcher = world.Dispatcher;
 		var seen = new List<DamageCommand>();
 		dispatcher.Register(new RecursiveDamageApplier(bus, seen));
 
@@ -103,9 +101,10 @@ public sealed class CommandDispatcherTests
 	[Fact]
 	public void UnhandledCommandTypesAreDropped()
 	{
-		using var world = World.Create();
-		var bus = new CommandBus();
-		var dispatcher = new CommandDispatcher(bus);
+		var content = GameContent.CreateDefault();
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var bus = world.Commands;
+		var dispatcher = world.Dispatcher;
 
 		bus.Enqueue(new DamageCommand(1));
 
@@ -128,20 +127,18 @@ public sealed class CommandDispatcherTests
 	[Fact]
 	public void EntityDiedApplierDestroysTheEntity()
 	{
-		using var world = World.Create();
-		var units = UnitRegistry.Create(world);
-		var doomed = world.Create(new HealthComponent { Health = 0 });
-		var survivor = world.Create(new HealthComponent { Health = 4 });
-		units.Register(doomed);
-		units.Register(survivor);
+		var content = GameContent.CreateDefault();
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var doomed = world.World.Create(new HealthComponent { Health = 0 });
+		var survivor = world.World.Create(new HealthComponent { Health = 4 });
+		world.Units.Register(doomed);
+		world.Units.Register(survivor);
 
-		var bus = new CommandBus();
-		var dispatcher = new CommandDispatcher(bus);
-		dispatcher.Register(new DeleteEntityApplier());
+		world.Dispatcher.Register(new DeleteEntityApplier());
 
-		new EntityDeathQueueSystem().Operation(new QueueWorld(world, bus));
+		new EntityDeathQueueSystem().Operation(world.QueueView());
 
-		Assert.Equal(1, dispatcher.ApplyAll(world));
+		Assert.Equal(1, world.ApplyCommands());
 		Assert.False(doomed.IsAlive());
 		Assert.True(survivor.IsAlive());
 	}

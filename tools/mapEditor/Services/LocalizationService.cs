@@ -20,7 +20,7 @@ public static class LocalizationService
     private const string SentinelKey = "__localization";
     private const string ResourceUriFormat = "avares://EdgeOfPlain.MapEditor/Localization/Strings.{0}.axaml";
 
-    private static readonly LanguageOption[] Options =
+    private static readonly LanguageOption[] _options =
     [
         new("en", "English"),
         new("zh-Hans", "简体中文"),
@@ -28,7 +28,7 @@ public static class LocalizationService
 
     private static ResourceDictionary? _current;
 
-    public static IReadOnlyList<LanguageOption> Languages => Options;
+    public static IReadOnlyList<LanguageOption> Languages => _options;
 
     public static string CurrentCode { get; private set; } = "en";
 
@@ -41,7 +41,7 @@ public static class LocalizationService
             : "en";
 
     public static string NativeName(string code) =>
-        Options.FirstOrDefault(option => option.Code == code)?.NativeName ?? code;
+        _options.FirstOrDefault(option => option.Code == code)?.NativeName ?? code;
 
     public static void Initialize(string? code) => Apply(Normalize(code) ?? SystemLanguageCode());
 

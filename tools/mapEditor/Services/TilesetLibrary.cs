@@ -6,7 +6,6 @@ using Avalonia.Media.Imaging;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
-using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.MapEditor.Models;
 using Zio;
 
@@ -22,13 +21,13 @@ public static class TilesetLibrary
     /// Loads a tileset by the reference stored on a map entry (a local id or a <c>mod:type/id</c>
     /// reference). The reference becomes the document id, so saving keeps it resolvable.
     /// </summary>
-    public static TilesetDocument Load(string reference, bool loadImage = true)
+    public static TilesetDocument Load(EditorSession session, string reference, bool loadImage = true)
     {
-        var definition = ContentStore.Get<TilesetDef>(reference)
+        var definition = session.Content.Store.Get<TilesetDef>(reference)
                          ?? throw new InvalidOperationException($"Tileset '{reference}' is not registered.");
 
         var tileData = new Dictionary<int, TileDataInfo>();
-        foreach (var (key, value) in definition.TileData ?? [])
+        foreach (var (key, value) in definition.TileData)
         {
             if (!int.TryParse(key, out var localId))
             {
@@ -52,7 +51,7 @@ public static class TilesetLibrary
         {
             try
             {
-                (image, offsetX, offsetY) = LoadTexture(definition.ResolveResourcePath(definition.Texture));
+                (image, offsetX, offsetY) = LoadTexture(session, definition.ResolveResourcePath(definition.Texture));
             }
             catch (Exception)
             {
@@ -89,9 +88,9 @@ public static class TilesetLibrary
     /// Every loaded tileset as a unique map reference: the plain id when it resolves unambiguously,
     /// otherwise the fully qualified <c>mod:type/id</c>.
     /// </summary>
-    public static IReadOnlyList<string> ListIds()
+    public static IReadOnlyList<string> ListIds(EditorSession session)
     {
-        var definitions = ContentStore.All<TilesetDef>()
+        var definitions = session.Content.Store.All<TilesetDef>()
             .OrderBy(definition => definition.FullId, StringComparer.Ordinal)
             .ToList();
         var counts = definitions
@@ -103,7 +102,7 @@ public static class TilesetLibrary
             .ToList();
     }
 
-    private static (Bitmap Image, int OffsetX, int OffsetY) LoadTexture(UPath texturePath)
+    private static (Bitmap Image, int OffsetX, int OffsetY) LoadTexture(EditorSession session, UPath texturePath)
     {
         var fullName = texturePath.FullName;
         var hash = fullName.IndexOf('#');
@@ -117,9 +116,10 @@ public static class TilesetLibrary
         var keyBase = WithoutPngExtension(path);
         var atlasPath = keyBase + ".atlas";
 
-        if (FileIO.Root.FileExists(new UPath(atlasPath)))
+        var files = session.Files;
+        if (files.FileExists(new UPath(atlasPath)))
         {
-            var atlas = AssetsManager.LoadResource<TextureAtlas>(new UPath(atlasPath));
+            var atlas = session.Engine.Assets.Load<TextureAtlas>(new UPath(atlasPath));
             var sprite = atlas.Sprites
                 .FirstOrDefault(candidate => string.Equals(candidate.Id, spriteId, StringComparison.OrdinalIgnoreCase));
 
@@ -128,8 +128,8 @@ public static class TilesetLibrary
                 throw new InvalidDataException($"Sprite '{spriteId}' was not found in atlas '{atlasPath}'.");
             }
 
-            var pagePath = ResolvePagePath(atlas, keyBase, sprite.Page);
-            var image = DecodeBitmap(pagePath);
+            var pagePath = ResolvePagePath(session, atlas, keyBase, sprite.Page);
+            var image = DecodeBitmap(session, pagePath);
 
             if (sprite.X < 0 || sprite.Y < 0 ||
                 sprite.X + sprite.Width > image.PixelSize.Width ||
@@ -144,15 +144,15 @@ public static class TilesetLibrary
         }
 
         var pngPath = keyBase + ".png";
-        if (FileIO.Root.FileExists(new UPath(pngPath)))
+        if (files.FileExists(new UPath(pngPath)))
         {
-            return (DecodeBitmap(new UPath(pngPath)), 0, 0);
+            return (DecodeBitmap(session, new UPath(pngPath)), 0, 0);
         }
 
         throw new FileNotFoundException($"Texture '{texturePath}' was not found.");
     }
 
-    private static UPath ResolvePagePath(TextureAtlas atlas, string atlasKeyBase, int pageIndex)
+    private static UPath ResolvePagePath(EditorSession session, TextureAtlas atlas, string atlasKeyBase, int pageIndex)
     {
         string candidate;
 
@@ -180,8 +180,9 @@ public static class TilesetLibrary
             }
         }
 
+        var files = session.Files;
         var path = new UPath(candidate);
-        if (FileIO.Root.FileExists(path))
+        if (files.FileExists(path))
         {
             return path;
         }
@@ -189,7 +190,7 @@ public static class TilesetLibrary
         if (!Path.HasExtension(path.FullName))
         {
             var withExtension = new UPath(path.FullName + ".png");
-            if (FileIO.Root.FileExists(withExtension))
+            if (files.FileExists(withExtension))
             {
                 return withExtension;
             }
@@ -198,9 +199,9 @@ public static class TilesetLibrary
         return path;
     }
 
-    private static Bitmap DecodeBitmap(UPath path)
+    private static Bitmap DecodeBitmap(EditorSession session, UPath path)
     {
-        using var source = FileIO.Root.OpenReadShared(path);
+        using var source = session.Files.OpenReadShared(path);
         using var buffer = new MemoryStream();
         source.CopyTo(buffer);
         buffer.Position = 0;

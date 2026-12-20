@@ -8,9 +8,9 @@ using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Game.Blueprints;
 
-public readonly struct EntitySpawnContext(World world, Entity entity, UnitId unitId, EntityDef definition)
+public readonly struct EntitySpawnContext(GameWorld world, Entity entity, UnitId unitId, EntityDef definition)
 {
-	public World World { get; } = world;
+	public GameWorld World { get; } = world;
 	public Entity Entity { get; } = entity;
 	public UnitId UnitId { get; } = unitId;
 	public EntityDef Definition { get; } = definition;

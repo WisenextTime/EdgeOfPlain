@@ -21,6 +21,12 @@ public sealed class UiRoot : UiElement
 
 	public UiTooltip TooltipOverlay { get; } = new();
 
+	public IconCatalog? Icons
+	{
+		get => TooltipOverlay.Icons;
+		set => TooltipOverlay.Icons = value;
+	}
+
 	public void Resize(Vector2 viewport)
 	{
 		if (viewport.X <= 0f || viewport.Y <= 0f) return;

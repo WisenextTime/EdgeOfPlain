@@ -1,5 +1,7 @@
+using System;
 using System.Drawing;
 using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Xunit;
@@ -7,13 +9,23 @@ using Zio;
 
 namespace EdgeOfPlain.Client.Tests;
 
-public sealed class SpriteBatchAnimationTests
+public sealed class SpriteBatchAnimationTests : IDisposable
 {
+	private readonly ClientAssetCatalog _assets = new();
+	private readonly UiFonts _fonts = new();
+
+	public void Dispose()
+	{
+		_assets.Dispose();
+		_fonts.Dispose();
+	}
+
+	private SpriteBatch CreateBatch(FakeRenderTarget target) => new(target, _assets, _fonts);
 	[Fact]
 	public void AnimationFrameDrivesQuadGeometryAndTextureCoordinates()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var animation = new SpriteAnimation(
 			[new Rectangle(0, 0, 16, 16), new Rectangle(16, 0, 16, 16)],
 			frameDuration: 0.25f);
@@ -38,7 +50,7 @@ public sealed class SpriteBatchAnimationTests
 	public void AnimationOverridesSource()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var animation = new SpriteAnimation([new Rectangle(32, 48, 8, 8)], frameDuration: 0.25f);
 
 		batch.Begin();
@@ -65,7 +77,7 @@ public sealed class SpriteBatchAnimationTests
 	public void AnimatedDrawsStillBatchOnTheSameLayer()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var animation = new SpriteAnimation(
 			[new Rectangle(0, 0, 8, 8), new Rectangle(8, 0, 8, 8)],
 			frameDuration: 0.25f);

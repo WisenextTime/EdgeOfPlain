@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Game.Maps;
 using FixedMathSharp;
@@ -23,7 +24,11 @@ public sealed class TriggerProgram
 	public IReadOnlyList<CompiledVariable> Variables { get; }
 	public IReadOnlyList<string> Warnings { get; }
 
-	public static TriggerProgram Compile(Map map) => TriggerCompiler.Compile(map);
+	public static TriggerProgram Compile(Map map, GameContent content)
+	{
+		ArgumentNullException.ThrowIfNull(content);
+		return content.Triggers.CompileOrThrow(map, content.Store, content.Localization);
+	}
 }
 
 public sealed class CompiledRegion

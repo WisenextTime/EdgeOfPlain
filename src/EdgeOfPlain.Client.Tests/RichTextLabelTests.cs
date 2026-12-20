@@ -13,23 +13,21 @@ namespace EdgeOfPlain.Client.Tests;
 public sealed class RichTextLabelTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
-	private readonly FakeRenderTarget _contextTarget = new();
-	private readonly FakeGameWindow _window = new();
+	private readonly ClientAssetCatalog _assets = new();
 	private readonly FakeRenderTarget _target = new();
 	private readonly SpriteBatch _batch;
 	private readonly RecordingSpriteBatch _recording;
 
 	public RichTextLabelTests()
 	{
-		GameContext.Initialize(_window, _fonts, _contextTarget);
-		_batch = new SpriteBatch(_target);
+		_batch = new SpriteBatch(_target, _assets, _fonts);
 		_recording = new RecordingSpriteBatch(_batch);
 	}
 
 	public void Dispose()
 	{
 		_batch.Dispose();
-		ClientAssetsManager.Dispose();
+		_assets.Dispose();
 		_fonts.Dispose();
 	}
 

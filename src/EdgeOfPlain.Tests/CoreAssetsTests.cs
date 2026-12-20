@@ -1,8 +1,7 @@
 using System.IO;
 using System.Linq;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
 using Xunit;
 using Zio;
@@ -12,50 +11,45 @@ namespace EdgeOfPlain.Tests;
 public sealed class CoreAssetsTests
 {
 	[Fact]
-	public void BootstrapFolderIsHiddenFromTheContentPipeline()
+	public void ClientOnlyFoldersAreHiddenFromBaseAssets()
 	{
-		Assert.False(CoreAssets.Content.DirectoryExists(new UPath("/Misc")));
-		Assert.False(CoreAssets.Content.DirectoryExists(new UPath("/Preload")));
-		Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSansSC-Bold.otf")));
-		Assert.False(CoreAssets.Content.FileExists(new UPath("/Misc/Fonts/SourceHanSans-Light.otf")));
+		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Misc")));
+		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Preload")));
+		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Themes")));
+		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/UI")));
+		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Textures/Ui")));
+		Assert.False(BaseAssets.Content.FileExists(new UPath("/Preload/Fonts/zpix.ttf")));
 	}
 
 	[Fact]
-	public void BootstrapFolderIsAvailableOutsideTheContentPipeline()
+	public void ContentAssetsArePresent()
 	{
-		Assert.True(CoreAssets.Bootstrap.DirectoryExists(new UPath("/Preload/Fonts")));
-		Assert.True(CoreAssets.Bootstrap.FileExists(new UPath("/Preload/Fonts/zpix.ttf")));
-	}
-
-	[Fact]
-	public void ContentAssetsAreUnaffected()
-	{
-		Assert.True(CoreAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
-		Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Textures/Tiles/testTile.png")));
 	}
 
 	[Fact]
 	public void EngineImportSidecarsAreNotEmbedded()
 	{
-		Assert.False(CoreAssets.Bootstrap.FileExists(new UPath("/Preload/Fonts/zpix.ttf.import")));
+		Assert.False(BaseAssets.Content.FileExists(new UPath("/Textures/Tiles/testTile.png.import")));
 	}
 
 	[Fact]
 	public void BuiltInContentTomlFilesDeserializeSuccessfully()
 	{
-		CoreBootstrap.RegisterDefaultTomlConverters();
-		foreach (var type in new Base().RegisterTypes!) RegistryProbes.Ensure(type);
-		ContentSerializer.ResetOptions();
+		var schema = new SchemaRegistry().RegisterDefaultConverters();
+		foreach (var type in new BaseMod().RegisterTypes!) schema.RegisterType(type);
+		schema.Refresh();
 
-		var files = CoreAssets.Content.EnumeratePaths(new UPath("/Contents"), "*.toml", SearchOption.AllDirectories)
+		var files = BaseAssets.Content.EnumeratePaths(new UPath("/Contents"), "*.toml", SearchOption.AllDirectories)
 			.ToArray();
 		Assert.NotEmpty(files);
 
 		EntityDef? testUnit = null;
 		foreach (var file in files)
 		{
-			var text = CoreAssets.Content.ReadAllText(file);
-			var definition = ContentSerializer.Deserialize<ContentDef>(text);
+			var text = BaseAssets.Content.ReadAllText(file);
+			var definition = ContentSerializer.Deserialize<ContentDef>(text, schema);
 			Assert.NotNull(definition);
 			if (definition is EntityDef { Id: "testUnit" } entity) testUnit = entity;
 		}

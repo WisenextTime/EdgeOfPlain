@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Triggers;
+using EdgeOfPlain.Core.Game.Worlds;
 using Zio;
 
 namespace EdgeOfPlain.Core.Mods;
@@ -21,26 +24,36 @@ public class ModContext : IDisposable
 	private readonly List<Type> _registeredAppliers = [];
 	private readonly List<Type> _registeredCoreAppliers = [];
 	private readonly List<IQueueSystem> _registeredQueues = [];
-	private readonly List<IFrameSystem> _registeredFrameSystems = [];
+	private readonly List<object> _registeredFrameSystems = [];
+	private readonly List<IEntityLifecycleListener> _registeredLifecycleListeners = [];
+	private readonly List<IWorldSnapshotParticipant> _registeredSnapshotParticipants = [];
 	private readonly List<Type> _registeredMapSchemaTypes = [];
+	private readonly List<Type> _registeredTriggerEvents = [];
 	private readonly List<Type> _registeredTriggerConditions = [];
 	private readonly List<Type> _registeredTriggerActions = [];
 	public bool IsDisposed { get; private set; }
 
-	public ModContext(Mod sourceMod)
+	public ModContext(Mod sourceMod, GameContent content, AssetReader? assets = null)
 	{
 		ArgumentNullException.ThrowIfNull(sourceMod);
+		ArgumentNullException.ThrowIfNull(content);
 		SourceMod = sourceMod;
+		Content = content;
+		Assets = assets;
 	}
 
-	private Mod SourceMod { get; }
+	public Mod SourceMod { get; }
+
+	public GameContent Content { get; }
+
+	public AssetReader? Assets { get; }
 
 	public void AddContent(ContentDef content)
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(content);
 		content.SourceMod = SourceMod.ModInfo;
-		ContentStore.Add(content);
+		Content.Store.Add(content);
 		_registeredDefs.Add(content);
 	}
 
@@ -49,7 +62,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(binder);
 
-		BlueprintManager.StageBinder(binder, SourceMod.ModInfo.Id);
+		Content.Blueprints.StageBinder(binder, SourceMod.ModInfo.Id);
 		_registeredTraitBinders.Add(typeof(TTrait));
 	}
 
@@ -57,8 +70,18 @@ public class ModContext : IDisposable
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 
-		MapSchemaRegistry.RegisterType(typeof(T));
+		Content.Schema.RegisterType(typeof(T));
 		_registeredMapSchemaTypes.Add(typeof(T));
+	}
+
+	public void AddTriggerEvent<TDef>(ITriggerEventCompiler<TDef> compiler)
+		where TDef : TriggerEventDef
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(compiler);
+
+		Content.Triggers.RegisterEvent(compiler);
+		_registeredTriggerEvents.Add(typeof(TDef));
 	}
 
 	public void AddTriggerCondition<TDef>(ITriggerConditionCompiler<TDef> compiler)
@@ -67,7 +90,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(compiler);
 
-		TriggerConditionRegistry.Register(compiler);
+		Content.Triggers.RegisterCondition(compiler);
 		_registeredTriggerConditions.Add(typeof(TDef));
 	}
 
@@ -77,7 +100,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(compiler);
 
-		TriggerActionRegistry.Register(compiler);
+		Content.Triggers.RegisterAction(compiler);
 		_registeredTriggerActions.Add(typeof(TDef));
 	}
 
@@ -85,7 +108,7 @@ public class ModContext : IDisposable
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 
-		BlueprintManager.StageGlobalComponent(component, SourceMod.ModInfo.Id);
+		Content.Blueprints.StageGlobalComponent(component, SourceMod.ModInfo.Id);
 		_registeredGlobalComponents.Add(typeof(T));
 	}
 
@@ -94,7 +117,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(factory);
 
-		BlueprintManager.StageGlobalComponent(factory, SourceMod.ModInfo.Id);
+		Content.Blueprints.StageGlobalComponent(factory, SourceMod.ModInfo.Id);
 		_registeredGlobalComponents.Add(typeof(T));
 	}
 
@@ -103,7 +126,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(trait);
 
-		BlueprintManager.StageGlobalTrait(trait, SourceMod.ModInfo.Id);
+		Content.Blueprints.StageGlobalTrait(trait, SourceMod.ModInfo.Id);
 		_registeredGlobalTraits.Add(trait.GetType());
 	}
 
@@ -112,7 +135,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(applier);
 
-		CommandRegistry.RegisterApplier(applier);
+		Content.Commands.RegisterApplier(applier);
 		_registeredAppliers.Add(typeof(TCommand));
 	}
 
@@ -121,7 +144,7 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(applier);
 
-		CommandRegistry.RegisterCoreApplier(applier);
+		Content.Commands.RegisterCoreApplier(applier);
 		_registeredCoreAppliers.Add(typeof(TCommand));
 	}
 
@@ -130,8 +153,35 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(system);
 
-		SystemRegistry.RegisterFrameSystem(system);
+		Content.Systems.RegisterFrameSystem(system);
 		_registeredFrameSystems.Add(system);
+	}
+
+	public void AddFrameSystem(Func<GameWorld, IFrameSystem> factory)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(factory);
+
+		var key = Content.Systems.RegisterFrameSystem(factory);
+		_registeredFrameSystems.Add(key);
+	}
+
+	public void AddEntityLifecycle(IEntityLifecycleListener listener)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(listener);
+
+		Content.Systems.RegisterLifecycleListener(listener);
+		_registeredLifecycleListeners.Add(listener);
+	}
+
+	public void AddSnapshotParticipant(IWorldSnapshotParticipant participant)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		ArgumentNullException.ThrowIfNull(participant);
+
+		Content.Systems.RegisterSnapshotParticipant(participant);
+		_registeredSnapshotParticipants.Add(participant);
 	}
 
 	public void AddQueue(IQueueSystem queue)
@@ -139,51 +189,62 @@ public class ModContext : IDisposable
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
 		ArgumentNullException.ThrowIfNull(queue);
 
-		SystemRegistry.RegisterQueue(queue);
+		Content.Systems.RegisterQueue(queue);
 		_registeredQueues.Add(queue);
 	}
 
 	public void AddIcon(string iconPath)
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);
-		var solvedPath = new UPath($"{FileIO.Assets.FullName}/{SourceMod.ModInfo.Id}/{iconPath}");
-		IconManager.Register(solvedPath);
+		var assets = Assets ?? throw new InvalidOperationException(
+			"ModContext has no AssetReader attached and cannot register icons.");
+		var solvedPath = new UPath($"{FileMountTable.AssetsRoot}/{SourceMod.ModInfo.Id}/{iconPath}");
+		Content.Icons.Register(solvedPath, assets);
 	}
 
 	internal void Return()
 	{
+		foreach (var eventType in _registeredTriggerEvents)
+			Content.Triggers.TryUnregisterEvent(eventType);
+
 		foreach (var conditionType in _registeredTriggerConditions)
-			TriggerConditionRegistry.TryUnregister(conditionType);
+			Content.Triggers.TryUnregisterCondition(conditionType);
 
 		foreach (var actionType in _registeredTriggerActions)
-			TriggerActionRegistry.TryUnregister(actionType);
+			Content.Triggers.TryUnregisterAction(actionType);
 
 		foreach (var schemaType in _registeredMapSchemaTypes)
-			MapSchemaRegistry.TryUnregister(schemaType);
+			Content.Schema.TryUnregisterType(schemaType);
 
 		foreach (var traitType in _registeredTraitBinders)
-			BlueprintManager.TryUnstageBinder(traitType);
+			Content.Blueprints.TryUnstageBinder(traitType);
 
 		foreach (var componentType in _registeredGlobalComponents)
-			BlueprintManager.TryUnstageGlobalComponent(componentType);
+			Content.Blueprints.TryUnstageGlobalComponent(componentType);
 
 		foreach (var traitType in _registeredGlobalTraits)
-			BlueprintManager.TryUnstageGlobalTrait(traitType);
+			Content.Blueprints.TryUnstageGlobalTrait(traitType);
 
 		foreach (var def in _registeredDefs)
-			ContentStore.TryRemove(def);
+			Content.Store.TryRemove(def);
 
 		foreach (var applier in _registeredAppliers)
-			CommandRegistry.TryUnregisterApplier(applier);
+			Content.Commands.TryUnregisterApplier(applier);
 
 		foreach (var applier in _registeredCoreAppliers)
-			CommandRegistry.TryUnregisterCoreApplier(applier);
+			Content.Commands.TryUnregisterCoreApplier(applier);
 
 		foreach (var queue in _registeredQueues)
-			SystemRegistry.TryUnregisterQueue(queue);
+			Content.Systems.TryUnregisterQueue(queue);
 
 		foreach (var system in _registeredFrameSystems)
-			SystemRegistry.TryUnregisterFrameSystem(system);
+			Content.Systems.TryUnregisterFrameSystem(system);
+
+		foreach (var listener in _registeredLifecycleListeners)
+			Content.Systems.TryUnregisterLifecycleListener(listener);
+
+		foreach (var participant in _registeredSnapshotParticipants)
+			Content.Systems.TryUnregisterSnapshotParticipant(participant);
 	}
 
 	private void Clear()
@@ -196,7 +257,10 @@ public class ModContext : IDisposable
 		_registeredCoreAppliers.Clear();
 		_registeredQueues.Clear();
 		_registeredFrameSystems.Clear();
+		_registeredLifecycleListeners.Clear();
+		_registeredSnapshotParticipants.Clear();
 		_registeredMapSchemaTypes.Clear();
+		_registeredTriggerEvents.Clear();
 		_registeredTriggerConditions.Clear();
 		_registeredTriggerActions.Clear();
 	}

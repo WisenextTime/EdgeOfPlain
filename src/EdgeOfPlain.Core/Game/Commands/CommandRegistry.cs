@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Arch.Core;
 using EdgeOfPlain.Core.Game.Worlds;
-using LiteNetLib.Utils;
 
 namespace EdgeOfPlain.Core.Game.Commands;
 
@@ -10,7 +8,7 @@ internal interface ICommandApplierEntry
 {
 	Type CommandType { get; }
 
-	void Apply(World world, CommandBus bus);
+	void Apply(GameWorld world, CommandBus bus);
 }
 
 internal sealed class CommandApplierEntry<TCommand>(ICommandApplier<TCommand> applier) : ICommandApplierEntry
@@ -18,7 +16,7 @@ internal sealed class CommandApplierEntry<TCommand>(ICommandApplier<TCommand> ap
 {
 	public Type CommandType => typeof(TCommand);
 
-	public void Apply(World world, CommandBus bus)
+	public void Apply(GameWorld world, CommandBus bus)
 	{
 		var pending = bus.Pending<TCommand>();
 		var count = pending.Count;
@@ -60,13 +58,13 @@ internal sealed class CoreCommandApplierEntry<TCommand>(ICoreCommandApplier<TCom
 	}
 }
 
-internal interface INetCommandEntry
+public interface INetCommandEntry
 {
 	Type CommandType { get; }
 	string Signature { get; }
 	ushort Id { get; set; }
-	void Write(NetDataWriter writer, ICommand command);
-	void Read(NetDataReader reader, ICommandSink sink);
+	void Write(CommandWriter writer, ICommand command);
+	void Read(CommandReader reader, ICommandSink sink);
 }
 
 internal sealed class NetCommandEntry<TCommand> : INetCommandEntry where TCommand : struct, ICommand
@@ -75,37 +73,37 @@ internal sealed class NetCommandEntry<TCommand> : INetCommandEntry where TComman
 	public string Signature => $"{typeof(TCommand).Assembly.GetName().Name}:{typeof(TCommand).FullName}";
 	public ushort Id { get; set; }
 
-	public void Write(NetDataWriter writer, ICommand command)
-		=> ((INetSerializable)(TCommand)command).Serialize(writer);
+	public void Write(CommandWriter writer, ICommand command)
+		=> ((INetworkCommand)(TCommand)command).Serialize(writer);
 
-	public void Read(NetDataReader reader, ICommandSink sink)
+	public void Read(CommandReader reader, ICommandSink sink)
 	{
-		INetSerializable command = (INetSerializable)default(TCommand);
+		INetworkCommand command = (INetworkCommand)default(TCommand);
 		command.Deserialize(reader);
 		sink.Enqueue((TCommand)command);
 	}
 }
 
-public static class CommandRegistry
+public sealed class CommandRegistry
 {
-	private static readonly List<ICommandApplierEntry> _appliers = [];
-	private static readonly Dictionary<Type, ICommandApplierEntry> _applierByType = [];
-	private static readonly List<ICoreCommandApplierEntry> _coreAppliers = [];
-	private static readonly Dictionary<Type, ICoreCommandApplierEntry> _coreApplierByType = [];
-	private static readonly Dictionary<Type, INetCommandEntry> _networkByType = [];
-	private static readonly List<INetCommandEntry> _networkById = [];
+	private readonly List<ICommandApplierEntry> _appliers = [];
+	private readonly Dictionary<Type, ICommandApplierEntry> _applierByType = [];
+	private readonly List<ICoreCommandApplierEntry> _coreAppliers = [];
+	private readonly Dictionary<Type, ICoreCommandApplierEntry> _coreApplierByType = [];
+	private readonly Dictionary<Type, INetCommandEntry> _networkByType = [];
+	private readonly List<INetCommandEntry> _networkById = [];
 
-	public static bool IsSealed { get; private set; }
+	public bool IsSealed { get; private set; }
 
-	public static int ApplierCount => _appliers.Count;
+	public int ApplierCount => _appliers.Count;
 
-	public static int CoreApplierCount => _coreAppliers.Count;
+	public int CoreApplierCount => _coreAppliers.Count;
 
-	public static IReadOnlyList<string> NetworkSignatures => _networkById.ConvertAll(entry => entry.Signature);
+	public IReadOnlyList<string> NetworkSignatures => _networkById.ConvertAll(entry => entry.Signature);
 
-	internal static IReadOnlyList<ICommandApplierEntry> Appliers => _appliers;
+	internal IReadOnlyList<ICommandApplierEntry> Appliers => _appliers;
 
-	internal static void RegisterApplier<TCommand>(ICommandApplier<TCommand> applier)
+	public void RegisterApplier<TCommand>(ICommandApplier<TCommand> applier)
 		where TCommand : struct, ICommand
 	{
 		ArgumentNullException.ThrowIfNull(applier);
@@ -121,11 +119,11 @@ public static class CommandRegistry
 		var entry = new CommandApplierEntry<TCommand>(applier);
 		_applierByType.Add(commandType, entry);
 		_appliers.Add(entry);
-		if (typeof(INetSerializable).IsAssignableFrom(commandType))
+		if (typeof(INetworkCommand).IsAssignableFrom(commandType))
 			_networkByType.Add(commandType, new NetCommandEntry<TCommand>());
 	}
 
-	internal static void RegisterCoreApplier<TCommand>(ICoreCommandApplier<TCommand> applier)
+	public void RegisterCoreApplier<TCommand>(ICoreCommandApplier<TCommand> applier)
 		where TCommand : struct, ICommand
 	{
 		ArgumentNullException.ThrowIfNull(applier);
@@ -141,11 +139,11 @@ public static class CommandRegistry
 		var entry = new CoreCommandApplierEntry<TCommand>(applier);
 		_coreApplierByType.Add(commandType, entry);
 		_coreAppliers.Add(entry);
-		if (typeof(INetSerializable).IsAssignableFrom(commandType))
+		if (typeof(INetworkCommand).IsAssignableFrom(commandType))
 			_networkByType.Add(commandType, new NetCommandEntry<TCommand>());
 	}
 
-	internal static bool TryUnregisterApplier(Type commandType)
+	internal bool TryUnregisterApplier(Type commandType)
 	{
 		ArgumentNullException.ThrowIfNull(commandType);
 
@@ -156,7 +154,7 @@ public static class CommandRegistry
 		return true;
 	}
 
-	internal static bool TryUnregisterCoreApplier(Type commandType)
+	internal bool TryUnregisterCoreApplier(Type commandType)
 	{
 		ArgumentNullException.ThrowIfNull(commandType);
 
@@ -167,13 +165,13 @@ public static class CommandRegistry
 		return true;
 	}
 
-	internal static ICommandApplierEntry? FindApplier(Type commandType)
+	internal ICommandApplierEntry? FindApplier(Type commandType)
 		=> _applierByType.GetValueOrDefault(commandType);
 
-	internal static ICoreCommandApplierEntry? FindCoreApplier(Type commandType)
+	internal ICoreCommandApplierEntry? FindCoreApplier(Type commandType)
 		=> _coreApplierByType.GetValueOrDefault(commandType);
 
-	public static void Seal()
+	public void Seal()
 	{
 		if (IsSealed) return;
 
@@ -190,7 +188,7 @@ public static class CommandRegistry
 		IsSealed = true;
 	}
 
-	internal static INetCommandEntry FindNetwork(Type type)
+	public INetCommandEntry FindNetwork(Type type)
 	{
 		if (!IsSealed) throw new InvalidOperationException("Command registry is not sealed.");
 		return _networkByType.TryGetValue(type, out var entry)
@@ -198,25 +196,14 @@ public static class CommandRegistry
 			: throw new InvalidOperationException($"Command '{type.FullName}' is not registered for networking.");
 	}
 
-	internal static INetCommandEntry FindNetwork(ushort id)
+	public INetCommandEntry FindNetwork(ushort id)
 	{
 		if (!IsSealed || id >= _networkById.Count)
 			throw new InvalidOperationException($"Unknown network command ID {id}.");
 		return _networkById[id];
 	}
 
-	internal static void Reset()
-	{
-		_appliers.Clear();
-		_applierByType.Clear();
-		_coreAppliers.Clear();
-		_coreApplierByType.Clear();
-		_networkByType.Clear();
-		_networkById.Clear();
-		IsSealed = false;
-	}
-
-	private static void ThrowIfSealed()
+	private void ThrowIfSealed()
 	{
 		if (IsSealed) throw new InvalidOperationException("Command registry is already sealed.");
 	}

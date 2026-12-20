@@ -1,17 +1,21 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Mods.Loading;
 
 internal static class ModInitializer
 {
-	public static IReadOnlyList<Mod> Initialize(IReadOnlyList<Mod> ordered)
+	public static IReadOnlyList<Mod> Initialize(
+		IReadOnlyList<Mod> ordered,
+		GameContent content,
+		AssetReader? assets = null)
 	{
 		ArgumentNullException.ThrowIfNull(ordered);
+		ArgumentNullException.ThrowIfNull(content);
 
 		var loaded = new List<Mod>(ordered.Count);
 		foreach (var mod in ordered)
@@ -19,10 +23,10 @@ internal static class ModInitializer
 			var missingDependency = FindMissingDependency(mod, loaded);
 			if (missingDependency is not null)
 				throw new ModLoadException(mod.ModInfo.Id, ModLoadPhase.Initialization, null,
-					BundlersManager.GetMessage("error-mod-dependency-not-loaded",
+					content.Localization.GetMessage("error-mod-dependency-not-loaded",
 						("mod", mod.ModInfo.Id), ("dependency", missingDependency)));
 
-			InitializeCore(mod);
+			InitializeCore(mod, content, assets);
 
 			LogUtils.Logger(typeof(ModInitializer)).LogInformation(
 				"Mod '{ModInfoId}' initialized.", mod.ModInfo.Id);
@@ -32,21 +36,21 @@ internal static class ModInitializer
 		return loaded.AsReadOnly();
 	}
 
-	private static void InitializeCore(Mod mod)
+	private static void InitializeCore(Mod mod, GameContent content, AssetReader? assets)
 	{
-		var context = new ModContext(mod);
+		var context = new ModContext(mod, content, assets);
 		var registerTypes = mod.RegisterTypes ?? [];
 
 		try
 		{
-			foreach (var registerType in registerTypes) ContentTypeRegistry.RegisterType(registerType);
+			foreach (var registerType in registerTypes) content.Schema.RegisterType(registerType);
 			mod.Preload();
 			mod.InitMod(context);
 		}
-		catch(Exception e)
+		catch (Exception e)
 		{
 			context.Return();
-			var message = BundlersManager.GetMessage("error-mod-initialize-failed",
+			var message = content.Localization.GetMessage("error-mod-initialize-failed",
 				("mod", mod.ModInfo.Id), ("error", e.Message));
 			LogUtils.Logger(typeof(ModInitializer))
 				.LogError("{Error}\n{Exception}", message, e.ToString());

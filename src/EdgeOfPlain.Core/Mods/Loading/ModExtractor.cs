@@ -13,10 +13,15 @@ public static class ModExtractor
 {
 	private const string CompleteMarker = ".complete";
 
-	public static string? Extract(ModPackage package, IFileSystem fileSystem, UPath cacheRoot)
+	public static string? Extract(
+		ModPackage package,
+		IFileSystem fileSystem,
+		UPath cacheRoot,
+		LocalizationStore? localization = null)
 	{
 		ArgumentNullException.ThrowIfNull(package);
 		ArgumentNullException.ThrowIfNull(fileSystem);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 
 		var files = package.Root
 			.EnumerateFiles(UPath.Root, "*", SearchOption.AllDirectories)
@@ -31,7 +36,7 @@ public static class ModExtractor
 
 		if (!fileSystem.TryGetPhysicalPath(target, out var directory))
 			throw new InvalidOperationException(
-				BundlersManager.GetMessage("error-mod-cache-not-physical", ("path", $"{cacheRoot}")));
+				loc.GetMessage("error-mod-cache-not-physical", ("path", $"{cacheRoot}")));
 
 		var markerPath = target / CompleteMarker;
 		if (fileSystem.FileExists(markerPath))

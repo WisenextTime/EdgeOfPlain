@@ -15,7 +15,7 @@
 
       * the application host          (EdgeOfPlain.Client.exe)
       * the entry assembly            (EdgeOfPlain.Client.dll)
-      * referenced project assemblies (EdgeOfPlain.Core.dll)
+      * referenced project assemblies (EdgeOfPlain.Core.dll, EdgeOfPlain.Content.Base.dll, EdgeOfPlain.Net.dll)
       * the dependency manifest       (*.deps.json) and runtime configuration
       * native CSFML/SFML libraries   (csfml-*.dll, sfml-*.dll, msvcp140*.dll, ...)
 

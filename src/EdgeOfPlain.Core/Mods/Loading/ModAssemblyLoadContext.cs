@@ -16,7 +16,15 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 	private static readonly IReadOnlySet<string> _sharedAssemblies =
 		new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
-			"EdgeOfPlain.Core", "Tomlyn", "Arch", "Arch.LowLevel", "Collections.Pooled",
+			"EdgeOfPlain.Core",
+			"EdgeOfPlain.Content.Base",
+			"EdgeOfPlain.Net",
+			"FixedMathSharp",
+			"Zio",
+			"Tomlyn",
+			"Arch",
+			"Arch.LowLevel",
+			"Collections.Pooled",
 		};
 
 	[ThreadStatic]
@@ -135,7 +143,7 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 				if (File.Exists(path)) return LoadFromPath(path);
 
 				LogUtils.Logger(typeof(ModAssemblyLoadContext)).LogError(
-					"{Error}", BundlersManager.GetMessage("error-mod-dependency-file-missing",
+					"{Error}", LocalizationStore.DefaultFallback.GetMessage("error-mod-dependency-file-missing",
 						("mod", ModId), ("path", path)));
 			}
 

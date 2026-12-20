@@ -24,7 +24,6 @@ public readonly record struct RegionMoveEventArgs(string RegionId, double X, dou
 public readonly record struct RegionPlacementEventArgs(double X, double Y);
 
 /// <summary>Tile coordinate (map space, not pixels).</summary>
-internal readonly record struct IntPoint(int X, int Y);
 
 /// <summary>
 /// The map canvas: draws the tile grid, handles paint/erase/fill/pick/line/rectangle
@@ -490,7 +489,7 @@ public sealed class TileCanvas : Control
                     var diamond = new StreamGeometry();
                     using (var geometry = diamond.Open())
                     {
-                        geometry.BeginFigure(new Point(center.X, center.Y - radius), true);
+                        geometry.BeginFigure(new Point(center.X, center.Y - radius));
                         geometry.LineTo(new Point(center.X + radius, center.Y));
                         geometry.LineTo(new Point(center.X, center.Y + radius));
                         geometry.LineTo(new Point(center.X - radius, center.Y));
@@ -594,7 +593,7 @@ public sealed class TileCanvas : Control
                 var diamond = new StreamGeometry();
                 using (var geometry = diamond.Open())
                 {
-                    geometry.BeginFigure(new Point(center.X, center.Y - radius), true);
+                    geometry.BeginFigure(new Point(center.X, center.Y - radius));
                     geometry.LineTo(new Point(center.X + radius, center.Y));
                     geometry.LineTo(new Point(center.X, center.Y + radius));
                     geometry.LineTo(new Point(center.X - radius, center.Y));

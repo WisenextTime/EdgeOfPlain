@@ -1,5 +1,6 @@
 using System.Drawing;
 using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using Xunit;
 
@@ -15,7 +16,8 @@ public sealed class TileMaterialTests
 			"/assets/base/Textures/Tiles/testTile",
 			new Rectangle(32, 16, 64, 32),
 			new RectangleF(0.125f, 0.125f, 0.25f, 0.25f));
-		var material = new TileMaterial(texture, new FakeRenderTarget());
+		using var catalog = new ClientAssetCatalog();
+		var material = new TileMaterial(texture, new FakeRenderTarget(), catalog);
 
 		var uv = material.MapUv(new RectangleF(0.25f, 0.5f, 0.125f, 0.125f));
 

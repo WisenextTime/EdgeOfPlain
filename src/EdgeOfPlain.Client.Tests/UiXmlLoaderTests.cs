@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Numerics;
+using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Layouts;
@@ -8,10 +9,11 @@ using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Client.UI.Widgets;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Framework.Localization;
-using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Mods;
+using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 using Zio;
+using Zio.FileSystems;
 // ReSharper disable UnusedAutoPropertyAccessor.Local
 
 namespace EdgeOfPlain.Client.Tests;
@@ -19,12 +21,15 @@ namespace EdgeOfPlain.Client.Tests;
 public sealed class UiXmlLoaderTests : IDisposable
 {
 	private readonly UiTheme _testTheme;
+	private readonly UiThemeRegistry _themes = new();
+	private readonly UiXmlLoader _loader;
+	private readonly EngineSession _session;
 
 	public UiXmlLoaderTests()
 	{
-		UiTheme.ClearThemes();
-		BundlersManager.Reset();
-		BundlersManager.RegisterResource("en", """
+		var assets = new MemoryFileSystem();
+		assets.CreateDirectory("/Bundlers");
+		assets.WriteAllText("/Bundlers/en.ftl", """
 			game-title = Edge of Plain
 			single = Singleplayer
 			multiplayer = Multiplayer
@@ -32,8 +37,13 @@ public sealed class UiXmlLoaderTests : IDisposable
 			mods = Mods
 			exit = Exit
 			""");
-		BundlersManager.LoadAll();
-		BundlersManager.SetLanguage("en");
+		_session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = assets,
+			BuiltInMods = [new TestLocMod()],
+			LoadModPackages = false,
+			Language = "en",
+		});
 
 		_testTheme = new UiTheme
 		{
@@ -53,13 +63,22 @@ public sealed class UiXmlLoaderTests : IDisposable
 			ColoredButtonBorderColor = ColorF.White,
 			ColoredButtonDisableBorderColor = ColorF.Gray,
 		};
-		UiTheme.AddTheme("default", _testTheme);
+		_themes.Add("default", _testTheme);
+		_loader = new UiXmlLoader(
+			_themes,
+			() => _session.Assets,
+			() => _session.Content.Localization,
+			() => _session.Content.Icons);
 	}
 
 	public void Dispose()
 	{
-		UiTheme.ClearThemes();
-		BundlersManager.Reset();
+		_session.Dispose();
+	}
+
+	private sealed class TestLocMod : Mod
+	{
+		public override ModInfo ModInfo { get; } = new("base", new Version(1, 0, 0));
 	}
 
 	[Fact]
@@ -156,7 +175,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 		var clicks = 0;
 		var bindings = new UiBindings().OnClick("play", () => clicks++);
 
-		var root = UiXmlLoader.LoadFromXml(xml, bindings);
+		var root = _loader.LoadFromXml(xml, bindings);
 		root.Resize(new Vector2(1280f, 720f));
 
 		var bg = Assert.IsType<Panel>(root.Find("bg"));
@@ -207,8 +226,8 @@ public sealed class UiXmlLoaderTests : IDisposable
 	[Fact]
 	public void EmbeddedMainMenuXmlLoadsCleanly()
 	{
-		var xml = CoreAssets.Content.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var xml = ClientAssets.UiOverlay.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
+		var root = _loader.LoadFromXml(xml);
 		root.Resize(new Vector2(1280f, 720f));
 
 		Assert.NotNull(root.Find<Label>("title"));
@@ -229,11 +248,11 @@ public sealed class UiXmlLoaderTests : IDisposable
 	[Fact]
 	public void UnknownTagOrAttributeThrowsWithLineInfo()
 	{
-		var badTag = Assert.Throws<FormatException>(() => UiXmlLoader.LoadFromXml("<Ui>\n  <BogusWidget />\n</Ui>"));
+		var badTag = Assert.Throws<FormatException>(() => _loader.LoadFromXml("<Ui>\n  <BogusWidget />\n</Ui>"));
 		Assert.Contains("Line 2", badTag.Message);
 		Assert.Contains("BogusWidget", badTag.Message);
 
-		var badAttr = Assert.Throws<FormatException>(() => UiXmlLoader.LoadFromXml("<Ui>\n  <Label nope=\"1\" />\n</Ui>"));
+		var badAttr = Assert.Throws<FormatException>(() => _loader.LoadFromXml("<Ui>\n  <Label nope=\"1\" />\n</Ui>"));
 		Assert.Contains("Line 2", badAttr.Message);
 		Assert.Contains("nope", badAttr.Message);
 	}
@@ -245,7 +264,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 			<Panel nineSlice="0,0,64,64,12,12,12,12,tile" />
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		var panel = Assert.IsType<Panel>(root.Children[0]);
 		Assert.Equal(new NineSlice(new Rectangle(0, 0, 64, 64), 12, 12, 12, 12, NineSliceMode.Tile), panel.NineSlice);
 	}
@@ -268,34 +287,19 @@ public sealed class UiXmlLoaderTests : IDisposable
 		public CustomPair Pair { get; set; }
 	}
 
-	private sealed class HookedWidget : UiElement, IUiXmlElement
+	private sealed class HookedWidget : UiElement
 	{
 		public int Min { get; set; }
 		public int Max { get; set; }
 		public string Body { get; set; } = string.Empty;
 		public float Step { get; set; }
-
-		public bool TrySetXmlAttribute(string name, string value, in UiXmlContext context)
-		{
-			if (!name.Equals("range", StringComparison.OrdinalIgnoreCase)) return false;
-			var parts = value.Split(',');
-			Min = UiXmlParsers.ParseInt(parts[0], name);
-			Max = UiXmlParsers.ParseInt(parts[1], name);
-			return true;
-		}
-
-		public bool TrySetXmlInnerText(string text, in UiXmlContext context)
-		{
-			Body = UiXmlParsers.ResolveText(text);
-			return true;
-		}
 	}
 
 	[Fact]
 	public void CustomWidgetBindsPropertiesAutomaticallyViaReflection()
 	{
-		UiXmlLoader.RegisterWidget("AutoBoundWidget", _ => new AutoBoundWidget());
-		UiXmlLoader.RegisterValueConverter(static (raw, _) =>
+		_loader.RegisterWidget("AutoBoundWidget", _ => new AutoBoundWidget());
+		_loader.RegisterValueConverter(static (raw, _) =>
 		{
 			var parts = raw.Split(':');
 			return new CustomPair(UiXmlParsers.ParseInt(parts[0], "pair"), UiXmlParsers.ParseInt(parts[1], "pair"));
@@ -317,7 +321,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 			</Ui>
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		var widget = Assert.IsType<AutoBoundWidget>(root.Find("probe"));
 		Assert.Equal("probe", widget.Name);
 		Assert.Equal(7, widget.Count);
@@ -333,15 +337,29 @@ public sealed class UiXmlLoaderTests : IDisposable
 	}
 
 	[Fact]
-	public void CustomWidgetCombinesInterfaceHookWithReflection()
+	public void CustomWidgetCombinesAttributeBinderWithReflection()
 	{
-		UiXmlLoader.RegisterWidget("HookedWidget", _ => new HookedWidget());
+		_loader.RegisterWidget("HookedWidget", _ => new HookedWidget());
+		_loader.RegisterAttributeBinder<HookedWidget>(
+			static (w, name, value, _) =>
+			{
+				if (!name.Equals("range", StringComparison.OrdinalIgnoreCase)) return false;
+				var parts = value.Split(',');
+				w.Min = UiXmlParsers.ParseInt(parts[0], name);
+				w.Max = UiXmlParsers.ParseInt(parts[1], name);
+				return true;
+			},
+			static (w, text, ctx) =>
+			{
+				w.Body = ctx.ResolveText(text);
+				return true;
+			});
 
 		const string xml = """
 			<HookedWidget range="5,25" step="2.5">@exit</HookedWidget>
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		var widget = Assert.IsType<HookedWidget>(root.Children[0]);
 		Assert.Equal(5, widget.Min);
 		Assert.Equal(25, widget.Max);
@@ -354,8 +372,8 @@ public sealed class UiXmlLoaderTests : IDisposable
 	{
 		var window = new FakeGameWindow();
 		var bindings = new UiBindings().OnClick("exit", window.Close);
-		var xml = CoreAssets.Content.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
-		var root = UiXmlLoader.LoadFromXml(xml, bindings);
+		var xml = ClientAssets.UiOverlay.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
+		var root = _loader.LoadFromXml(xml, bindings);
 		root.Resize(new Vector2(1280f, 720f));
 
 		var exit = Assert.IsType<TextureButton>(root.Find("exit"));
@@ -381,7 +399,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 			</Ui>
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		root.Resize(new Vector2(1280f, 720f));
 
 		var backdrop = Assert.IsType<ColorRect>(root.Find("backdrop"));
@@ -408,7 +426,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 			</Ui>
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		root.Resize(new Vector2(1280f, 720f));
 
 		var row = Assert.IsType<LinearLayout>(root.Find("row"));
@@ -427,7 +445,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 			</Ui>
 			""";
 
-		var root = UiXmlLoader.LoadFromXml(xml);
+		var root = _loader.LoadFromXml(xml);
 		var button = Assert.IsType<ColoredButton>(root.Find("btn"));
 
 		Assert.Equal("Singleplayer", button.Tooltip);

@@ -12,20 +12,22 @@ namespace EdgeOfPlain.Client.Scenes;
 
 public class GameScene : Scene
 {
+	private readonly ClientContext _client;
 	private WorldKey _currentWorld = WorldKey.Invalid;
-	private MatchSession _session;
-	
+	private readonly MatchSession _session;
+
 	// Coming soon, maybe...
-	private bool _isMultiWorld;
-	
+	private readonly bool _isMultiWorld;
+
 	private SceneContext? _context;
-	private MatchLoop _loop;
+	private readonly MatchLoop _loop;
 	private MapRenderPipeline? _pipeline;
 
-	public GameScene(MatchSession session, bool multiWorld = false)
+	public GameScene(ClientContext client, MatchSession session, bool multiWorld = false)
 	{
 		if (multiWorld) throw new NotImplementedException("The multiworld has not been implemented.");
-		_session = session;
+		_client = client ?? throw new ArgumentNullException(nameof(client));
+		_session = session ?? throw new ArgumentNullException(nameof(session));
 		_isMultiWorld = multiWorld;
 		_loop = new MatchLoop(_session);
 		if (_isMultiWorld) _currentWorld = WorldKey.Primary;
@@ -42,17 +44,16 @@ public class GameScene : Scene
 		_loop.Step(time);
 		if (_pipeline is null && _session.GameMap is { } map)
 		{
-			_pipeline = new MapRenderPipeline(map, GameContext.RenderTarget); 
-			GameContext.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
+			_pipeline = new MapRenderPipeline(map, _client);
+			_client.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
 		}
 	}
 
 	public override void Draw(RenderTime time)
 	{
-		_loop.Poll();
 		if (_pipeline is not null)
 		{
-			_pipeline.Begin(GameContext.WorldCamera.Current);
+			_pipeline.Begin(_client.WorldCamera.Current);
 			_pipeline.End();
 		}
 	}

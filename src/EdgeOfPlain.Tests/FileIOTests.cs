@@ -15,9 +15,8 @@ public sealed class FileIOTests
 	{
 		using var scope = new GameIoScope();
 
-		Assert.True(FileIO.IsInitialized);
-		Assert.True(scope.Root.DirectoryExists(FileIO.Data));
-		Assert.True(scope.Root.DirectoryExists(FileIO.Mods));
+		Assert.True(scope.Root.DirectoryExists(FileMountTable.Data));
+		Assert.True(scope.Root.DirectoryExists(FileMountTable.Mods));
 		Assert.True(Directory.Exists(scope.Data.Path));
 		Assert.True(Directory.Exists(scope.Mods.Path));
 	}
@@ -26,7 +25,7 @@ public sealed class FileIOTests
 	public void WritesUnderTheDataMountLandOnTheHost()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Data / "logs" / "latest.log";
+		var path = FileMountTable.Data / "logs" / "latest.log";
 
 		scope.Root.AddText(path, "hello");
 
@@ -34,29 +33,10 @@ public sealed class FileIOTests
 	}
 
 	[Fact]
-	public void RootThrowsBeforeInitialize()
-	{
-		FileIO.Reset();
-
-		Assert.False(FileIO.IsInitialized);
-		var error = Assert.Throws<InvalidOperationException>(() => FileIO.Root);
-		Assert.Contains("has not been initialized", error.Message);
-	}
-
-	[Fact]
-	public void InitializeRejectsASecondCall()
-	{
-		using var scope = new GameIoScope();
-
-		var error = Assert.Throws<InvalidOperationException>(() => FileIO.Initialize(scope.Data.Path, scope.Mods.Path));
-		Assert.Contains("already been initialized", error.Message);
-	}
-
-	[Fact]
 	public void MountedFileSystemsAreVisibleThroughTheRoot()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Assets / "probe" / "data.txt";
+		var path = FileMountTable.Assets / "probe" / "data.txt";
 
 		scope.Root.AddText(path, "value");
 
@@ -68,10 +48,10 @@ public sealed class FileIOTests
 	public void UnmountReturnsTheMountedFileSystem()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Assets / "probe" / "data.txt";
+		var path = FileMountTable.Assets / "probe" / "data.txt";
 		scope.Root.AddText(path, "value");
 
-		var unmounted = FileIO.Unmount(FileIO.Assets);
+		var unmounted = scope.Files.Unmount(FileMountTable.Assets);
 
 		Assert.Same(scope.Assets, unmounted);
 		Assert.False(scope.Root.FileExists(path));
@@ -82,16 +62,16 @@ public sealed class FileIOTests
 	{
 		using var scope = new GameIoScope();
 
-		Assert.True(FileIO.TryGetMounted(FileIO.Assets, out var assets));
+		Assert.True(scope.Files.TryGetMounted(FileMountTable.Assets, out var assets));
 		Assert.Same(scope.Assets, assets);
-		Assert.False(FileIO.TryGetMounted(new UPath("/assets/probe"), out _));
+		Assert.False(scope.Files.TryGetMounted(new UPath("/assets/probe"), out _));
 	}
 
 	[Fact]
 	public void TryGetPhysicalPathResolvesAMountedHostDirectory()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Data / "cache" / "entry.bin";
+		var path = FileMountTable.Data / "cache" / "entry.bin";
 		scope.Root.AddBytes(path.FullName, [1, 2, 3]);
 
 		Assert.True(scope.Root.TryGetPhysicalPath(path, out var physical));
@@ -104,7 +84,7 @@ public sealed class FileIOTests
 	public void TryGetPhysicalPathFailsForMemoryMounts()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Assets / "probe" / "data.txt";
+		var path = FileMountTable.Assets / "probe" / "data.txt";
 		scope.Root.AddText(path, "value");
 
 		Assert.False(scope.Root.TryGetPhysicalPath(path, out var physical));
@@ -115,7 +95,7 @@ public sealed class FileIOTests
 	public void OpenReadSharedAllowsConcurrentReaders()
 	{
 		using var scope = new GameIoScope();
-		var path = FileIO.Assets / "probe" / "data.txt";
+		var path = FileMountTable.Assets / "probe" / "data.txt";
 		scope.Root.AddText(path, "value");
 
 		using var first = scope.Root.OpenReadShared(path);
@@ -137,16 +117,16 @@ public sealed class FileIOTests
 	}
 
 	[Fact]
-	public void ResetDisposesTheMountTable()
+	public void DisposeDisposesTheMountTable()
 	{
 		var scope = new GameIoScope();
 		var assets = scope.Assets;
-		scope.Root.AddText(FileIO.Assets / "probe" / "data.txt", "value");
+		scope.Root.AddText(FileMountTable.Assets / "probe" / "data.txt", "value");
 
-		FileIO.Reset();
+		scope.Files.Dispose();
 
-		Assert.False(FileIO.IsInitialized);
-		Assert.Throws<ObjectDisposedException>(() => assets.FileExists(FileIO.Assets / "probe" / "data.txt"));
+		Assert.Throws<ObjectDisposedException>(() => scope.Files.Root);
+		Assert.Throws<ObjectDisposedException>(() => assets.FileExists(FileMountTable.Assets / "probe" / "data.txt"));
 		scope.Data.Dispose();
 		scope.Mods.Dispose();
 	}
@@ -156,7 +136,7 @@ public sealed class FileIOTests
 	{
 		using var scope = new GameIoScope();
 
-		var error = Assert.Throws<ArgumentException>(() => FileIO.Mount(FileIO.Assets, new MemoryFileSystem()));
+		var error = Assert.Throws<ArgumentException>(() => scope.Files.Mount(FileMountTable.Assets, new MemoryFileSystem()));
 		Assert.Contains("already a mount", error.Message);
 	}
 
@@ -165,7 +145,7 @@ public sealed class FileIOTests
 	{
 		using var scope = new GameIoScope();
 		scope.Assets.AddText("/probe/a.txt", "a");
-		scope.Root.AddText(FileIO.Data / "b.txt", "b");
+		scope.Root.AddText(FileMountTable.Data / "b.txt", "b");
 
 		var roots = scope.Root.EnumerateDirectories(UPath.Root, "*", SearchOption.TopDirectoryOnly)
 			.Select(path => path.FullName)

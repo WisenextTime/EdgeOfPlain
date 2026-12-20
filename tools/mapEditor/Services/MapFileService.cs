@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
@@ -14,12 +13,9 @@ public static class MapFileService
 {
     private static readonly string[] _triggerKeys = ["regions", "variables", "triggers"];
 
-    // The game's serializer options, which include the polymorphic map schema mappings
-    // (region shapes, trigger events/conditions/actions) once the content pipeline is up.
-    private static TomlSerializerOptions Options => TomlynUtils.Options;
-
-    public static MapDocument Load(string mapPath, bool loadTextures = true)
+    public static MapDocument Load(EditorSession session, string mapPath, bool loadTextures = true)
     {
+        var options = session.Content.Schema.Options;
         var fullPath = Path.GetFullPath(mapPath);
         var text = File.ReadAllText(fullPath);
 
@@ -32,12 +28,12 @@ public static class MapFileService
 
         try
         {
-            source = TomlSerializer.Deserialize<TomlTable>(text, Options)
+            source = TomlSerializer.Deserialize<TomlTable>(text, options)
                      ?? throw new InvalidDataException("The map contains no TOML table.");
-            map = DeserializeBaseMap(source);
-            LoadEntries(source, "regions", regions, sourceInfo.Regions);
-            LoadEntries(source, "variables", variables, sourceInfo.Variables);
-            LoadTriggers(source, triggers, sourceInfo);
+            map = DeserializeBaseMap(source, options);
+            LoadEntries(source, "regions", regions, sourceInfo.Regions, options);
+            LoadEntries(source, "variables", variables, sourceInfo.Variables, options);
+            LoadTriggers(session, source, triggers, sourceInfo, options);
         }
         catch (Exception exception)
         {
@@ -67,7 +63,7 @@ public static class MapFileService
 
             try
             {
-                var tileset = TilesetLibrary.Load(entry.TileSet, loadTextures);
+                var tileset = TilesetLibrary.Load(session, entry.TileSet, loadTextures);
                 document.Tilesets.Add(TilesetDocument.WithFirstGid(tileset, entry.FirstGid));
             }
             catch (Exception)
@@ -81,7 +77,7 @@ public static class MapFileService
         return document;
     }
 
-    public static void Save(MapDocument document, string path)
+    public static void Save(EditorSession session, MapDocument document, string path)
     {
         var fullPath = Path.GetFullPath(path);
         var map = new Map(0, 0) { Tiles = document.Tiles, MapVersion = document.MapVersion };
@@ -95,7 +91,7 @@ public static class MapFileService
         map.Variables.AddRange(document.Variables);
         map.Triggers.AddRange(document.Triggers);
 
-        var text = Serialize(document, map);
+        var text = Serialize(document, map, session.Content.Schema.Options);
 
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
@@ -108,7 +104,7 @@ public static class MapFileService
         document.IsDirty = false;
     }
 
-    private static Map DeserializeBaseMap(TomlTable source)
+    private static Map DeserializeBaseMap(TomlTable source, TomlSerializerOptions options)
     {
         var baseTable = CloneTable(source);
         foreach (var key in _triggerKeys)
@@ -116,29 +112,32 @@ public static class MapFileService
             baseTable.Remove(key);
         }
 
-        return TomlSerializer.Deserialize<Map>(TomlSerializer.Serialize(baseTable, Options), Options);
+        return TomlSerializer.Deserialize<Map>(TomlSerializer.Serialize(baseTable, options), options);
     }
 
     private static void LoadEntries<T>(
         TomlTable source,
         string key,
         List<T> target,
-        List<MapSourceEntry> sourceEntries) where T : class
+        List<MapSourceEntry> sourceEntries,
+        TomlSerializerOptions options) where T : class
     {
         foreach (var raw in ReadTables(source, key))
         {
-            var value = DeserializeEntry<T>(raw);
+            var value = DeserializeEntry<T>(raw, options);
             target.Add(value);
             sourceEntries.Add(new MapSourceEntry(raw, value));
         }
     }
 
     private static void LoadTriggers(
+        EditorSession session,
         TomlTable source,
         List<TriggerDef> target,
-        MapSourceInfo sourceInfo)
+        MapSourceInfo sourceInfo,
+        TomlSerializerOptions options)
     {
-        var knownTypes = KnownTriggerTypes();
+        var knownTypes = KnownTriggerTypes(session);
 
         foreach (var raw in ReadTables(source, "triggers"))
         {
@@ -151,7 +150,7 @@ public static class MapFileService
             SetFiltered(filtered, "conditions", rawConditions, knownTypes);
             SetFiltered(filtered, "actions", rawActions, knownTypes);
 
-            var trigger = DeserializeEntry<TriggerDef>(filtered);
+            var trigger = DeserializeEntry<TriggerDef>(filtered, options);
             target.Add(trigger);
             sourceInfo.Triggers.Add(new MapSourceEntry(raw, trigger));
 
@@ -163,12 +162,12 @@ public static class MapFileService
         }
     }
 
-    private static HashSet<string> KnownTriggerTypes()
+    private static HashSet<string> KnownTriggerTypes(EditorSession session)
     {
-        var result = KnownDiscriminators<RegionShapeDef>();
-        result.UnionWith(KnownDiscriminators<TriggerEventDef>());
-        result.UnionWith(KnownDiscriminators<TriggerConditionDef>());
-        result.UnionWith(KnownDiscriminators<TriggerActionDef>());
+        var result = KnownDiscriminators<RegionShapeDef>(session);
+        result.UnionWith(KnownDiscriminators<TriggerEventDef>(session));
+        result.UnionWith(KnownDiscriminators<TriggerConditionDef>(session));
+        result.UnionWith(KnownDiscriminators<TriggerActionDef>(session));
         return result;
     }
 
@@ -224,14 +223,14 @@ public static class MapFileService
         }
     }
 
-    private static HashSet<string> KnownDiscriminators<TBase>()
+    private static HashSet<string> KnownDiscriminators<TBase>(EditorSession session)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in MapSchemaRegistry.BuildDerivedTypes<TBase>())
+        foreach (var entry in session.Content.Schema.BuildDerivedTypes<TBase>())
         {
             if (entry.Discriminator is not null)
             {
-                result.Add(entry.Discriminator.ToString()!);
+                result.Add(entry.Discriminator!);
             }
         }
 
@@ -243,10 +242,10 @@ public static class MapFileService
            type is string name &&
            !knownTypes.Contains(name);
 
-    private static T DeserializeEntry<T>(TomlTable raw) where T : class
+    private static T DeserializeEntry<T>(TomlTable raw, TomlSerializerOptions options) where T : class
     {
-        var text = TomlSerializer.Serialize(raw, Options);
-        return TomlSerializer.Deserialize<T>(text, Options)
+        var text = TomlSerializer.Serialize(raw, options);
+        return TomlSerializer.Deserialize<T>(text, options)
                ?? throw new InvalidDataException($"The map contains an empty {typeof(T).Name} entry.");
     }
 
@@ -290,23 +289,23 @@ public static class MapFileService
     /// Serializes the map. When the document came from an existing file, only known fields are
     /// updated; unknown fields at every level of the trigger layer are kept from the original file.
     /// </summary>
-    private static string Serialize(MapDocument document, Map map)
+    private static string Serialize(MapDocument document, Map map, TomlSerializerOptions options)
     {
         var source = document.SourceDocument;
         if (source is null)
         {
-            var known = ToTable(map, typeof(Map));
+            var known = ToTable(map, typeof(Map), options);
             known["width"] = (long)document.Width;
             known["height"] = (long)document.Height;
             RemoveEmptyTriggerKeys(known);
-            return TomlSerializer.Serialize(known, Options);
+            return TomlSerializer.Serialize(known, options);
         }
 
         var baseMap = map;
         baseMap.Regions = [];
         baseMap.Variables = [];
         baseMap.Triggers = [];
-        var baseKnown = ToTable(baseMap, typeof(Map));
+        var baseKnown = ToTable(baseMap, typeof(Map), options);
         foreach (var key in _triggerKeys)
         {
             baseKnown.Remove(key);
@@ -331,18 +330,18 @@ public static class MapFileService
 
         var info = document.SourceInfo;
         SetList(source, "regions",
-            BuildTableArray(info?.Regions, document.Regions, def => ToTable(def, typeof(RegionDef))));
+            BuildTableArray(info?.Regions, document.Regions, def => ToTable(def, typeof(RegionDef), options)));
         SetList(source, "variables",
-            BuildTableArray(info?.Variables, document.Variables, def => ToTable(def, typeof(VariableDef))));
+            BuildTableArray(info?.Variables, document.Variables, def => ToTable(def, typeof(VariableDef), options)));
         SetList(source, "triggers",
-            BuildTableArray(info?.Triggers, document.Triggers, trigger => BuildTriggerTable(trigger, info)));
+            BuildTableArray(info?.Triggers, document.Triggers, trigger => BuildTriggerTable(trigger, info, options)));
 
-        return TomlSerializer.Serialize(source, Options);
+        return TomlSerializer.Serialize(source, options);
     }
 
-    private static TomlTable BuildTriggerTable(TriggerDef trigger, MapSourceInfo? info)
+    private static TomlTable BuildTriggerTable(TriggerDef trigger, MapSourceInfo? info, TomlSerializerOptions options)
     {
-        var known = ToTable(trigger, typeof(TriggerDef));
+        var known = ToTable(trigger, typeof(TriggerDef), options);
         if (info is null || !info.TriggerDetails.TryGetValue(trigger, out var details))
         {
             return known;
@@ -350,11 +349,11 @@ public static class MapFileService
 
         var merged = MergeTables(details.Raw, known);
         merged["events"] = BuildTableArray(details.Events, trigger.Events,
-            def => ToTable(def, typeof(TriggerEventDef)));
+            def => ToTable(def, typeof(TriggerEventDef), options));
         merged["conditions"] = BuildTableArray(details.Conditions, trigger.Conditions,
-            def => ToTable(def, typeof(TriggerConditionDef)));
+            def => ToTable(def, typeof(TriggerConditionDef), options));
         merged["actions"] = BuildTableArray(details.Actions, trigger.Actions,
-            def => ToTable(def, typeof(TriggerActionDef)));
+            def => ToTable(def, typeof(TriggerActionDef), options));
         return merged;
     }
 
@@ -433,10 +432,10 @@ public static class MapFileService
         return merged;
     }
 
-    private static TomlTable ToTable(object value, Type type)
+    private static TomlTable ToTable(object value, Type type, TomlSerializerOptions options)
     {
         var table = TomlSerializer.Deserialize<TomlTable>(
-            TomlSerializer.Serialize(value, type, Options), Options);
+            TomlSerializer.Serialize(value, type, options), options);
         return table ?? throw new InvalidDataException($"Could not serialize {type.Name}.");
     }
 

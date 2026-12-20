@@ -2,18 +2,80 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Game.Triggers;
 
-public sealed class TriggerRuntime
+public sealed class TriggerRuntime : IWorldSnapshotParticipant
 {
+	public const string SnapshotSectionId = "core:triggers";
 	public const int MaxCallDepth = 64;
 
 	private readonly bool[] _enabled;
 	private readonly long[] _firedCounts;
 	private readonly TriggerValue[] _variables;
 	private readonly List<TriggerOccurrence> _occurrences = [];
+
+	public string SectionId => SnapshotSectionId;
+
+	public void WriteSnapshot(WorldSnapshotWriter snapshotWriter, GameWorld world)
+	{
+		var writer = snapshotWriter.Writer;
+		writer.Write(_enabled.Length);
+		foreach (var enabled in _enabled) writer.Write(enabled);
+		writer.Write(_firedCounts.Length);
+		foreach (var firedCount in _firedCounts) writer.Write(firedCount);
+		writer.Write(_variables.Length);
+		foreach (var variable in _variables)
+		{
+			writer.Write((byte)variable.Type);
+			switch (variable.Type)
+			{
+				case TriggerVariableType.Bool:
+					writer.Write(variable.BoolValue);
+					break;
+				case TriggerVariableType.Integer:
+					writer.Write(variable.IntValue);
+					break;
+				default:
+					throw new InvalidDataException("Invalid trigger variable state.");
+			}
+		}
+	}
+
+	public void ReadSnapshot(WorldSnapshotReader snapshotReader, GameWorld world)
+	{
+		var reader = snapshotReader.Reader;
+		var enabled = new bool[snapshotReader.ReadCount(sizeof(bool))];
+		for (var i = 0; i < enabled.Length; i++)
+		{
+			var value = reader.ReadByte();
+			if (value > 1) throw new InvalidDataException("Invalid trigger enabled state.");
+			enabled[i] = value != 0;
+		}
+
+		var firedCounts = new long[snapshotReader.ReadCount(sizeof(long))];
+		for (var i = 0; i < firedCounts.Length; i++)
+		{
+			firedCounts[i] = reader.ReadInt64();
+			if (firedCounts[i] < 0) throw new InvalidDataException("Invalid trigger fired count.");
+		}
+
+		var variables = new TriggerValue[snapshotReader.ReadCount(sizeof(byte) + sizeof(bool))];
+		for (var i = 0; i < variables.Length; i++)
+		{
+			var rawType = reader.ReadByte();
+			variables[i] = rawType switch
+			{
+				0 => TriggerValue.FromBool(reader.ReadBoolean()),
+				1 => TriggerValue.FromInt(reader.ReadInt64()),
+				_ => throw new InvalidDataException("Invalid trigger variable state."),
+			};
+		}
+
+		RestoreState(new TriggerRuntimeState(enabled, firedCounts, variables));
+	}
 
 	internal TriggerRuntime(TriggerProgram program)
 	{
@@ -69,7 +131,7 @@ public sealed class TriggerRuntime
 		}
 	}
 
-	internal void ExecuteCalled(in TriggerContext caller, int targetIndex)
+	public void ExecuteCalled(in TriggerContext caller, int targetIndex)
 	{
 		if ((uint)targetIndex >= (uint)Program.Triggers.Count) return;
 		if (!_enabled[targetIndex]) return;

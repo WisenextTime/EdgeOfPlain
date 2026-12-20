@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI.Markup;
@@ -13,15 +12,13 @@ using SFML.System;
 
 namespace EdgeOfPlain.Client.UI;
 
-public abstract class UiScene : Scene
+public abstract class UiScene(ClientContext client) : Scene
 {
 	private Vector2 _lastUiSize;
 	private bool _handledInputThisFrame;
-#if DEBUG
-	private FileSystemWatcher? _watcher;
-	private volatile bool _reloadPending;
-	private long _reloadAfterTicks;
-#endif
+	private UiDevHotReloader? _hotReloader;
+
+	protected ClientContext Client { get; } = client ?? throw new ArgumentNullException(nameof(client));
 
 	protected SceneContext? Context { get; private set; }
 
@@ -54,9 +51,9 @@ public abstract class UiScene : Scene
 	public override void Enter(SceneContext context)
 	{
 		Context = context;
-		Sprites = new SpriteBatch(GameContext.Ui);
+		Sprites = new SpriteBatch(Client.Ui, Client.Assets, Client.Fonts);
 		ReloadUi();
-		StartHotReloadWatcher();
+		_hotReloader = UiDevHotReloader.TryCreate(UiDocumentPath);
 	}
 
 	protected void ReloadUi()
@@ -66,25 +63,25 @@ public abstract class UiScene : Scene
 
 		if (UiDocumentPath is { } path)
 		{
-			UiXmlLoader.LoadAssetInto(Ui, path, Bindings, measureBatch: Sprites);
+			Client.UiXml.LoadAssetInto(Ui, path, Bindings, measureBatch: Sprites);
 		}
 		else
 		{
 			Ui.Clear();
+			Ui.Icons = Client.Session?.Content.Icons;
+			if (Client.Themes.TryGetDefault(out var theme)) Ui.TooltipOverlay.ApplyTheme(theme);
 			BuildUi(Ui);
 		}
 
-		_lastUiSize = GameContext.Ui.SizeF;
+		_lastUiSize = Client.Ui.SizeF;
 		Ui.Resize(_lastUiSize);
 		OnUiLoaded(Ui);
 	}
 
 	public override void Update(LogicTime time, IInputState input)
 	{
-#if DEBUG
-		if (_reloadPending && Environment.TickCount64 >= _reloadAfterTicks)
+		if (_hotReloader?.Poll() == true)
 		{
-			_reloadPending = false;
 			try
 			{
 				ReloadUi();
@@ -96,14 +93,13 @@ public abstract class UiScene : Scene
 					UiDocumentPath, ex.Message);
 			}
 		}
-#endif
 	}
 
 	public override bool HandleInput(IInputState input)
 	{
 		_handledInputThisFrame = true;
 
-		var pointerPosition = GameContext.Ui is { } ui
+		var pointerPosition = Client.Ui is { } ui
 			? ui.WindowToUi(input.MousePosition)
 			: input.MousePosition;
 		var pointer = new PointerInput(
@@ -122,7 +118,7 @@ public abstract class UiScene : Scene
 
 	public override void Draw(RenderTime time)
 	{
-		var window = GameContext.Window;
+		var window = Client.Window;
 		window.ResetCamera();
 		if (ClearColor is { } clearColor) window.Clear(clearColor);
 
@@ -138,7 +134,7 @@ public abstract class UiScene : Scene
 
 		if (Sprites is null) return;
 
-		var ui = GameContext.Ui;
+		var ui = Client.Ui;
 		ui.Sync(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
 
 		if (ui.SizeF != _lastUiSize)
@@ -152,50 +148,17 @@ public abstract class UiScene : Scene
 		Sprites.Begin();
 		Ui.Draw(Sprites);
 		Sprites.End();
-		ui.Compose(GameContext.ScreenTarget);
+		ui.Compose(Client.ScreenTarget);
 	}
 
 	public override void Exit()
 	{
-#if DEBUG
-		_watcher?.Dispose();
-		_watcher = null;
-#endif
+		_hotReloader?.Dispose();
+		_hotReloader = null;
 		Sprites?.Dispose();
 		Sprites = null;
 		Ui.ResetTooltip();
 		_handledInputThisFrame = false;
 		Context = null;
-	}
-
-	private void StartHotReloadWatcher()
-	{
-#if DEBUG
-		if (UiDocumentPath is not { } assetPath) return;
-
-		var devPath = UiXmlLoader.TryResolveDevFilePath(assetPath);
-		if (devPath is null) return;
-
-		var directory = Path.GetDirectoryName(devPath);
-		var fileName = Path.GetFileName(devPath);
-		if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName)) return;
-
-		var watcher = new FileSystemWatcher(directory, fileName)
-		{
-			NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
-		};
-
-		void Schedule(object _, FileSystemEventArgs __)
-		{
-			_reloadAfterTicks = Environment.TickCount64 + 80;
-			_reloadPending = true;
-		}
-
-		watcher.Changed += Schedule;
-		watcher.Created += Schedule;
-		watcher.Renamed += Schedule;
-		watcher.EnableRaisingEvents = true;
-		_watcher = watcher;
-#endif
 	}
 }

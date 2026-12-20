@@ -53,7 +53,7 @@ public sealed class CoreCommandDispatcher(CommandBus bus)
 					applied += bus.CountType(type);
 					apply(core, bus);
 				}
-				else if (CommandRegistry.FindCoreApplier(type) is { } entry)
+				else if (core.Content.Commands.FindCoreApplier(type) is { } entry)
 				{
 					applied += bus.CountType(type);
 					entry.Apply(core, bus);

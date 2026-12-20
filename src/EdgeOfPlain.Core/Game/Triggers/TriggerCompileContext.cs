@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Localization;
 
 namespace EdgeOfPlain.Core.Game.Triggers;
 
 public sealed class TriggerCompileContext
 {
-	private readonly List<string> _errors;
+	private readonly List<TriggerDiagnostic> _diagnostics;
 	private readonly CompiledVariable[] _variables;
 	private readonly Dictionary<string, int> _variablesById;
 	private readonly CompiledRegion[] _regions;
@@ -17,19 +19,23 @@ public sealed class TriggerCompileContext
 
 	internal TriggerCompileContext(
 		int triggerIndex,
+		string triggerId,
 		string triggerLabel,
-		List<string> errors,
+		List<TriggerDiagnostic> diagnostics,
 		CompiledVariable[] variables,
 		Dictionary<string, int> variablesById,
 		CompiledRegion[] regions,
 		Dictionary<string, int> regionsById,
 		Dictionary<string, int> triggersById,
 		List<int>[] adjacency,
-		int[] incomingCalls)
+		int[] incomingCalls,
+		ContentStore contentStore,
+		LocalizationStore localization)
 	{
 		TriggerIndex = triggerIndex;
+		TriggerId = triggerId;
 		TriggerLabel = triggerLabel;
-		_errors = errors;
+		_diagnostics = diagnostics;
 		_variables = variables;
 		_variablesById = variablesById;
 		_regions = regions;
@@ -37,10 +43,15 @@ public sealed class TriggerCompileContext
 		_triggersById = triggersById;
 		_adjacency = adjacency;
 		_incomingCalls = incomingCalls;
+		ContentStore = contentStore;
+		Localization = localization;
 	}
 
 	public int TriggerIndex { get; }
+	public string TriggerId { get; }
 	public string TriggerLabel { get; }
+	public ContentStore ContentStore { get; }
+	public LocalizationStore Localization { get; }
 
 	public bool TryGetVariable(string id, [MaybeNullWhen(false)] out CompiledVariable variable)
 	{
@@ -81,6 +92,13 @@ public sealed class TriggerCompileContext
 	public void AddError(string message)
 	{
 		ArgumentNullException.ThrowIfNull(message);
-		_errors.Add(message);
+		_diagnostics.Add(new TriggerDiagnostic(TriggerDiagnosticSeverity.Error, "trigger-error", message, TriggerId));
+	}
+
+	public void AddError(string code, string message)
+	{
+		ArgumentNullException.ThrowIfNull(code);
+		ArgumentNullException.ThrowIfNull(message);
+		_diagnostics.Add(new TriggerDiagnostic(TriggerDiagnosticSeverity.Error, code, message, TriggerId));
 	}
 }

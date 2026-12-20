@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EdgeOfPlain.Core.Content;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
 using Microsoft.Extensions.Logging;
@@ -12,23 +11,40 @@ internal static class ModLoadOrder
 {
 	private enum DependencyState { Satisfied, Waiting, Broken }
 
-	public static IReadOnlyList<Mod> Resolve(IReadOnlyList<Mod> registered)
+	public static IReadOnlyList<Mod> Resolve(
+		IReadOnlyList<Mod> registered,
+		LocalizationStore? localization = null,
+		string? primaryModId = null)
 	{
 		ArgumentNullException.ThrowIfNull(registered);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 
-		var coreMod = ResolveCoreMod(registered);
-		var byId = new Dictionary<string, Mod>(registered.Count + 1, StringComparer.Ordinal);
+		var byId = new Dictionary<string, Mod>(registered.Count, StringComparer.Ordinal);
 		foreach (var mod in registered) byId[mod.ModInfo.Id] = mod;
-		byId[coreMod.ModInfo.Id] = coreMod;
 
-		var ordered = new List<Mod>(registered.Count + 1) { coreMod };
-		var placed = new HashSet<string>(StringComparer.Ordinal) { coreMod.ModInfo.Id };
-		var pending = registered.Where(mod => !ReferenceEquals(mod, coreMod)).ToList();
+		var ordered = new List<Mod>(registered.Count);
+		var placed = new HashSet<string>(StringComparer.Ordinal);
+		var pending = new List<Mod>(registered.Count);
+
+		Mod? primary = null;
+		if (!string.IsNullOrEmpty(primaryModId) && byId.TryGetValue(primaryModId, out var foundPrimary))
+		{
+			primary = foundPrimary;
+			ordered.Add(primary);
+			placed.Add(primary.ModInfo.Id);
+		}
+
+		foreach (var mod in registered)
+		{
+			if (!ReferenceEquals(mod, primary))
+				pending.Add(mod);
+		}
+
 		pending.Sort(CompareIds);
 
 		while (pending.Count > 0)
 		{
-			var ready = FindReady(pending, placed, byId);
+			var ready = FindReady(pending, placed, byId, loc);
 			if (ready >= 0)
 			{
 				var mod = pending[ready];
@@ -38,11 +54,11 @@ internal static class ModLoadOrder
 				continue;
 			}
 
-			var broken = FindBroken(pending, placed, byId, out var problem);
+			var broken = FindBroken(pending, placed, byId, loc, out var problem);
 			if (broken >= 0)
 			{
 				var mod = pending[broken];
-				var message = BundlersManager.GetMessage("error-mod-cannot-load",
+				var message = loc.GetMessage("error-mod-cannot-load",
 					("mod", mod.ModInfo.Id), ("problem", problem));
 				LogUtils.Logger(typeof(ModLoadOrder)).LogError("{Error}", message);
 
@@ -51,7 +67,7 @@ internal static class ModLoadOrder
 			}
 
 			var cycle = string.Join(", ", pending.Select(mod => mod.ModInfo.Id));
-			var cycleMessage = BundlersManager.GetMessage("error-mod-dependency-cycle",
+			var cycleMessage = loc.GetMessage("error-mod-dependency-cycle",
 				("mods", cycle));
 			LogUtils.Logger(typeof(ModLoadOrder)).LogError("{Error}", cycleMessage);
 
@@ -66,23 +82,15 @@ internal static class ModLoadOrder
 		return ordered.AsReadOnly();
 	}
 
-	private static Mod ResolveCoreMod(IReadOnlyList<Mod> registered)
-	{
-		foreach (var mod in registered)
-			if (mod is Base)
-				return mod;
-
-		return new Base();
-	}
-
 	private static int FindReady(
 		List<Mod> pending,
 		HashSet<string> placed,
-		Dictionary<string, Mod> byId)
+		Dictionary<string, Mod> byId,
+		LocalizationStore loc)
 	{
 		for (var i = 0; i < pending.Count; i++)
 		{
-			if (GetState(pending[i], placed, byId, out _) == DependencyState.Satisfied)
+			if (GetState(pending[i], placed, byId, loc, out _) == DependencyState.Satisfied)
 				return i;
 		}
 
@@ -93,11 +101,12 @@ internal static class ModLoadOrder
 		List<Mod> pending,
 		HashSet<string> placed,
 		Dictionary<string, Mod> byId,
+		LocalizationStore loc,
 		out string? problem)
 	{
 		for (var i = 0; i < pending.Count; i++)
 		{
-			if (GetState(pending[i], placed, byId, out problem) == DependencyState.Broken)
+			if (GetState(pending[i], placed, byId, loc, out problem) == DependencyState.Broken)
 				return i;
 		}
 
@@ -109,6 +118,7 @@ internal static class ModLoadOrder
 		Mod mod,
 		HashSet<string> placed,
 		Dictionary<string, Mod> byId,
+		LocalizationStore loc,
 		out string? problem)
 	{
 		problem = null;
@@ -120,27 +130,27 @@ internal static class ModLoadOrder
 		{
 			if (string.IsNullOrEmpty(required.Id))
 			{
-				problem = BundlersManager.GetMessage("error-mod-dependency-id-missing");
+				problem = loc.GetMessage("error-mod-dependency-id-missing");
 				return DependencyState.Broken;
 			}
 
 			if (!byId.TryGetValue(required.Id, out var provider))
 			{
-				problem = BundlersManager.GetMessage("error-mod-dependency-not-registered",
+				problem = loc.GetMessage("error-mod-dependency-not-registered",
 					("dependency", required.Id));
 				return DependencyState.Broken;
 			}
 
 			if (provider.ModInfo.Version is null || required.Version is null)
 			{
-				problem = BundlersManager.GetMessage("error-mod-dependency-version-missing",
+				problem = loc.GetMessage("error-mod-dependency-version-missing",
 					("dependency", required.Id));
 				return DependencyState.Broken;
 			}
 
 			if (provider.ModInfo.Version < required.Version)
 			{
-				problem = BundlersManager.GetMessage("error-mod-dependency-version-too-old",
+				problem = loc.GetMessage("error-mod-dependency-version-too-old",
 					("dependency", required.Id), ("required", $"{required.Version}"),
 					("actual", $"{provider.ModInfo.Version}"));
 				return DependencyState.Broken;
@@ -155,10 +165,14 @@ internal static class ModLoadOrder
 	private static int CompareIds(Mod left, Mod right)
 		=> string.Compare(left.ModInfo.Id, right.ModInfo.Id, StringComparison.Ordinal);
 
-	public static IReadOnlyList<T> OrderInfos<T>(IReadOnlyList<T> items, Func<T, ModInfo> getInfo)
+	public static IReadOnlyList<T> OrderInfos<T>(
+		IReadOnlyList<T> items,
+		Func<T, ModInfo> getInfo,
+		LocalizationStore? localization = null)
 	{
 		ArgumentNullException.ThrowIfNull(items);
 		ArgumentNullException.ThrowIfNull(getInfo);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 
 		var byId = new Dictionary<string, T>(items.Count, StringComparer.Ordinal);
 		var unidentified = new List<T>();
@@ -179,7 +193,7 @@ internal static class ModLoadOrder
 			var ready = FindReadyInfo(pending, byId, placed, getInfo);
 			if (ready < 0)
 			{
-				var message = BundlersManager.GetMessage("warning-mod-package-dependency-cycle",
+				var message = loc.GetMessage("warning-mod-package-dependency-cycle",
 					("mods", string.Join(", ", pending.Select(item => getInfo(item).Id))));
 				LogUtils.Logger(typeof(ModLoadOrder)).LogWarning("{Warning}", message);
 				break;

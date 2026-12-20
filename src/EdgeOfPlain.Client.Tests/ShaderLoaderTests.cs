@@ -1,9 +1,9 @@
 using System;
 using System.IO;
-using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Mods;
 using Xunit;
 using Zio;
@@ -14,22 +14,18 @@ namespace EdgeOfPlain.Client.Tests;
 public sealed class ShaderLoaderTests : IDisposable
 {
 	private readonly TempDirectory _root = new();
+	private readonly FileMountTable _files;
+	private readonly ShaderLoader _loader = new();
 
 	public ShaderLoaderTests()
 	{
-		ClientAssetsManager.Dispose();
-		AssetsManager.Clear();
-		FileIO.Reset();
-		FileIO.Initialize(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
-
+		_files = new FileMountTable(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
 		_root.Write("Shaders/probe.shader", "#FRAG\nvoid main() { }");
 	}
 
 	public void Dispose()
 	{
-		ClientAssetsManager.Dispose();
-		AssetsManager.Clear();
-		FileIO.Reset();
+		_files.Dispose();
 		_root.Dispose();
 	}
 
@@ -38,14 +34,20 @@ public sealed class ShaderLoaderTests : IDisposable
 	{
 		var assets = new ModFileSystem();
 		assets.RegisterNamespace("probe", Mount(_root.Path));
-		FileIO.Mount(FileIO.Assets, assets);
+		_files.Mount(FileMountTable.Assets, assets);
 
-		Assert.True(ShaderLoader.Register());
+		var content = GameContent.CreateDefault();
+		var reader = new AssetReader(_files.Root).RegisterDefaultOperators();
+		var pipeline = new ModResourcePipeline(_files, reader, content);
+		var registry = new ModRegistry();
+
+		Assert.True(_loader.Register(pipeline));
 
 		var mod = new ProbeMod(new ModInfo("probe", new Version(1, 0, 0)));
-		ModResourceLoader.LoadAll([mod]);
+		registry.Register(mod, mod.ModInfo);
+		pipeline.LoadAll([mod]);
 
-		Assert.Equal(1, ShaderLoader.PendingCount);
+		Assert.Equal(1, _loader.PendingCount);
 	}
 
 	private static IFileSystem Mount(string directory)

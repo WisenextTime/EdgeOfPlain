@@ -106,13 +106,15 @@ public sealed partial class MapEditorViewModel : ObservableObject
 
     private readonly IMapFilePicker? _picker;
 
-    public MapEditorViewModel(MapDocument document, IMapFilePicker? picker = null)
+    public MapEditorViewModel(EditorSession session, MapDocument document, IMapFilePicker? picker = null)
     {
+        Session = session;
+        Catalog = new TriggerTypeCatalog(session);
         Document = document;
         _picker = picker;
         IsDirty = document.IsDirty;
         BuildPalette();
-        TriggerLayer = new TriggerLayerViewModel(this, document);
+        TriggerLayer = new Triggers.TriggerLayerViewModel(this, document);
         SelectGid(Tilesets.Count > 0 && Tilesets[0].Tiles.Count > 0 ? Tilesets[0].Tiles[0].Gid : 0);
     }
 
@@ -122,12 +124,16 @@ public sealed partial class MapEditorViewModel : ObservableObject
     /// <summary>Raised after a successful save.</summary>
     public event EventHandler? Saved;
 
+    public EditorSession Session { get; }
+
+    public TriggerTypeCatalog Catalog { get; }
+
     public MapDocument Document { get; }
 
     public ObservableCollection<TilesetPalette> Tilesets { get; } = [];
 
     /// <summary>Editing state for the map's regions, variables and triggers.</summary>
-    public TriggerLayerViewModel TriggerLayer { get; }
+    public Triggers.TriggerLayerViewModel TriggerLayer { get; }
 
     [ObservableProperty]
     public partial MapTool Tool { get; set; } = MapTool.Paint;
@@ -277,7 +283,7 @@ public sealed partial class MapEditorViewModel : ObservableObject
 
     public void SaveTo(string path)
     {
-        MapFileService.Save(Document, path);
+        MapFileService.Save(Session, Document, path);
         IsDirty = false;
         OnPropertyChanged(nameof(FileName));
         Saved?.Invoke(this, EventArgs.Empty);

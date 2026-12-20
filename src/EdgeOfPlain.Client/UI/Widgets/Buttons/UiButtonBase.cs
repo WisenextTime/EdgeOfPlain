@@ -1,12 +1,10 @@
 using System;
 using System.Numerics;
-using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
 
-public abstract class UiButtonBase : UiElement, IUiXmlElement
+public abstract class UiButtonBase : UiElement
 {
 	private Label _text = new();
 
@@ -70,44 +68,6 @@ public abstract class UiButtonBase : UiElement, IUiXmlElement
 	protected override void OnDraw(ISpriteBatch batch) => DrawButton(batch);
 
 	protected abstract void DrawButton(ISpriteBatch batch);
-
-	public virtual bool TrySetXmlAttribute(string name, string value, in UiXmlContext context)
-	{
-		switch (name.ToLowerInvariant())
-		{
-			case "text":
-				Text.Text = UiXmlParsers.ResolveText(value);
-				return true;
-			case "fontsize":
-			case "textsize":
-				Text.TextSize = UiXmlParsers.ParseInt(value, name);
-				return true;
-			case "textcolor":
-				Text.TextColor = UiXmlParsers.ParseColor(value, name);
-				return true;
-			case "textoutline":
-				Text.Outline = UiXmlParsers.ParseOutline(value, name);
-				return true;
-			case "textalign":
-			case "textalignment":
-				Text.TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
-				return true;
-			case "linespacing":
-				Text.LineSpacing = UiXmlParsers.ParseFloat(value, name);
-				return true;
-			case "onclick":
-				context.Bindings?.TryBindClick(value, this);
-				return true;
-			default:
-				return false;
-		}
-	}
-
-	public virtual bool TrySetXmlInnerText(string text, in UiXmlContext context)
-	{
-		Text.Text = UiXmlParsers.ResolveText(text);
-		return true;
-	}
 
 	private void AddTextChild(Label label)
 	{

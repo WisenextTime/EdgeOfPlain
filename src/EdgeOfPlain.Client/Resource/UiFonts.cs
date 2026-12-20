@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Resources;
 using SFML.Graphics;
 using Zio;
 
@@ -29,7 +28,7 @@ public sealed class UiFonts : IDisposable
 
 	private Font Load(string name, UPath path)
 	{
-		using var stream = CoreAssets.Bootstrap.OpenReadShared(path);
+		using var stream = ClientAssets.Bootstrap.OpenReadShared(path);
 		using var buffer = new MemoryStream();
 		stream.CopyTo(buffer);
 

@@ -3,7 +3,7 @@
                     xmlns:sys="using:System">
 
 	<!-- Sentinel: lets LocalizationService find and replace the active string dictionary. -->
-	<sys:String x:Key="__localization">en</sys:String>
+	<sys:String x:Key="Localization">en</sys:String>
 
 	<!-- Product -->
 	<sys:String x:Key="App.Name">Edge of Plain Map Editor</sys:String>

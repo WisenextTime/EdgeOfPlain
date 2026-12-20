@@ -3,30 +3,40 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Definitions;
 
-public static class ContentStore
+public sealed class ContentStore
 {
-	private static readonly Dictionary<ContentKey, ContentDef> _byKey = [];
-	private static readonly Dictionary<string, List<ContentKey>> _byLocalId = new(StringComparer.Ordinal);
-	private static FrozenDictionary<ContentKey, ContentDef>? _frozenByKey;
-	private static FrozenDictionary<string, ContentKey[]>? _frozenByLocalId;
+	private readonly SchemaRegistry _schema;
+	private readonly Dictionary<ContentKey, ContentDef> _byKey = [];
+	private readonly Dictionary<string, List<ContentKey>> _byLocalId = new(StringComparer.Ordinal);
+	private FrozenDictionary<ContentKey, ContentDef>? _frozenByKey;
+	private FrozenDictionary<string, ContentKey[]>? _frozenByLocalId;
 
-	public static bool IsSealed => _frozenByKey is not null;
+	public ContentStore(SchemaRegistry schema)
+	{
+		_schema = schema ?? throw new ArgumentNullException(nameof(schema));
+	}
 
-	public static int Count => _frozenByKey?.Count ?? _byKey.Count;
+	public SchemaRegistry Schema => _schema;
 
-	public static IEnumerable<ContentKey> Keys
+	public bool IsSealed => _frozenByKey is not null;
+
+	public int Count => _frozenByKey?.Count ?? _byKey.Count;
+
+	public IEnumerable<ContentKey> Keys
 		=> _frozenByKey?.Keys ?? [.. _byKey.Keys];
 
-	internal static void Add(ContentDef def)
+	public void Add(ContentDef def)
 	{
 		ArgumentNullException.ThrowIfNull(def);
 		ThrowIfSealed();
 
-		var key = def.Key;
+		var key = new ContentKey(def.SourceMod.Id, _schema.Discriminator(def.GetType()), def.Id);
+		def.BindKey(key);
 
 		if (!_byKey.TryAdd(key, def))
 			throw new InvalidOperationException($"Content '{key}' is already registered");
@@ -40,7 +50,7 @@ public static class ContentStore
 		keys.Add(key);
 	}
 
-	internal static void Seal()
+	public void Seal()
 	{
 		if (_frozenByKey is not null) return;
 
@@ -50,11 +60,11 @@ public static class ContentStore
 			pair => pair.Value.ToArray(),
 			StringComparer.Ordinal);
 
-		LogUtils.Logger(typeof(ContentStore)).LogInformation(
+		LogUtils.Logger<ContentStore>().LogInformation(
 			"Content store sealed: {Count} entries.", _frozenByKey.Count);
 	}
 
-	internal static bool TryRemove(ContentDef def)
+	public bool TryRemove(ContentDef def)
 	{
 		ThrowIfSealed();
 		ArgumentNullException.ThrowIfNull(def);
@@ -73,54 +83,45 @@ public static class ContentStore
 		return true;
 	}
 
-	internal static void Remove(ContentDef def)
+	public void Remove(ContentDef def)
 	{
 		ThrowIfSealed();
 
 		if (!TryRemove(def)) throw new InvalidOperationException($"Content '{def.Key}' is not registered");
 	}
 
-	internal static void Reset()
-	{
-		_byKey.Clear();
-		_byLocalId.Clear();
-		_frozenByKey = null;
-		_frozenByLocalId = null;
-	}
-
-	public static ContentDef? Get(ContentKey key)
+	public ContentDef? Get(ContentKey key)
 		=> _frozenByKey is not null
 			? _frozenByKey.GetValueOrDefault(key)
 			: _byKey.GetValueOrDefault(key);
 
-	public static TDef? Get<TDef>(ContentKey key) where TDef : ContentDef => Get(key) as TDef;
+	public TDef? Get<TDef>(ContentKey key) where TDef : ContentDef => Get(key) as TDef;
 
-	public static ContentDef? Get(string reference)
+	public ContentDef? Get(string reference)
 		=> TryResolve(reference, null, typeof(ContentDef), out var def) ? def : null;
 
-	public static ContentDef? Get(string reference, ContentDef source)
+	public ContentDef? Get(string reference, ContentDef source)
 		=> TryResolve(reference, source, typeof(ContentDef), out var def) ? def : null;
 
-	public static TDef? Get<TDef>(string reference) where TDef : ContentDef
+	public TDef? Get<TDef>(string reference) where TDef : ContentDef
 		=> TryResolve(reference, null, typeof(TDef), out var def) ? def as TDef : null;
 
-	public static TDef? Get<TDef>(string reference, ContentDef source) where TDef : ContentDef
+	public TDef? Get<TDef>(string reference, ContentDef source) where TDef : ContentDef
 		=> TryResolve(reference, source, typeof(TDef), out var def) ? def as TDef : null;
 
-	public static ContentDef Resolve(string reference)
+	public ContentDef Resolve(string reference)
 		=> ResolveCore(reference, null, typeof(ContentDef));
 
-	public static ContentDef Resolve(string reference, ContentDef source)
+	public ContentDef Resolve(string reference, ContentDef source)
 		=> ResolveCore(reference, source, typeof(ContentDef));
 
-	public static TDef Resolve<TDef>(string reference) where TDef : ContentDef
+	public TDef Resolve<TDef>(string reference) where TDef : ContentDef
 		=> (TDef)ResolveCore(reference, null, typeof(TDef));
 
-	public static TDef Resolve<TDef>(string reference, ContentDef source) where TDef : ContentDef
+	public TDef Resolve<TDef>(string reference, ContentDef source) where TDef : ContentDef
 		=> (TDef)ResolveCore(reference, source, typeof(TDef));
 
-	public static bool TryResolve<TDef>(string reference, out TDef? def)
-		where TDef : ContentDef
+	public bool TryResolve<TDef>(string reference, out TDef? def) where TDef : ContentDef
 	{
 		if (TryResolve(reference, null, typeof(TDef), out var found))
 		{
@@ -132,8 +133,7 @@ public static class ContentStore
 		return false;
 	}
 
-	public static bool TryResolve<TDef>(string reference, ContentDef source, out TDef? def)
-		where TDef : ContentDef
+	public bool TryResolve<TDef>(string reference, ContentDef source, out TDef? def) where TDef : ContentDef
 	{
 		if (TryResolve(reference, source, typeof(TDef), out var found))
 		{
@@ -145,17 +145,17 @@ public static class ContentStore
 		return false;
 	}
 
-	public static IEnumerable<TDef> All<TDef>() where TDef : ContentDef
+	public IEnumerable<TDef> All<TDef>() where TDef : ContentDef
 		=> (_frozenByKey is not null
 			? (IEnumerable<ContentDef>)_frozenByKey.Values
 			: [.. _byKey.Values]).OfType<TDef>();
 
-	private static ContentDef ResolveCore(string reference, ContentDef? source, Type expectedType)
+	private ContentDef ResolveCore(string reference, ContentDef? source, Type expectedType)
 		=> TryResolve(reference, source, expectedType, out var def)
 			? def!
 			: throw CreateMissing(reference, expectedType);
 
-	private static bool TryResolve(string reference, ContentDef? source, Type expectedType, out ContentDef? def)
+	private bool TryResolve(string reference, ContentDef? source, Type expectedType, out ContentDef? def)
 	{
 		ArgumentNullException.ThrowIfNull(reference);
 		ArgumentNullException.ThrowIfNull(expectedType);
@@ -174,10 +174,9 @@ public static class ContentStore
 
 		def = null;
 		return false;
-
 	}
 
-	private static bool TryResolveLocal(
+	private bool TryResolveLocal(
 		string localId,
 		string? expectedTypeName,
 		string? scopeModId,
@@ -223,7 +222,7 @@ public static class ContentStore
 		}
 	}
 
-	private static bool TryGetCandidates(string localId, out ContentKey[] candidates)
+	private bool TryGetCandidates(string localId, out ContentKey[] candidates)
 	{
 		if (_frozenByLocalId is not null)
 		{
@@ -235,9 +234,9 @@ public static class ContentStore
 		return candidates.Length != 0;
 	}
 
-	private static ContentResolutionException CreateMissing(string reference, Type expectedType)
+	private ContentResolutionException CreateMissing(string reference, Type expectedType)
 	{
-		var typeName = ContentTypeRegistry.Discriminator(expectedType);
+		var typeName = _schema.Discriminator(expectedType);
 
 		if (ContentKey.TryParse(reference, out var parsed) && parsed.Value.ModId.Length != 0)
 			return new ContentResolutionException($"Content '{parsed.Value}' is not registered as a {typeName}.");
@@ -245,7 +244,7 @@ public static class ContentStore
 		return new ContentResolutionException($"Content '{reference}' is not registered as a {typeName}.");
 	}
 
-	private static void ThrowIfSealed()
+	private void ThrowIfSealed()
 	{
 		if (_frozenByKey is not null) throw new InvalidOperationException("Content store is already sealed");
 	}

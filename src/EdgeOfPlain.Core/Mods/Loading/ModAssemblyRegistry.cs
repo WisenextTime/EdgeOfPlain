@@ -14,9 +14,10 @@ internal sealed class ModAssemblyRegistry
 	private readonly Dictionary<string, ModAssemblyLoadContext> _owners = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, ModAssemblyLoadContext> _contexts = new(StringComparer.Ordinal);
 
-	public void Add(ModAssemblyLoadContext context)
+	public void Add(ModAssemblyLoadContext context, LocalizationStore? localization = null)
 	{
 		ArgumentNullException.ThrowIfNull(context);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 
 		lock(_gate)
 		{
@@ -29,7 +30,7 @@ internal sealed class ModAssemblyRegistry
 					if (ReferenceEquals(existing, context)) continue;
 
 					LogUtils.Logger(typeof(ModAssemblyRegistry)).LogWarning(
-						"{Warning}", BundlersManager.GetMessage("warning-mod-duplicate-assembly",
+						"{Warning}", loc.GetMessage("warning-mod-duplicate-assembly",
 							("assembly", name), ("existing", existing.ModId), ("mod", context.ModId)));
 					continue;
 				}

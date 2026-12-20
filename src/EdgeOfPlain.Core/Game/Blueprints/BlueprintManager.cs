@@ -8,7 +8,7 @@ using EdgeOfPlain.Core.Game.Components;
 
 namespace EdgeOfPlain.Core.Game.Blueprints;
 
-public static class BlueprintManager
+public sealed class BlueprintManager
 {
 	private sealed record PendingBinder(Type TraitType, TraitBinderAdapter Adapter, string Owner);
 
@@ -28,29 +28,32 @@ public static class BlueprintManager
 
 	private sealed record GlobalTraitContribution(TraitDef Trait, string Owner);
 
-	private static readonly Dictionary<Type, PendingBinder> _pending = [];
-	private static readonly Dictionary<Type, TraitBinderAdapter> _binders = [];
-	private static readonly Dictionary<Type, GlobalComponentContribution> _pendingGlobalComponents = [];
-	private static readonly Dictionary<Type, GlobalComponentContribution> _globalComponents = [];
-	private static readonly Dictionary<Type, GlobalTraitContribution> _pendingGlobalTraits = [];
-	private static readonly Dictionary<Type, GlobalTraitContribution> _globalTraits = [];
-	private static readonly Dictionary<EntityDef, EntityBlueprint> _blueprints = new(ReferenceEqualityComparer.Instance);
-	private static readonly Lock _blueprintGate = new();
+	private readonly ContentStore _contentStore;
+	private readonly Dictionary<Type, PendingBinder> _pending = [];
+	private readonly Dictionary<Type, TraitBinderAdapter> _binders = [];
+	private readonly Dictionary<Type, GlobalComponentContribution> _pendingGlobalComponents = [];
+	private readonly Dictionary<Type, GlobalComponentContribution> _globalComponents = [];
+	private readonly Dictionary<Type, GlobalTraitContribution> _pendingGlobalTraits = [];
+	private readonly Dictionary<Type, GlobalTraitContribution> _globalTraits = [];
+	private readonly Dictionary<EntityDef, EntityBlueprint> _blueprints = new(ReferenceEqualityComparer.Instance);
+	private readonly Lock _blueprintGate = new();
 
-	public static bool IsSealed { get; private set; }
+	public BlueprintManager(ContentStore contentStore)
+	{
+		_contentStore = contentStore ?? throw new ArgumentNullException(nameof(contentStore));
+	}
 
-	internal static event Action? OnReset;
+	public bool IsSealed { get; private set; }
 
-	public static int BinderCount => _binders.Count + _pending.Count;
+	public int BinderCount => _binders.Count + _pending.Count;
 
-	internal static int PendingCount => _pending.Count;
+	internal int PendingCount => _pending.Count;
 
-	public static void Seal()
+	public void Seal()
 	{
 		if (IsSealed) return;
 
 		var binders = new Dictionary<Type, TraitBinderAdapter>(_pending.Count);
-
 		foreach (var (traitType, pending) in _pending) binders.Add(traitType, pending.Adapter);
 
 		var globalComponents = new Dictionary<Type, GlobalComponentContribution>(_pendingGlobalComponents);
@@ -60,7 +63,7 @@ public static class BlueprintManager
 		{
 			var blueprints = new Dictionary<EntityDef, EntityBlueprint>(ReferenceEqualityComparer.Instance);
 
-			foreach (var definition in ContentStore.All<EntityDef>()
+			foreach (var definition in _contentStore.All<EntityDef>()
 				         .OrderBy(static def => def.SafeKey, StringComparer.Ordinal)
 				         .ToArray())
 				blueprints.Add(definition, Build(definition, binders, globalComponents, globalTraits));
@@ -69,16 +72,13 @@ public static class BlueprintManager
 			foreach (var (definition, blueprint) in blueprints) _blueprints.Add(definition, blueprint);
 
 			_binders.Clear();
-
 			foreach (var (traitType, adapter) in binders) _binders.Add(traitType, adapter);
 
 			_globalComponents.Clear();
-
 			foreach (var (componentType, contribution) in globalComponents)
 				_globalComponents.Add(componentType, contribution);
 
 			_globalTraits.Clear();
-
 			foreach (var (traitType, contribution) in globalTraits)
 				_globalTraits.Add(traitType, contribution);
 
@@ -89,7 +89,7 @@ public static class BlueprintManager
 		}
 	}
 
-	public static EntityBlueprint GetBlueprint(EntityDef definition)
+	public EntityBlueprint GetBlueprint(EntityDef definition)
 	{
 		ArgumentNullException.ThrowIfNull(definition);
 		ThrowIfNotSealed();
@@ -97,26 +97,13 @@ public static class BlueprintManager
 		lock (_blueprintGate) return GetOrBuild(definition, _binders, _globalComponents, _globalTraits);
 	}
 
-	private static EntityBlueprint GetOrBuild(
-		EntityDef definition,
-		IReadOnlyDictionary<Type, TraitBinderAdapter> binders,
-		IReadOnlyDictionary<Type, GlobalComponentContribution> globalComponents,
-		IReadOnlyDictionary<Type, GlobalTraitContribution> globalTraits)
-	{
-		if (_blueprints.TryGetValue(definition, out var blueprint)) return blueprint;
-
-		blueprint = Build(definition, binders, globalComponents, globalTraits);
-		_blueprints.Add(definition, blueprint);
-		return blueprint;
-	}
-
-	public static Entity Create(World world, EntityDef definition)
+	public Entity Create(World world, EntityDef definition)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		return GetBlueprint(definition).Create(world);
 	}
 
-	internal static void StageBinder<TTrait>(ITraitBinder<TTrait> binder, string owner)
+	internal void StageBinder<TTrait>(ITraitBinder<TTrait> binder, string owner)
 		where TTrait : TraitDef
 	{
 		ArgumentNullException.ThrowIfNull(binder);
@@ -132,7 +119,7 @@ public static class BlueprintManager
 		_pending.Add(traitType, new PendingBinder(traitType, new TraitBinderAdapter<TTrait>(binder), owner));
 	}
 
-	internal static void StageGlobalComponent<T>(T component, string owner) where T : unmanaged
+	internal void StageGlobalComponent<T>(T component, string owner) where T : unmanaged
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(owner);
 		ThrowIfSealed();
@@ -145,7 +132,7 @@ public static class BlueprintManager
 			new GlobalComponentContribution(components => components.Add(component), owner));
 	}
 
-	internal static void StageGlobalComponent<T>(Func<EntityDef, T> factory, string owner) where T : unmanaged
+	internal void StageGlobalComponent<T>(Func<EntityDef, T> factory, string owner) where T : unmanaged
 	{
 		ArgumentNullException.ThrowIfNull(factory);
 		ArgumentException.ThrowIfNullOrWhiteSpace(owner);
@@ -159,7 +146,7 @@ public static class BlueprintManager
 			new GlobalComponentContribution(components => components.Add(factory), owner));
 	}
 
-	internal static void StageGlobalTrait(TraitDef trait, string owner)
+	internal void StageGlobalTrait(TraitDef trait, string owner)
 	{
 		ArgumentNullException.ThrowIfNull(trait);
 		ArgumentException.ThrowIfNullOrWhiteSpace(owner);
@@ -174,38 +161,38 @@ public static class BlueprintManager
 		_pendingGlobalTraits.Add(traitType, new GlobalTraitContribution(trait, owner));
 	}
 
-	internal static bool TryUnstageBinder(Type traitType)
+	internal bool TryUnstageBinder(Type traitType)
 	{
 		if (IsSealed) return false;
 		return _pending.Remove(traitType);
 	}
 
-	internal static bool TryUnstageGlobalComponent(Type componentType)
+	internal bool TryUnstageGlobalComponent(Type componentType)
 	{
 		if (IsSealed) return false;
 		return _pendingGlobalComponents.Remove(componentType);
 	}
 
-	internal static bool TryUnstageGlobalTrait(Type traitType)
+	internal bool TryUnstageGlobalTrait(Type traitType)
 	{
 		if (IsSealed) return false;
 		return _pendingGlobalTraits.Remove(traitType);
 	}
 
-	internal static void Reset()
+	private EntityBlueprint GetOrBuild(
+		EntityDef definition,
+		IReadOnlyDictionary<Type, TraitBinderAdapter> binders,
+		IReadOnlyDictionary<Type, GlobalComponentContribution> globalComponents,
+		IReadOnlyDictionary<Type, GlobalTraitContribution> globalTraits)
 	{
-		IsSealed = false;
-		_pending.Clear();
-		_binders.Clear();
-		_pendingGlobalComponents.Clear();
-		_globalComponents.Clear();
-		_pendingGlobalTraits.Clear();
-		_globalTraits.Clear();
-		_blueprints.Clear();
-		OnReset?.Invoke();
+		if (_blueprints.TryGetValue(definition, out var blueprint)) return blueprint;
+
+		blueprint = Build(definition, binders, globalComponents, globalTraits);
+		_blueprints.Add(definition, blueprint);
+		return blueprint;
 	}
 
-	private static void ThrowIfDuplicateGlobalComponent(Type componentType)
+	private void ThrowIfDuplicateGlobalComponent(Type componentType)
 	{
 		if (_pendingGlobalComponents.TryGetValue(componentType, out var existing))
 			throw new InvalidOperationException(
@@ -303,12 +290,12 @@ public static class BlueprintManager
 		return null;
 	}
 
-	private static void ThrowIfSealed()
+	private void ThrowIfSealed()
 	{
 		if (IsSealed) throw new InvalidOperationException("Blueprint manager is already sealed.");
 	}
 
-	private static void ThrowIfNotSealed()
+	private void ThrowIfNotSealed()
 	{
 		if (!IsSealed) throw new InvalidOperationException("Blueprint manager is not sealed yet.");
 	}

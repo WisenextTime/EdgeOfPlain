@@ -24,6 +24,7 @@ public partial class MainViewModel : ViewModelBase
     private const double MinUiScale = 0.8;
     private const double MaxUiScale = 1.5;
 
+    private readonly EditorSession? _session;
     private readonly IMapFilePicker? _filePicker;
     private readonly IUnsavedChangesPrompt? _unsavedChangesPrompt;
     private readonly AppSettings _settings;
@@ -35,10 +36,12 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public MainViewModel(
+        EditorSession session,
         IMapFilePicker filePicker,
         AppSettings? settings = null,
         IUnsavedChangesPrompt? unsavedChangesPrompt = null)
     {
+        _session = session;
         _filePicker = filePicker;
         _unsavedChangesPrompt = unsavedChangesPrompt;
         _settings = settings ?? AppSettings.Load();
@@ -106,13 +109,18 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (_session is null)
+        {
+            return;
+        }
+
         var document = MapDocument.CreateEmpty(DefaultMapSize, DefaultMapSize);
 
-        foreach (var id in TilesetLibrary.ListIds().Take(4))
+        foreach (var id in TilesetLibrary.ListIds(_session).Take(4))
         {
             try
             {
-                document.Tilesets.Add(TilesetLibrary.Load(id));
+                document.Tilesets.Add(TilesetLibrary.Load(_session, id));
             }
             catch (Exception exception)
             {
@@ -210,9 +218,14 @@ public partial class MainViewModel : ViewModelBase
     {
         await Task.CompletedTask;
 
+        if (_session is null)
+        {
+            return;
+        }
+
         try
         {
-            var document = MapFileService.Load(path);
+            var document = MapFileService.Load(_session, path);
             OpenDocument(document);
             AddRecentMap(path);
             StatusMessage = LocalizationService.Format(
@@ -387,7 +400,7 @@ public partial class MainViewModel : ViewModelBase
             Editor.Saved -= OnEditorSaved;
         }
 
-        Editor = new MapEditorViewModel(document, _filePicker)
+        Editor = new MapEditorViewModel(_session!, document, _filePicker)
         {
             UiScale = UiScale,
         };

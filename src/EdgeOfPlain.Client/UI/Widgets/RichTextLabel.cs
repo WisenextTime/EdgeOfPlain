@@ -2,12 +2,11 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
-using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets;
 
-public sealed class RichTextLabel() : UiElement, IUiXmlElement
+public sealed class RichTextLabel() : UiElement
 {
 	public RichTextLabel(string text) : this()
 	{
@@ -27,6 +26,8 @@ public sealed class RichTextLabel() : UiElement, IUiXmlElement
 	public TextAlignment TextAlignment { get; set; } = TextAlignment.Left;
 
 	public float? LineSpacing { get; set; }
+
+	public IconCatalog? Icons { get; set; }
 
 	private ISpriteBatch? _batch;
 	private RichTextLayout? _layout;
@@ -53,33 +54,6 @@ public sealed class RichTextLabel() : UiElement, IUiXmlElement
 
 	protected override Vector2? GetContentSize(ISpriteBatch batch) => GetLayout(batch).Size;
 
-	bool IUiXmlElement.TrySetXmlAttribute(string name, string value, in UiXmlContext context)
-	{
-		switch (name.ToLowerInvariant())
-		{
-			case "fontsize":
-				TextSize = UiXmlParsers.ParseInt(value, name);
-				return true;
-			case "color":
-				DefaultColor = UiXmlParsers.ParseColor(value, name);
-				return true;
-			case "textalign":
-				TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
-				return true;
-			case "linespacing":
-				LineSpacing = UiXmlParsers.ParseFloat(value, name);
-				return true;
-			default:
-				return false;
-		}
-	}
-
-	bool IUiXmlElement.TrySetXmlInnerText(string text, in UiXmlContext context)
-	{
-		Text = UiXmlParsers.ResolveText(text);
-		return true;
-	}
-
 	protected override void OnDraw(ISpriteBatch batch)
 	{
 		var layout = GetLayout(batch);
@@ -104,7 +78,7 @@ public sealed class RichTextLabel() : UiElement, IUiXmlElement
 				Layer = layer,
 				Scale = Vector2.One * TextSize / 12,
 			};
-			if (IconManager.TryGetIcon(image.Id, out var icon))
+			if (Icons is { } icons && icons.TryGetIcon(image.Id, out var icon))
 				draw.Texture = icon;
 			else
 			{

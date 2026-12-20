@@ -2,21 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using FixedMathSharp;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
 
-public sealed class GameMapTests : IDisposable
+public sealed class GameMapTests
 {
+	private readonly GameContent _content = GameContent.CreateDefault();
+
 	public GameMapTests()
 	{
-		ContentStore.Reset();
-		ContentStore.Add(new TerrainDef("ground") { SourceMod = TestMods.Base, Passage = PassageMask.Ground, MoveCost = 1 });
+		_content.Store.Add(new TerrainDef("ground") { SourceMod = TestMods.Base, Passage = PassageMask.Ground, MoveCost = 1 });
 	}
-
-	public void Dispose() => ContentStore.Reset();
 
 	[Fact]
 	public void BuildResolvesTilesetUvAndTileData()
@@ -32,7 +32,7 @@ public sealed class GameMapTests : IDisposable
 		map.Tiles[1, 0] = 7;
 		map.Tiles[2, 1] = 10;
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.Equal(32, GameMap.TileSize);
 		Assert.Equal(new RectangleF(0f, 0f, 96f, 64f), gameMap.Bounds);
@@ -61,7 +61,7 @@ public sealed class GameMapTests : IDisposable
 		var map = new Map(65, 33);
 		map.Tilesets.Add(new TileSetData { TileSet = "chunk", FirstGid = 1 });
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.Equal(6, gameMap.Chunks.Count);
 
@@ -88,7 +88,7 @@ public sealed class GameMapTests : IDisposable
 		var map = new Map(4, 4);
 		map.Tilesets.Add(new TileSetData { TileSet = "coords", FirstGid = 1 });
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.Equal(new Vector2d((Fixed64)64, (Fixed64)96), gameMap.TileToWorld(2, 3));
 		Assert.Equal(new Vector2d((Fixed64)80, (Fixed64)112), gameMap.TileCenter(2, 3));
@@ -107,7 +107,7 @@ public sealed class GameMapTests : IDisposable
 		map.Tilesets.Add(new TileSetData { TileSet = "passability", FirstGid = 1 });
 		map.Tiles[0, 0] = 1;
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.True(gameMap.IsPassable(0, 0, PassageMask.Water));
 		Assert.False(gameMap.IsPassable(0, 0, PassageMask.Ground));
@@ -123,14 +123,14 @@ public sealed class GameMapTests : IDisposable
 		var tileset = RegisterTileset("renderers", 64, 64);
 		tileset.TileData["0"] = new TileData { Renderer = "grass" };
 		tileset.TileData["1"] = new TileData { Renderer = "water" };
-		ContentStore.Add(new TileRendererDef("grass") { SourceMod = TestMods.Base, ShaderPath = "shaders/grass" });
-		ContentStore.Add(new TileRendererDef("water") { SourceMod = TestMods.Base, ShaderPath = "shaders/water" });
+		_content.Store.Add(new TileRendererDef("grass") { SourceMod = TestMods.Base, ShaderPath = "shaders/grass" });
+		_content.Store.Add(new TileRendererDef("water") { SourceMod = TestMods.Base, ShaderPath = "shaders/water" });
 
 		var map = new Map(1, 1);
 		map.Tilesets.Add(new TileSetData { TileSet = "renderers", FirstGid = 1 });
 		map.Tiles[0, 0] = 1;
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.Equal(2, gameMap.Renderers.Count);
 		Assert.Equal("grass", gameMap.Renderers[0].Id);
@@ -147,7 +147,7 @@ public sealed class GameMapTests : IDisposable
 		map.Tilesets.Add(new TileSetData { TileSet = "missing-renderer", FirstGid = 1 });
 		map.Tiles[0, 0] = 1;
 
-		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map));
+		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map, _content));
 	}
 
 	[Fact]
@@ -158,7 +158,7 @@ public sealed class GameMapTests : IDisposable
 		var map = new Map(1, 1);
 		map.Tilesets.Add(new TileSetData { TileSet = "empty", FirstGid = 1 });
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 		var tile = gameMap.GetTile(0, 0);
 
 		Assert.True(tile.IsEmpty);
@@ -175,7 +175,7 @@ public sealed class GameMapTests : IDisposable
 		var map = new Map(1, 1);
 		map.Tilesets.Add(new TileSetData { TileSet = "zero-gid", FirstGid = Map.EmptyGid });
 
-		var exception = Assert.Throws<InvalidOperationException>(() => GameMap.Build(map));
+		var exception = Assert.Throws<InvalidOperationException>(() => GameMap.Build(map, _content));
 		Assert.Contains("reserved for empty tiles", exception.Message);
 	}
 
@@ -185,14 +185,14 @@ public sealed class GameMapTests : IDisposable
 		var map = new Map(1, 1);
 		map.Tilesets.Add(new TileSetData { TileSet = "missing", FirstGid = 1 });
 
-		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map));
+		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map, _content));
 	}
 
 	[Fact]
 	public void NonEmptyTileWithoutTilesetThrows()
 	{
 		var map = new Map(1, 1) { Tiles = { [0, 0] = 1 } };
-		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map));
+		Assert.Throws<InvalidOperationException>(() => GameMap.Build(map, _content));
 	}
 
 	[Fact]
@@ -206,7 +206,7 @@ public sealed class GameMapTests : IDisposable
 		map.Tilesets.Add(new TileSetData { TileSet = "large", FirstGid = 2 });
 		map.Tiles[0, 0] = 2;
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 
 		Assert.Equal(32, GameMap.TileSize);
 		Assert.Equal(new RectangleF(0f, 0f, 64f, 64f), gameMap.Bounds);
@@ -235,7 +235,7 @@ public sealed class GameMapTests : IDisposable
 			map.Tiles[x, y] = 1;
 		}
 
-		var gameMap = GameMap.Build(map);
+		var gameMap = GameMap.Build(map, _content);
 		var localIds = new HashSet<int>();
 
 		for (var y = 0; y < gameMap.Height; y++)
@@ -252,7 +252,7 @@ public sealed class GameMapTests : IDisposable
 		Assert.True(localIds.Count > 1);
 	}
 
-	private static TilesetDef RegisterTileset(string id, int width, int height, int tileWidth = 16, int tileHeight = 16)
+	private TilesetDef RegisterTileset(string id, int width, int height, int tileWidth = 16, int tileHeight = 16)
 	{
 		var definition = new TilesetDef(id)
 		{
@@ -262,13 +262,13 @@ public sealed class GameMapTests : IDisposable
 			TileWidth = tileWidth,
 			TileHeight = tileHeight,
 		};
-		ContentStore.Add(definition);
+		_content.Store.Add(definition);
 		return definition;
 	}
 
-	private static void RegisterTerrain(string id, PassageMask passage, int moveCost = 1)
+	private void RegisterTerrain(string id, PassageMask passage, int moveCost = 1)
 	{
-		if (ContentStore.Get<TerrainDef>(id) is { } existing)
+		if (_content.Store.Get<TerrainDef>(id) is { } existing)
 		{
 			existing.Passage = passage;
 			existing.MoveCost = moveCost;
@@ -281,6 +281,6 @@ public sealed class GameMapTests : IDisposable
 			Passage = passage,
 			MoveCost = moveCost,
 		};
-		ContentStore.Add(definition);
+		_content.Store.Add(definition);
 	}
 }

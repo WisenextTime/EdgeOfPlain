@@ -1,19 +1,14 @@
 using System;
-using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Worlds;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
 
-public sealed class FlowFieldTests : IDisposable
+public sealed class FlowFieldTests
 {
-	public FlowFieldTests() => ContentStore.Reset();
-
-	public void Dispose() => ContentStore.Reset();
-
 	[Fact]
 	public void OpenFieldReachesGoalFromEveryTile()
 	{
@@ -110,11 +105,12 @@ public sealed class FlowFieldTests : IDisposable
 	[Fact]
 	public void OccupancyBlocksGroundButAirPasses()
 	{
-		var map = PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind);
-		using var world = World.Create();
-		var pathfinding = WorldPathfinding.Create(world, map);
+		var content = GameContent.CreateDefault();
+		var map = PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind, content);
+		using var gameWorld = new GameWorld(map, content);
+		var pathfinding = gameWorld.Pathfinding;
 
-		var building = new EntityHandle(world.Create());
+		var building = new EntityHandle(gameWorld.World.Create());
 		pathfinding.Occupancy.Add(building, new Footprint(0, 0, 0, 0), 2, 2, map);
 
 		var cost = (int x, int y, PassageMask mask) => pathfinding.Cost(x, y, mask);

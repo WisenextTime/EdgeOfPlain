@@ -59,7 +59,7 @@ public sealed class TriggerValueConverter : TomlConverter<TriggerValue>
 		{
 			TomlTokenType.Boolean => TriggerValue.FromBool(reader.GetBoolean()),
 			TomlTokenType.Integer => TriggerValue.FromInt(reader.GetInt64()),
-			_ => throw reader.CreateException(BundlersManager.GetMessage("error-trigger-variable-value-invalid")),
+			_ => throw reader.CreateException(LocalizationStore.DefaultFallback.GetMessage("error-trigger-variable-value-invalid")),
 		};
 	}
 

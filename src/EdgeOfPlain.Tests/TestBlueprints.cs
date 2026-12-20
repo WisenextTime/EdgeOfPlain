@@ -1,26 +1,31 @@
-using EdgeOfPlain.Core.Content.TraitBinders;
-using EdgeOfPlain.Core.Content.Turrets;
+using EdgeOfPlain.Content.Base.TraitBinders;
+using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Game.Blueprints;
+using EdgeOfPlain.Core.Game;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Tests;
 
 internal static class TestBlueprints
 {
-	public static void Reset()
+	public static GameContent CreateAndSeal()
 	{
-		ContentStore.Reset();
-		BlueprintManager.Reset();
+		var content = GameContent.CreateDefault();
+		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
+		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
+		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles), "test");
+		content.Blueprints.Seal();
+		return content;
 	}
 
-	public static void ResetAndSeal()
+	public static void StageAndSeal(GameContent content)
 	{
-		Reset();
-		BlueprintManager.StageBinder(new MovementTraitBinder(), "test");
-		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
-		BlueprintManager.StageBinder(new TurretsTraitBinder(), "test");
-		BlueprintManager.Seal();
+		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
+		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
+		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles), "test");
+		content.Blueprints.Seal();
 	}
 
 	public static EntityDef Unit(

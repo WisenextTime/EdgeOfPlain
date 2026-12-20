@@ -4,16 +4,15 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Threading;
-using Arch.Core;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Net;
-using EdgeOfPlain.Core.Net.Ai;
-using EdgeOfPlain.Core.Net.Client;
-using EdgeOfPlain.Core.Net.Server;
+using EdgeOfPlain.Net;
+using EdgeOfPlain.Net.Ai;
+using EdgeOfPlain.Net.Client;
+using EdgeOfPlain.Net.Server;
 using FixedMathSharp;
-using LiteNetLib.Utils;
 using Xunit;
 
 // ReSharper disable AccessToDisposedClosure
@@ -21,34 +20,32 @@ using Xunit;
 namespace EdgeOfPlain.Tests;
 
 [Collection("ComponentManager")]
-public sealed class NetTurnTests : IDisposable
+public sealed class NetTurnTests
 {
 	private static readonly string _checksum = new('A', 64);
+	private readonly GameContent _content = GameContent.CreateDefault();
 
 	public NetTurnTests()
 	{
-		CommandRegistry.Reset();
-		CommandRegistry.RegisterApplier(new BytesApplier());
-		CommandRegistry.Seal();
+		_content.Commands.RegisterApplier(new BytesApplier());
+		_content.Commands.Seal();
 	}
 
-	public void Dispose() => CommandRegistry.Reset();
-
-	private struct BytesCommand : ICommand, INetSerializable
+	private struct BytesCommand : INetworkCommand
 	{
 		public byte[] Data;
-		public void Serialize(NetDataWriter writer) => writer.Put(Data);
-		public void Deserialize(NetDataReader reader) => Data = reader.GetRemainingBytes();
+		public void Serialize(CommandWriter writer) => writer.WriteRawBytes(Data);
+		public void Deserialize(CommandReader reader) => Data = reader.ReadRemainingBytes();
 	}
 
 	private sealed class BytesApplier : ICommandApplier<BytesCommand>
 	{
-		public void Apply(World world, in BytesCommand command) { }
+		public void Apply(GameWorld world, in BytesCommand command) { }
 	}
 
-	private static byte[] Encode(params byte[] bytes)
+	private byte[] Encode(params byte[] bytes)
 	{
-		var input = new NetworkCommandInput();
+		var input = new NetworkCommandInput(_content);
 		input.Add(new BytesCommand { Data = bytes });
 		return input.Flush(ushort.MaxValue);
 	}
@@ -56,10 +53,10 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void ServerBroadcastsTimerDrivenFramesAndFillsMissingSubmissions()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
 		var port = server.LocalPort;
-		using var first = new ClientNetNode("127.0.0.1", port, _checksum, "Alice");
-		using var second = new ClientNetNode("127.0.0.1", port, _checksum, "Bob");
+		using var first = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Alice");
+		using var second = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Bob");
 
 		PumpUntil(() => server.PlayerCount == 2 && first.PlayerId is not null && second.PlayerId is not null,
 			server, first, second);
@@ -72,8 +69,8 @@ public sealed class NetTurnTests : IDisposable
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => first.PendingMap is not null && second.PendingMap is not null, server, first, second);
 		Assert.False(server.IsStarted);
-		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value));
-		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value));
+		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content);
+		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content);
 		first.MarkWorldReady(firstWorld);
 		PumpFor(TimeSpan.FromMilliseconds(50), server, first, second);
 		Assert.False(server.IsStarted);
@@ -96,7 +93,7 @@ public sealed class NetTurnTests : IDisposable
 		Assert.Equal(a.Players[1].Payload, b.Players[1].Payload);
 		Assert.Throws<ArgumentOutOfRangeException>(() => first.Submit(1, [9]));
 
-		first.Submit(2, new NetworkCommandInput());
+		first.Submit(2, new NetworkCommandInput(_content));
 		second.Submit(2, Encode(4, 5));
 		PumpUntil(() => first.AvailableFrames == 1 && second.AvailableFrames == 1, server, first, second);
 		Assert.True(first.TryDequeueFrame(out var next));
@@ -109,16 +106,16 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void RejectsMismatchedChecksumAndDuplicatePlayerName()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
 		var port = server.LocalPort;
-		using var wrong = new ClientNetNode("127.0.0.1", port, new string('B', 64), "Alice");
+		using var wrong = new ClientNetNode(_content, "127.0.0.1", port, new string('B', 64), "Alice");
 		PumpUntil(() => wrong.RejectionReason is not null, server, wrong);
 		Assert.Equal("Mod checksum mismatch", wrong.RejectionReason);
 		Assert.Equal(0, server.PlayerCount);
 
-		using var first = new ClientNetNode("127.0.0.1", port, _checksum, "Alice");
+		using var first = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Alice");
 		PumpUntil(() => first.PlayerId is not null, server, first);
-		using var duplicate = new ClientNetNode("127.0.0.1", port, _checksum, "Alice");
+		using var duplicate = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Alice");
 		PumpUntil(() => duplicate.RejectionReason is not null, server, first, duplicate);
 		Assert.Equal("Invalid or duplicate player name", duplicate.RejectionReason);
 		Assert.Single(server.Room.Players);
@@ -127,17 +124,17 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void DisconnectKeepsOtherPlayersInTheRoom()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
 		var port = server.LocalPort;
-		using var first = new ClientNetNode("127.0.0.1", port, _checksum, "Alice");
-		using var second = new ClientNetNode("127.0.0.1", port, _checksum, "Bob");
+		using var first = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Alice");
+		using var second = new ClientNetNode(_content, "127.0.0.1", port, _checksum, "Bob");
 
 		PumpUntil(() => server.PlayerCount == 2 && first.PlayerId is not null && second.PlayerId is not null,
 			server, first, second);
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => first.PendingMap is not null && second.PendingMap is not null, server, first, second);
-		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value));
-		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value));
+		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content);
+		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content);
 		first.MarkWorldReady(firstWorld);
 		second.MarkWorldReady(secondWorld);
 		PumpUntil(() => first.IsStarted && second.IsStarted, server, first, second);
@@ -164,14 +161,14 @@ public sealed class NetTurnTests : IDisposable
 			MaxPlayerNameLength = 40,
 		};
 		var transport = new NetworkOptions { ConnectRetryDelayMs = 100, MaxConnectAttempts = 20 };
-		using var server = new ServerNetNode(0, options, _checksum, transport);
+		using var server = new ServerNetNode(_content, 0, options, _checksum, transport);
 		Assert.InRange(server.LocalPort, 1, IPEndPoint.MaxPort);
 		var clients = new List<ClientNetNode>();
 		var worlds = new List<GameWorld>();
 		try
 		{
 			for (var i = 0; i < options.MaxPlayers; i++)
-				clients.Add(new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum,
+				clients.Add(new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum,
 					new string('玩', options.MaxPlayerNameLength - 2) + i.ToString("D2"), transport));
 			var nodes = clients.ToArray();
 			PumpUntil(() => clients.All(client => client.Room.Players.Count == options.MaxPlayers), server, nodes);
@@ -186,7 +183,7 @@ public sealed class NetTurnTests : IDisposable
 			PumpUntil(() => clients.All(client => client.PendingMap is not null), server, nodes);
 			foreach (var client in clients)
 			{
-				var world = new GameWorld(GameMap.Build(client.PendingMap!.Value));
+				var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
 				worlds.Add(world);
 				client.MarkWorldReady(world);
 			}
@@ -222,13 +219,13 @@ public sealed class NetTurnTests : IDisposable
 	public void CustomNameAndMapLimitsAreEnforcedWithoutChangingRoomState()
 	{
 		var options = new BattleRoomOptions { MaxPlayerNameLength = 4, MaxMapBytes = 1 };
-		using var server = new ServerNetNode(0, options, _checksum);
-		using var invalid = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, options, _checksum);
+		using var invalid = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
 		PumpUntil(() => invalid.Rejection != ConnectionRejection.None, server, invalid);
 		Assert.Equal(ConnectionRejection.InvalidPlayerName, invalid.Rejection);
 		Assert.Equal(0, server.PlayerCount);
 
-		using var client = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Bob");
+		using var client = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Bob");
 		PumpUntil(() => client.PlayerId is not null, server, client);
 		Assert.Throws<ArgumentOutOfRangeException>(() => server.StartMatch(new Map(1, 1)));
 		Assert.Equal(BattleRoomState.Lobby, server.Room.State);
@@ -238,17 +235,17 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void FullAndLoadingRoomsReturnTypedRejections()
 	{
-		using var server = new ServerNetNode(0, 1, _checksum);
-		using var first = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, 1, _checksum);
+		using var first = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
 		PumpUntil(() => first.PlayerId is not null, server, first);
-		using var extra = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Bob");
+		using var extra = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Bob");
 		PumpUntil(() => extra.Rejection != ConnectionRejection.None, server, first, extra);
 		Assert.Equal(ConnectionRejection.RoomFull, extra.Rejection);
 		Assert.Null(extra.PlayerId);
 		Assert.Single(server.Room.Players);
 
 		server.StartMatch(new Map(1, 1));
-		using var late = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Carol");
+		using var late = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Carol");
 		PumpUntil(() => late.Rejection != ConnectionRejection.None, server, first, late);
 		Assert.Equal(ConnectionRejection.RoomNotJoinable, late.Rejection);
 		Assert.Single(server.Room.Players);
@@ -258,18 +255,18 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void NewMatchAfterDisconnectStartsFromTheFirstTick()
 	{
-		using var server = new ServerNetNode(0, 1, _checksum);
+		using var server = new ServerNetNode(_content, 0, 1, _checksum);
 		for (var match = 0; match < 2; match++)
 		{
-			using var client = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
+			using var client = new ClientNetNode(_content, IPAddress.Loopback.ToString(), server.LocalPort, _checksum, "Alice");
 			PumpUntil(() => client.PlayerId is not null, server, client);
 			Assert.Equal(0, client.PlayerId);
 			server.StartMatch(new Map(1, 1));
 			PumpUntil(() => client.PendingMap is not null, server, client);
-			using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value));
+			using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
 			client.MarkWorldReady(world);
 			PumpUntil(() => client.IsStarted, server, client);
-			client.Submit(1, new NetworkCommandInput());
+			client.Submit(1, new NetworkCommandInput(_content));
 			PumpUntil(() => client.AvailableFrames == 1, server, client);
 			Assert.Equal(2, server.NextTick);
 			// ReSharper disable once DisposeOnUsingVariable
@@ -286,8 +283,8 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void AdministratorDrivesAiSlotsThroughTheirOwnSubmissions()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
-		using var admin = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
+		using var admin = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Alice");
 		PumpUntil(() => admin.Room.Players.Count == 1, server, admin);
 		Assert.Equal(admin.PlayerId, admin.Room.AdministratorId);
 		Assert.Equal("\0\0"u8.ToArray(), EmptyAiClient.Instance.BuildCommands(1));
@@ -299,7 +296,7 @@ public sealed class NetTurnTests : IDisposable
 
 		server.StartMatch(new Map(1, 1));
 		PumpUntil(() => admin.PendingMap is not null, server, admin);
-		using var world = new GameWorld(GameMap.Build(admin.PendingMap!.Value));
+		using var world = new GameWorld(GameMap.Build(admin.PendingMap!.Value, _content), _content);
 		admin.MarkWorldReady(world);
 		PumpUntil(() => admin.IsStarted, server, admin);
 
@@ -318,12 +315,12 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void BindGameCoreSeedsPlayerTeamsFromTheRoster()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
-		using var first = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Alice");
-		using var second = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Bob");
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
+		using var first = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Alice");
+		using var second = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Bob");
 		PumpUntil(() => first.Room.Players.Count == 2 && second.Room.Players.Count == 2, server, first, second);
 
-		using var core = new GameCore();
+		using var core = new GameCore(_content);
 		first.BindGameCore(core, Fixed64.One / 10);
 
 		foreach (var player in first.Room.Players)
@@ -334,8 +331,8 @@ public sealed class NetTurnTests : IDisposable
 	[Fact]
 	public void MapCacheSuppliesMapsWithoutTransfer()
 	{
-		using var server = new ServerNetNode(0, checksum: _checksum);
-		using var client = new ClientNetNode("127.0.0.1", server.LocalPort, _checksum, "Alice");
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
+		using var client = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Alice");
 		client.MapCache = new StubMapCache(new Map(3, 2));
 		PumpUntil(() => client.PlayerId is not null, server, client);
 		server.StartMatch(new Map(1, 1));

@@ -2,6 +2,7 @@ using System;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Mods;
 using Xunit;
@@ -35,40 +36,40 @@ public sealed class TraitBinderTests
 	[Fact]
 	public void AddTraitBinderStagesUntilSeal()
 	{
-		TestBlueprints.Reset();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var context = new ModContext(new FakeMod("moda"), content);
 		context.AddTraitBinder(new MarkerBinder());
 
-		Assert.Equal(1, BlueprintManager.PendingCount);
-		Assert.False(BlueprintManager.IsSealed);
+		Assert.Equal(1, content.Blueprints.PendingCount);
+		Assert.False(content.Blueprints.IsSealed);
 
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 
-		Assert.Equal(0, BlueprintManager.PendingCount);
-		Assert.Equal(1, BlueprintManager.BinderCount);
+		Assert.Equal(0, content.Blueprints.PendingCount);
+		Assert.Equal(1, content.Blueprints.BinderCount);
 	}
 
 	[Fact]
 	public void ReturningAContextRemovesItsBinder()
 	{
-		TestBlueprints.Reset();
-		var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		var context = new ModContext(new FakeMod("moda"), content);
 		context.AddTraitBinder(new MarkerBinder());
 
 		context.Return();
 
-		Assert.Equal(0, BlueprintManager.PendingCount);
-		BlueprintManager.Seal();
-		Assert.Equal(0, BlueprintManager.BinderCount);
+		Assert.Equal(0, content.Blueprints.PendingCount);
+		content.Blueprints.Seal();
+		Assert.Equal(0, content.Blueprints.BinderCount);
 	}
 
 	[Fact]
 	public void DuplicateBinderNamesTheOwningMod()
 	{
-		TestBlueprints.Reset();
-		using var first = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		using var first = new ModContext(new FakeMod("moda"), content);
 		first.AddTraitBinder(new MarkerBinder());
-		using var second = new ModContext(new FakeMod("modb"));
+		using var second = new ModContext(new FakeMod("modb"), content);
 
 		var exception = Assert.Throws<InvalidOperationException>(
 			() => second.AddTraitBinder(new MarkerBinder()));
@@ -79,9 +80,9 @@ public sealed class TraitBinderTests
 	[Fact]
 	public void SealedRegistryRejectsTraitBinders()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.Seal();
-		using var context = new ModContext(new FakeMod("moda"));
+		var content = GameContent.CreateDefault();
+		content.Blueprints.Seal();
+		using var context = new ModContext(new FakeMod("moda"), content);
 
 		Assert.Throws<InvalidOperationException>(() => context.AddTraitBinder(new MarkerBinder()));
 	}
@@ -89,13 +90,13 @@ public sealed class TraitBinderTests
 	[Fact]
 	public void BinderContributionIsAppliedWhenBlueprintIsCreated()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.StageBinder(new MarkerBinder(), "test");
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.StageBinder(new MarkerBinder(), "test");
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = new EntityDef("marked") { Traits = [new TestTrait { Bonus = 9 }] };
 
-		var entity = BlueprintManager.Create(world, definition);
+		var entity = content.Blueprints.Create(world, definition);
 
 		Assert.Equal(9, entity.Get<MarkerComponent>().Value);
 	}
@@ -103,11 +104,11 @@ public sealed class TraitBinderTests
 	[Fact]
 	public void MissingBinderIsReportedWhenTheBlueprintIsBuilt()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = new EntityDef("unbound") { Traits = [new TestTrait()] };
 
-		Assert.Throws<InvalidOperationException>(() => BlueprintManager.Create(world, definition));
+		Assert.Throws<InvalidOperationException>(() => content.Blueprints.Create(world, definition));
 	}
 }

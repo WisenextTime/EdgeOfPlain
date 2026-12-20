@@ -1,18 +1,11 @@
-using System;
 using Arch.Core;
-using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Worlds;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
 
-public sealed class OccupancyGridTests : IDisposable
+public sealed class OccupancyGridTests
 {
-	public OccupancyGridTests() => ContentStore.Reset();
-
-	public void Dispose() => ContentStore.Reset();
-
 	[Fact]
 	public void DefaultFootprintOccupiesOnlyBuildingTile()
 	{

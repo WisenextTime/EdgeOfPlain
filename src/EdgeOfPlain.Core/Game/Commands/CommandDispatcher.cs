@@ -1,21 +1,21 @@
 using System;
 using System.Collections.Generic;
-using Arch.Core;
 using EdgeOfPlain.Core.Framework.Logging;
+using EdgeOfPlain.Core.Game.Worlds;
 using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Game.Commands;
 
 public interface ICommandApplier<TCommand> where TCommand : struct, ICommand
 {
-	void Apply(World world, in TCommand command);
+	void Apply(GameWorld world, in TCommand command);
 }
 
 public sealed class CommandDispatcher(CommandBus bus)
 {
 	private const int MaxPasses = 8;
 
-	private readonly Dictionary<Type, Action<World, CommandBus>> _appliers = new();
+	private readonly Dictionary<Type, Action<GameWorld, CommandBus>> _appliers = new();
 	private readonly List<Type> _types = [];
 
 	public void Register<TCommand>(ICommandApplier<TCommand> applier) where TCommand : struct, ICommand
@@ -35,7 +35,7 @@ public sealed class CommandDispatcher(CommandBus bus)
 		};
 	}
 
-	public int ApplyAll(World world)
+	public int ApplyAll(GameWorld world)
 	{
 		var applied = 0;
 
@@ -53,7 +53,7 @@ public sealed class CommandDispatcher(CommandBus bus)
 					applied += bus.CountType(type);
 					apply(world, bus);
 				}
-				else if (CommandRegistry.FindApplier(type) is { } entry)
+				else if (world.Content.Commands.FindApplier(type) is { } entry)
 				{
 					applied += bus.CountType(type);
 					entry.Apply(world, bus);

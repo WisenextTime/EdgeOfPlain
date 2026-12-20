@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
@@ -51,8 +52,9 @@ public sealed class TerrainDefMoveCostTests
 	[Fact]
 	public void MoveCostsRoundTripsThroughToml()
 	{
-		RegistryProbes.Ensure(typeof(TerrainDef));
-		ContentSerializer.ResetOptions();
+		var schema = new SchemaRegistry().RegisterDefaultConverters();
+		RegistryProbes.Ensure(schema, typeof(TerrainDef));
+		schema.Refresh();
 
 		var terrain = new TerrainDef("t")
 		{
@@ -62,8 +64,8 @@ public sealed class TerrainDefMoveCostTests
 			MoveCosts = new Dictionary<string, int> { ["Air"] = 2 },
 		};
 
-		var toml = ContentSerializer.Serialize(terrain);
-		var restored = Assert.IsType<TerrainDef>(ContentSerializer.Deserialize<ContentDef>(toml));
+		var toml = ContentSerializer.Serialize(terrain, schema);
+		var restored = Assert.IsType<TerrainDef>(ContentSerializer.Deserialize<ContentDef>(toml, schema));
 
 		Assert.Equal(2, restored.GetMoveCost(PassageMask.Air));
 		Assert.Equal(1, restored.GetMoveCost(PassageMask.Ground));

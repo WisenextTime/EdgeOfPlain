@@ -1,10 +1,10 @@
 using System;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Text;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Mods.Loading;
 using Zio;
 using Zio.FileSystems;
 
@@ -12,10 +12,22 @@ using Zio.FileSystems;
 
 namespace EdgeOfPlain.Tests;
 
-internal static class TestModuleInitializer
+internal static class TestContent
 {
-	[ModuleInitializer]
-	internal static void Initialize() => CoreBootstrap.RegisterDefaultTomlConverters();
+	public static GameContent CreateDefault() => GameContent.CreateDefault();
+
+	public static EngineSession CreateBaseSession(bool sealContent = true)
+		=> EngineHost.Load(new EngineHostOptions
+		{
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			SealContent = sealContent,
+			SealAssets = false,
+			ComputeChecksum = false,
+		});
+
+	public static GameContent CreateBase(bool sealContent = true)
+		=> CreateBaseSession(sealContent).Content;
 }
 
 internal sealed class TempDirectory : IDisposable
@@ -55,9 +67,9 @@ internal sealed class GameIoScope : IDisposable
 {
 	public GameIoScope(bool mountAssets = true)
 	{
-		FileIO.Reset();
-		FileIO.Initialize(Data.Path, Mods.Path);
-		if (mountAssets) FileIO.Mount(FileIO.Assets, Assets);
+		Files = new FileMountTable(Data.Path, Mods.Path);
+		if (mountAssets) Files.Mount(FileMountTable.Assets, Assets);
+		Reader = new AssetReader(Files.Root);
 	}
 
 	public TempDirectory Data { get; } = new();
@@ -66,13 +78,17 @@ internal sealed class GameIoScope : IDisposable
 
 	public MemoryFileSystem Assets { get; } = new();
 
-	public IFileSystem Root => FileIO.Root;
+	public FileMountTable Files { get; }
 
-	public UPath this[string assetPath] => FileIO.Assets / assetPath.TrimStart('/');
+	public AssetReader Reader { get; }
+
+	public IFileSystem Root => Files.Root;
+
+	public UPath this[string assetPath] => FileMountTable.Assets / assetPath.TrimStart('/');
 
 	public void Dispose()
 	{
-		FileIO.Reset();
+		Files.Dispose();
 		Assets.Dispose();
 		Data.Dispose();
 		Mods.Dispose();
@@ -126,8 +142,8 @@ internal static class TestIcons
 		height = 12
 		""";
 
-	public static void RegisterResourceOperator()
-		=> AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
+	public static void RegisterResourceOperator(AssetReader assets)
+		=> assets.TryRegister(TextureAtlasOperatorBuilder.Build);
 }
 
 internal static class TestPath

@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Numerics;
-using SFML.Graphics;
 using Zio;
 
 namespace EdgeOfPlain.Client.Resource.Textures;
@@ -41,8 +40,6 @@ public sealed class TextureData
 	public RectangleF Uv { get; }
 
 	public Vector2 Size => new(Source.Width, Source.Height);
-
-	public Texture Texture => ClientAssetsManager.Get<Texture>(TexturePath);
 
 	public static UPath MakeKey(UPath texturePath, string spriteId)
 	{

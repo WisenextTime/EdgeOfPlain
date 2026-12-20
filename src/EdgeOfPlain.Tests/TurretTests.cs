@@ -4,13 +4,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
-using EdgeOfPlain.Core.Content.Systems;
-using EdgeOfPlain.Core.Content.Turrets;
-using EdgeOfPlain.Core.Content.Turrets.Components;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Systems;
+using EdgeOfPlain.Content.Base.Turrets;
+using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Turrets;
+using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
@@ -24,23 +25,21 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class TurretTests
 {
-	public TurretTests()
-	{
-		TestBlueprints.ResetAndSeal();
-	}
+	private readonly GameContent _content = TestBlueprints.CreateAndSeal();
+
+	private ProjectileCatalog Projectiles => _content.GetOrAddExtension(static () => new ProjectileCatalog());
 
 	[Fact]
 	public void TurretsTraitWithFlightAndInstantProjectilesDeserializesFromToml()
 	{
-		RegistryProbes.Ensure(typeof(EntityDef));
-		RegistryProbes.Ensure(typeof(TurretsTrait));
-		RegistryProbes.Ensure(typeof(FlightDeliveryDef));
-		RegistryProbes.Ensure(typeof(InstantDeliveryDef));
-		RegistryProbes.Ensure(typeof(PierceProjectileTrait));
-		RegistryProbes.Ensure(typeof(AreaDamageProjectileTrait));
-		TomlynUtils.RegisterConverter(new Fixed64Converter());
-		TomlynUtils.RegisterConverter(new Vector2DConverter());
-		ContentSerializer.ResetOptions();
+		_content.Schema.RegisterType(typeof(EntityDef));
+		_content.Schema.RegisterType(typeof(TurretsTrait));
+		_content.Schema.RegisterType(typeof(FlightDeliveryDef));
+		_content.Schema.RegisterType(typeof(InstantDeliveryDef));
+		_content.Schema.RegisterType(typeof(PierceProjectileTrait));
+		_content.Schema.RegisterType(typeof(AreaDamageProjectileTrait));
+		_content.Schema.RegisterConverter(new Fixed64Converter());
+		_content.Schema.RegisterConverter(new Vector2DConverter());
 
 		var toml = """
 		           type = "entity"
@@ -101,7 +100,7 @@ public sealed class TurretTests
 		           damageFalloff = 0.8
 		           """;
 
-		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml));
+		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, _content.Schema));
 		var trait = Assert.Single(entity.Traits.OfType<TurretsTrait>());
 		Assert.Equal(2, trait.Turrets.Count);
 
@@ -145,7 +144,7 @@ public sealed class TurretTests
 	[Fact]
 	public void SpawnCreatesSplitTurretComponentsAndCompilesProjectileIds()
 	{
-		using var world = World.Create();
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), _content), _content);
 		var def = CreateTurretedUnit("tank",
 			new TurretDef
 			{
@@ -179,12 +178,12 @@ public sealed class TurretTests
 			PreviousRotation = rotation,
 		}) { PlayerId = 3 });
 
-		Assert.Equal(3, world.Size);
+		Assert.Equal(3, world.World.Size);
 
-		var units = UnitRegistry.GetOrCreate(world);
+		var units = world.Units;
 		Assert.Equal(1, units.Count);
 
-		var parent = SingleHost(world);
+		var parent = SingleHost(world.World);
 		Assert.True(units.TryGet(parent, out var parentId));
 		Assert.Equal(2, parent.Get<TurretHostComponent>().Count);
 
@@ -221,7 +220,7 @@ public sealed class TurretTests
 		Assert.Equal((Fixed64)0.2, weapon0.WarmupRemaining);
 		Assert.Equal((Fixed64)1.2, weapon0.DelayTime);
 		Assert.Equal(Fixed64.Zero, weapon0.DelayRemaining);
-		Assert.Equal(30, ProjectileCatalog.Get(weapon0.ProjectileId).Definition.DirectDamage);
+		Assert.Equal(30, Projectiles.Get(weapon0.ProjectileId).Definition.DirectDamage);
 
 		// Slot 1: unarmed turret has ProjectileId == NoneId
 		var aim1 = children[1].Get<TurretAimComponent>();
@@ -246,7 +245,7 @@ public sealed class TurretTests
 	{
 		using var world = World.Create();
 
-		var rocketId = ProjectileCatalog.Register("test:rocket", new ProjectileDef
+		var rocketId = Projectiles.Register("test:rocket", new ProjectileDef
 		{
 			DirectDamage = 50,
 			TargetMask = PassageMask.Ground | PassageMask.Air,
@@ -270,7 +269,7 @@ public sealed class TurretTests
 			],
 		});
 
-		var rocketBp = ProjectileCatalog.Get(rocketId);
+		var rocketBp = Projectiles.Get(rocketId);
 		Assert.False(rocketBp.IsInstant);
 
 		var groundTarget = ProjectileTarget.Ground(new Vector2d((Fixed64)300, (Fixed64)400));
@@ -307,7 +306,7 @@ public sealed class TurretTests
 		Assert.True(area.ExcludeDirectTarget);
 
 		// Instant beam with unlimited pierce
-		var laserId = ProjectileCatalog.Register("test:laser", new ProjectileDef
+		var laserId = Projectiles.Register("test:laser", new ProjectileDef
 		{
 			DirectDamage = 80,
 			Delivery = new InstantDeliveryDef
@@ -321,7 +320,7 @@ public sealed class TurretTests
 			],
 		});
 
-		var laserBp = ProjectileCatalog.Get(laserId);
+		var laserBp = Projectiles.Get(laserId);
 		Assert.True(laserBp.IsInstant);
 		Assert.Throws<InvalidOperationException>(() =>
 			laserBp.CreateFlightEntity(world, Vector2d.Zero, Fixed64.Zero, 0, UnitId.Invalid, ProjectileTarget.None));
@@ -331,12 +330,12 @@ public sealed class TurretTests
 		Assert.Equal(laserId, beam.Value.Get<BeamEffectComponent>().ProjectileId);
 		Assert.Equal((Fixed64)0.2, beam.Value.Get<BeamEffectComponent>().RemainingDuration);
 
-		var noVisualLaserId = ProjectileCatalog.Register("test:instant-silent", new ProjectileDef
+		var noVisualLaserId = Projectiles.Register("test:instant-silent", new ProjectileDef
 		{
 			DirectDamage = 10,
 			Delivery = new InstantDeliveryDef { BeamDuration = Fixed64.Zero },
 		});
-		Assert.Null(ProjectileCatalog.Get(noVisualLaserId).CreateBeamEffect(world, Vector2d.Zero, Vector2d.One));
+		Assert.Null(Projectiles.Get(noVisualLaserId).CreateBeamEffect(world, Vector2d.Zero, Vector2d.One));
 	}
 
 	[Fact]
@@ -382,13 +381,13 @@ public sealed class TurretTests
 	[Fact]
 	public void EmptyTurretsTraitCreatesZeroChildEntities()
 	{
-		using var world = World.Create();
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), _content), _content);
 		var def = CreateTurretedUnit("empty");
 
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
-		Assert.Equal(1, world.Size);
-		var parent = SingleHost(world);
+		Assert.Equal(1, world.World.Size);
+		var parent = SingleHost(world.World);
 		Assert.Equal(0, parent.Get<TurretHostComponent>().Count);
 		Assert.Null(TurretHierarchy.TryGet(world));
 	}
@@ -396,7 +395,7 @@ public sealed class TurretTests
 	[Fact]
 	public void TransformSystemFollowsParentMotionAndSkipsStationaryHosts()
 	{
-		using var world = World.Create();
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), _content), _content);
 		var def = CreateTurretedUnit("tank",
 			new TurretDef { Offset = new Vector2d((Fixed64)10, Fixed64.Zero) });
 
@@ -408,7 +407,7 @@ public sealed class TurretTests
 			PreviousRotation = Fixed64.Zero,
 		}));
 
-		var parent = SingleHost(world);
+		var parent = SingleHost(world.World);
 		var turret = Assert.Single(TurretHierarchy.GetOrCreate(world).GetChildren(world, parent));
 
 		var prevSystem = new PreviousTransformFrameSystem();
@@ -442,13 +441,13 @@ public sealed class TurretTests
 	[Fact]
 	public void TransformSystemSyncsEvenWhenParentTeleportedBeforePreviousTransformFrame()
 	{
-		using var world = World.Create();
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), _content), _content);
 		var def = CreateTurretedUnit("tank",
 			new TurretDef { Offset = new Vector2d((Fixed64)5, Fixed64.Zero) });
 
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
 
-		var parent = SingleHost(world);
+		var parent = SingleHost(world.World);
 		var turret = Assert.Single(TurretHierarchy.GetOrCreate(world).GetChildren(world, parent));
 
 		// Teleport parent BEFORE PreviousTransformFrameSystem runs (e.g., from a command on previous tick).
@@ -468,25 +467,27 @@ public sealed class TurretTests
 	[Fact]
 	public void DeleteParentCascadeDestroysAllChildTurrets()
 	{
-		using var world = World.Create();
+		var content = TestBlueprints.CreateAndSeal();
+		content.Systems.RegisterLifecycleListener(new TurretLifecycleListener());
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), content), content);
 		var def = CreateTurretedUnit("battleship",
 			new TurretDef { Offset = new Vector2d((Fixed64)10, Fixed64.Zero) },
 			new TurretDef { Offset = new Vector2d((Fixed64)(-10), Fixed64.Zero) },
 			new TurretDef { Offset = new Vector2d(Fixed64.Zero, (Fixed64)8) });
 
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()) { PlayerId = 1 });
-		Assert.Equal(4, world.Size);
+		Assert.Equal(4, world.World.Size);
 
-		var parent = SingleHost(world);
-		Assert.True(UnitRegistry.GetOrCreate(world).TryGet(parent, out var parentId));
+		var parent = SingleHost(world.World);
+		Assert.True(world.Units.TryGet(parent, out var parentId));
 
 		// Command from another player is rejected and must not delete turrets.
 		new DeleteEntityApplier().Apply(world, new DeleteEntityCommand(parentId) { PlayerId = 2 });
-		Assert.Equal(4, world.Size);
+		Assert.Equal(4, world.World.Size);
 
 		// Valid deletion immediately cascade-destroys parent and all 3 turrets.
 		new DeleteEntityApplier().Apply(world, new DeleteEntityCommand(parentId) { PlayerId = 1 });
-		Assert.Equal(0, world.Size);
+		Assert.Equal(0, world.World.Size);
 
 		var hierarchy = TurretHierarchy.GetOrCreate(world);
 		Assert.Equal(0, hierarchy.ParentCount);
@@ -496,22 +497,22 @@ public sealed class TurretTests
 	[Fact]
 	public void RawParentDestroyCleansUpOrphanTurretsOnNextTransformStep()
 	{
-		using var world = World.Create();
+		using var world = new GameWorld(GameMap.Build(new Map(4, 4), _content), _content);
 		var def = CreateTurretedUnit("tank",
 			new TurretDef { Offset = new Vector2d((Fixed64)8, Fixed64.Zero) },
 			new TurretDef { Offset = new Vector2d((Fixed64)(-8), Fixed64.Zero) });
 
 		new SpawnEntityApplier().Apply(world, new SpawnEntityCommand(def, new TransformComponent()));
-		Assert.Equal(3, world.Size);
+		Assert.Equal(3, world.World.Size);
 
-		var parent = SingleHost(world);
-		UnitRegistry.GetOrCreate(world).Unregister(parent);
-		world.Destroy(parent);
-		Assert.Equal(2, world.Size);
+		var parent = SingleHost(world.World);
+		world.Units.Unregister(parent);
+		world.World.Destroy(parent);
+		Assert.Equal(2, world.World.Size);
 
 		new TurretTransformSystem().Operation(world, (Fixed64)0.016);
 
-		Assert.Equal(0, world.Size);
+		Assert.Equal(0, world.World.Size);
 		var hierarchy = TurretHierarchy.GetOrCreate(world);
 		Assert.Equal(0, hierarchy.ParentCount);
 		Assert.Equal(0, hierarchy.TurretCount);
@@ -520,15 +521,18 @@ public sealed class TurretTests
 	[Fact]
 	public async Task GameSnapshotPreservesSplitTurretsProjectilesBeamsAndRebuildsHierarchyCache()
 	{
-		using var source = new GameCore();
-		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(4, 4)));
+		var content = TestBlueprints.CreateAndSeal();
+		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		content.Systems.RegisterLifecycleListener(new TurretLifecycleListener());
+		using var source = new GameCore(content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(4, 4), content));
 
 		var def = CreateTurretedUnit("tank",
 			new TurretDef { Offset = new Vector2d((Fixed64)12, Fixed64.Zero), TurnSpeed = (Fixed64)3 },
 			new TurretDef { Offset = new Vector2d((Fixed64)(-6), (Fixed64)4), InitialRotation = Fixed64.Pi / (Fixed64)2 });
 
 		var spawnPos = new Vector2d((Fixed64)40, (Fixed64)60);
-		new SpawnEntityApplier().Apply(sourceWorld.World, new SpawnEntityCommand(def, new TransformComponent
+		new SpawnEntityApplier().Apply(sourceWorld, new SpawnEntityCommand(def, new TransformComponent
 		{
 			Position = spawnPos,
 			PreviousPosition = spawnPos,
@@ -539,7 +543,7 @@ public sealed class TurretTests
 		var sourceParent = SingleHost(sourceWorld.World);
 		Assert.True(sourceWorld.Units.TryGet(sourceParent, out var parentId));
 
-		var projId = ProjectileCatalog.Register("snapshot:railgun", new ProjectileDef
+		var projId = projectiles.Register("snapshot:railgun", new ProjectileDef
 		{
 			DirectDamage = 60,
 			Delivery = new FlightDeliveryDef
@@ -555,7 +559,7 @@ public sealed class TurretTests
 				new AreaDamageProjectileTrait { Damage = 20, Radius = (Fixed64)24, EdgeDamageRatio = (Fixed64)0.5 },
 			],
 		});
-		var projEntity = ProjectileCatalog.Get(projId).CreateFlightEntity(
+		var projEntity = projectiles.Get(projId).CreateFlightEntity(
 			sourceWorld.World,
 			new Vector2d((Fixed64)10, (Fixed64)10),
 			Fixed64.Zero,
@@ -567,12 +571,12 @@ public sealed class TurretTests
 		pierce.RecordHit(new UnitId(42));
 		projEntity.Set(pierce);
 
-		var beamId = ProjectileCatalog.Register("snapshot:beam", new ProjectileDef
+		var beamId = projectiles.Register("snapshot:beam", new ProjectileDef
 		{
 			DirectDamage = 10,
 			Delivery = new InstantDeliveryDef { BeamWidth = (Fixed64)2, BeamDuration = (Fixed64)0.25 },
 		});
-		ProjectileCatalog.Get(beamId).CreateBeamEffect(
+		projectiles.Get(beamId).CreateBeamEffect(
 			sourceWorld.World,
 			new Vector2d((Fixed64)1, (Fixed64)2),
 			new Vector2d((Fixed64)30, (Fixed64)40));
@@ -580,10 +584,10 @@ public sealed class TurretTests
 		source.Pause();
 		var hashBefore = GameSnapshot.ComputeStateHash(source);
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
-		var restoredWorld = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var target = new GameCore(content);
+		var restoredWorld = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), content));
 		target.Pause();
 		snapshot.Apply(target);
 
@@ -621,15 +625,15 @@ public sealed class TurretTests
 		// Freshly restored World must lazily rebuild TurretHierarchy from TurretMountComponent.Parent.
 		Assert.True(restoredWorld.TryResolve(parentId, out var restoredParentHandle));
 		var restoredParent = restoredParentHandle.Value;
-		var hierarchy = TurretHierarchy.GetOrCreate(restoredWorld.World);
-		var restoredTurrets = hierarchy.GetChildren(restoredWorld.World, restoredParent);
+		var hierarchy = TurretHierarchy.GetOrCreate(restoredWorld);
+		var restoredTurrets = hierarchy.GetChildren(restoredWorld, restoredParent);
 		Assert.Equal(2, restoredTurrets.Count);
 
 		// Moving restored parent must move restored turrets.
 		var moved = restoredParent.Get<TransformComponent>();
 		moved.Position = new Vector2d((Fixed64)100, (Fixed64)100);
 		restoredParent.Set(moved);
-		new TurretTransformSystem().Operation(restoredWorld.World, (Fixed64)0.016);
+		new TurretTransformSystem().Operation(restoredWorld, (Fixed64)0.016);
 
 		var bySlot = restoredTurrets.OrderBy(t => t.Get<TurretMountComponent>().SlotIndex).ToArray();
 		Assert.True(Vector2d.Approximately(
@@ -642,7 +646,7 @@ public sealed class TurretTests
 			(Fixed64)0.01));
 
 		// Deleting restored parent must immediately cascade-destroy its restored turrets (leaving projectile + beam).
-		new DeleteEntityApplier().Apply(restoredWorld.World, new DeleteEntityCommand(parentId) { PlayerId = 1 });
+		new DeleteEntityApplier().Apply(restoredWorld, new DeleteEntityCommand(parentId) { PlayerId = 1 });
 		Assert.Equal(2, restoredWorld.World.Size);
 		Assert.Equal(0, hierarchy.ParentCount);
 		Assert.Equal(0, hierarchy.TurretCount);

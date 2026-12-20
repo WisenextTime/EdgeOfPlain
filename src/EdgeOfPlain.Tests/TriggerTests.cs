@@ -4,12 +4,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core;
-using EdgeOfPlain.Core.Content.Commands;
-using EdgeOfPlain.Core.Content.Triggers.Actions;
-using EdgeOfPlain.Core.Content.Triggers.Conditions;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Triggers.Actions;
+using EdgeOfPlain.Content.Base.Triggers.Conditions;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
@@ -25,41 +25,28 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class TriggerTests : IDisposable
 {
-	private readonly CultureInfo _previousLanguage = Globals.Language;
-
-	static TriggerTests()
-	{
-		TomlynUtils.RegisterConverter<Fixed64Converter>();
-		TomlynUtils.RegisterConverter<Vector2DConverter>();
-	}
+	private readonly CultureInfo _previousLanguage = LocalizationStore.DefaultFallback.Language;
+	private readonly GameContent _content;
 
 	public TriggerTests()
 	{
-		Globals.Language = new CultureInfo("zh-CN");
-		TestBlueprints.ResetAndSeal();
-		ResetTriggerRegistries();
-		using var context = new ModContext(new Base());
-		Base.RegisterTriggerSchema(context);
+		LocalizationStore.DefaultFallback.SetLanguage("zh-CN");
+		_content = TestBlueprints.CreateAndSeal();
+		_content.Localization.SetLanguage("zh-CN");
+		using var context = new ModContext(new BaseMod(), _content);
+		BaseMod.RegisterTriggerSchema(context);
 	}
 
 	public void Dispose()
 	{
-		Globals.Language = _previousLanguage;
-		ResetTriggerRegistries();
+		LocalizationStore.DefaultFallback.SetLanguage(_previousLanguage);
 	}
 
-	private static void ResetTriggerRegistries()
-	{
-		TriggerActionRegistry.Reset();
-		TriggerConditionRegistry.Reset();
-		MapSchemaRegistry.Reset();
-	}
-
-	private static void AddUnit(string id = "triggerUnit")
+	private void AddUnit(string id = "triggerUnit")
 	{
 		var definition = TestBlueprints.Unit(id);
 		definition.SourceMod = TestMods.Base;
-		ContentStore.Add(definition);
+		_content.Store.Add(definition);
 	}
 
 	private static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
@@ -173,7 +160,7 @@ public sealed class TriggerTests : IDisposable
 		conditions: [Compare("count", TriggerComparison.GreaterOrEqual, TriggerValue.FromInt(5))]));
 		map.Triggers.Add(Never("sub", [Spawn(owner: 7, rotation: 1)]));
 
-		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
 		Assert.Contains("mode = \"once\"", toml);
 		Assert.Contains("type = \"mapStart\"", toml);
 		Assert.Contains("type = \"never\"", toml);
@@ -183,7 +170,7 @@ public sealed class TriggerTests : IDisposable
 		Assert.Contains("type = \"callTrigger\"", toml);
 		Assert.Contains("rotation = 1", toml);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
+		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
 		Assert.Equal(3, restored.Regions.Count);
 		Assert.Equal(2, restored.Variables.Count);
 		Assert.Equal(2, restored.Triggers.Count);
@@ -195,7 +182,7 @@ public sealed class TriggerTests : IDisposable
 		var compare = Assert.IsType<VariableCompareConditionDef>(Assert.Single(restored.Triggers[0].Conditions));
 		Assert.Equal(TriggerComparison.GreaterOrEqual, compare.Operator);
 
-		var gameMap = GameMap.Build(restored);
+		var gameMap = GameMap.Build(restored, _content);
 		Assert.Equal(2, gameMap.Program.Triggers.Count);
 		Assert.Equal(2, gameMap.Program.Variables.Count);
 		Assert.Equal(3, gameMap.Program.Regions.Count);
@@ -206,8 +193,8 @@ public sealed class TriggerTests : IDisposable
 		Assert.Equal(2, exported.Triggers.Count);
 		Assert.Equal(2, exported.Variables.Count);
 
-		var roundTrip = TomlSerializer.Serialize(exported, TomlynUtils.Options);
-		var again = TomlSerializer.Deserialize<Map>(roundTrip, TomlynUtils.Options);
+		var roundTrip = TomlSerializer.Serialize(exported, _content.Schema.Options);
+		var again = TomlSerializer.Deserialize<Map>(roundTrip, _content.Schema.Options);
 		Assert.Equal(2, again.Triggers.Count);
 		Assert.Equal(TriggerMode.Once, again.Triggers[0].Mode);
 	}
@@ -220,8 +207,8 @@ public sealed class TriggerTests : IDisposable
 		map.Regions.Add(PointRegion("spawn", 64, 96));
 		map.Triggers.Add(MapStart("spawn", [Spawn(owner: 3, rotation: 1)]));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		world.Dispatcher.Register(new SpawnEntityApplier());
 
 		core.Step();
@@ -270,7 +257,7 @@ public sealed class TriggerTests : IDisposable
 			at = "spawn"
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingOwner, TomlynUtils.Options));
+			TomlSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
 
 		const string missingInitialValue = """
 			width = 2
@@ -280,7 +267,7 @@ public sealed class TriggerTests : IDisposable
 			id = "x"
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingInitialValue, TomlynUtils.Options));
+			TomlSerializer.Deserialize<Map>(missingInitialValue, _content.Schema.Options));
 	}
 
 	[Fact]
@@ -362,10 +349,10 @@ public sealed class TriggerTests : IDisposable
 		AssertTriggerParseError(unknownComparison, "未知的 trigger 比较运算符");
 	}
 
-	private static void AssertTriggerParseError(string toml, string expectedMessage)
+	private void AssertTriggerParseError(string toml, string expectedMessage)
 	{
 		var exception = Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options));
+			TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options));
 		Assert.Contains(expectedMessage, exception.Message);
 	}
 
@@ -382,8 +369,8 @@ public sealed class TriggerTests : IDisposable
 		]));
 		map.Triggers.Add(MapStart("caller", [Call("sub"), Call("sub")], TriggerMode.Once));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		world.Dispatcher.Register(new SpawnEntityApplier());
 
 		core.Step();
@@ -415,8 +402,8 @@ public sealed class TriggerTests : IDisposable
 		], TriggerMode.Once));
 		map.Triggers.Add(MapStart("caller2", [Call("sub")], TriggerMode.Once));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 
 		core.Step();
 
@@ -480,8 +467,8 @@ public sealed class TriggerTests : IDisposable
 			Compare("n", TriggerComparison.Greater, TriggerValue.FromInt(5)),
 		]));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		core.Step();
 
 		long Value(string id) => world.Triggers.GetVariable(VariableIndex(world, id)).AsInt;
@@ -509,8 +496,8 @@ public sealed class TriggerTests : IDisposable
 		map.Triggers.Add(Trigger("single", [new MapStartEventDef(), new MapStartEventDef()], [Spawn()],
 			TriggerMode.Once));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		world.Dispatcher.Register(new SpawnEntityApplier());
 
 		core.Step();
@@ -537,19 +524,19 @@ public sealed class TriggerTests : IDisposable
 		map.Triggers.Add(Trigger("enter", [new EnterEventDef { Region = "area" }], []));
 		map.Triggers.Add(Trigger("exit", [new ExitEventDef { Region = "area" }], []));
 
-		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
 		Assert.Contains("type = \"everyTick\"", toml);
 		Assert.Contains("tick = 5", toml);
 		Assert.Contains("type = \"enter\"", toml);
 		Assert.Contains("type = \"exit\"", toml);
 		Assert.Contains("region = \"area\"", toml);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
+		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
 		Assert.Equal(3, restored.Triggers.Count);
 		Assert.Equal(5, Assert.IsType<EveryTickEventDef>(Assert.Single(restored.Triggers[0].Events)).Tick);
 		Assert.Equal("area", Assert.IsType<EnterEventDef>(Assert.Single(restored.Triggers[1].Events)).Region);
 		Assert.Equal("area", Assert.IsType<ExitEventDef>(Assert.Single(restored.Triggers[2].Events)).Region);
-		Assert.Equal(3, GameMap.Build(restored).Program.Triggers.Count);
+		Assert.Equal(3, GameMap.Build(restored, _content).Program.Triggers.Count);
 	}
 
 	[Fact]
@@ -559,8 +546,8 @@ public sealed class TriggerTests : IDisposable
 		map.Triggers.Add(Trigger("everyTick", [new EveryTickEventDef { Tick = 1 }], []));
 		map.Triggers.Add(Trigger("everyThreeTicks", [new EveryTickEventDef { Tick = 3 }], []));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 
 		long Fired(string id) => world.Triggers.GetState(TriggerIndex(world, id)).FiredCount;
 
@@ -589,8 +576,8 @@ public sealed class TriggerTests : IDisposable
 			Compare("gate", TriggerComparison.Equal, TriggerValue.FromBool(true)),
 		]));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		var entity = world.World.Create(new TransformComponent
 		{
 			Position = P(-10, 10),
@@ -680,8 +667,8 @@ public sealed class TriggerTests : IDisposable
 		map.Triggers.Add(Never($"t{TriggerRuntime.MaxCallDepth + 1}",
 			[Set("reached", TriggerValue.FromInt(1))]));
 
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		core.Step();
 
 		Assert.Equal(0, world.Triggers.GetVariable(VariableIndex(world, "reached")).AsInt);
@@ -794,17 +781,17 @@ public sealed class TriggerTests : IDisposable
 		map.Variables.Add(new VariableDef { Id = "x", InitialValue = TriggerValue.FromInt(0) });
 		map.Triggers.Add(Never("orphan", [Set("x", TriggerValue.FromInt(1))]));
 
-		var warnings = GameMap.Build(map).Program.Warnings;
+		var warnings = GameMap.Build(map, _content).Program.Warnings;
 		Assert.Contains(warnings, warning => warning.Contains("never") && warning.Contains("orphan"));
 
 		map.Triggers.Add(MapStart("caller", [Call("orphan")], TriggerMode.Once));
-		Assert.Empty(GameMap.Build(map).Program.Warnings);
+		Assert.Empty(GameMap.Build(map, _content).Program.Warnings);
 	}
 
 	[Fact]
 	public void CustomConditionAndActionCanBeRegisteredAtRuntime()
 	{
-		using var context = new ModContext(new Base());
+		using var context = new ModContext(new BaseMod(), _content);
 		context.AddTriggerCondition(new ConstantConditionCompiler());
 		context.AddTriggerAction(new SetBoolActionCompiler());
 
@@ -817,13 +804,13 @@ public sealed class TriggerTests : IDisposable
 			[new SetBoolActionDef { Variable = "done", Value = false }],
 			conditions: [new ConstantConditionDef { Expected = false }]));
 
-		var toml = TomlSerializer.Serialize(map, TomlynUtils.Options);
+		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
 		Assert.Contains("type = \"constantCondition\"", toml);
 		Assert.Contains("type = \"setBool\"", toml);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, TomlynUtils.Options);
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(restored));
+		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(restored, _content));
 		core.Step();
 
 		Assert.True(world.Triggers.GetVariable(VariableIndex(world, "done")).AsBool);
@@ -834,7 +821,7 @@ public sealed class TriggerTests : IDisposable
 	[Fact]
 	public void ModContextReturnsCustomTriggerRegistrations()
 	{
-		using var context = new ModContext(new Base());
+		using var context = new ModContext(new BaseMod(), _content);
 		context.AddTriggerCondition(new ConstantConditionCompiler());
 		context.AddTriggerAction(new SetBoolActionCompiler());
 		context.Return();
@@ -850,9 +837,10 @@ public sealed class TriggerTests : IDisposable
 	}
 
 	[Fact]
-	public void ResettingRegistryClearsTriggerCompilers()
+	public void FreshContentHasNoBaseTriggerCompilers()
 	{
-		ResetTriggerRegistries();
+		var emptyContent = GameContent.CreateDefault();
+		emptyContent.Localization.SetLanguage("zh-CN");
 
 		var map = new Map(2, 2);
 		map.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
@@ -861,12 +849,15 @@ public sealed class TriggerTests : IDisposable
 			Compare("flag", TriggerComparison.Equal, TriggerValue.FromBool(true)),
 		]));
 
-		AssertBuildError(map, "不支持的 condition");
+		AssertBuildError(emptyContent, map, "不支持的 condition");
 	}
 
-	private static void AssertBuildError(Map map, string expectedMessage)
+	private void AssertBuildError(Map map, string expectedMessage)
+		=> AssertBuildError(_content, map, expectedMessage);
+
+	private static void AssertBuildError(GameContent content, Map map, string expectedMessage)
 	{
-		var exception = Assert.Throws<MapException>(() => GameMap.Build(map));
+		var exception = Assert.Throws<MapException>(() => GameMap.Build(map, content));
 		Assert.Contains(expectedMessage, exception.Message);
 	}
 
@@ -886,8 +877,8 @@ public sealed class TriggerTests : IDisposable
 		], TriggerMode.Once));
 		map.Triggers.Add(Never("worker", [Set("counter", TriggerValue.FromInt(42))]));
 
-		using var source = new GameCore();
-		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(map));
+		using var source = new GameCore(_content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
 		sourceWorld.Dispatcher.Register(new SpawnEntityApplier());
 		source.Step();
 
@@ -901,10 +892,10 @@ public sealed class TriggerTests : IDisposable
 
 		source.Pause();
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, _content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
-		var retained = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var target = new GameCore(_content);
+		var retained = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), _content));
 		target.Pause();
 		snapshot.Apply(target);
 

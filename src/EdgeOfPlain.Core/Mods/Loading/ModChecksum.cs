@@ -13,19 +13,24 @@ namespace EdgeOfPlain.Core.Mods.Loading;
 
 public static class ModChecksum
 {
-	public static string Compute(IReadOnlyList<Mod> loadedMods, IReadOnlyList<ModPackage> loadedPackages)
+	public static string Compute(
+		IReadOnlyList<Mod> loadedMods,
+		IReadOnlyList<ModPackage> loadedPackages,
+		CommandRegistry commands,
+		Version? gameVersion = null)
 	{
 		ArgumentNullException.ThrowIfNull(loadedMods);
 		ArgumentNullException.ThrowIfNull(loadedPackages);
+		ArgumentNullException.ThrowIfNull(commands);
 		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-		AddString(hash, Globals.GameVersion.ToString());
+		AddString(hash, (gameVersion ?? Globals.GameVersion).ToString());
 		foreach (var mod in loadedMods)
 		{
 			AddString(hash, mod.ModInfo.Id);
 			AddString(hash, mod.ModInfo.Version.ToString());
 		}
-		foreach (var signature in CommandRegistry.NetworkSignatures) AddString(hash, signature);
+		foreach (var signature in commands.NetworkSignatures) AddString(hash, signature);
 
 		foreach (var package in loadedPackages.Where(package => package.ContributesToChecksum)
 			         .OrderBy(package => package.ModId, StringComparer.Ordinal))

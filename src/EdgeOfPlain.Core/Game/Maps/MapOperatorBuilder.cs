@@ -8,11 +8,13 @@ namespace EdgeOfPlain.Core.Game.Maps;
 
 public static class MapOperatorBuilder
 {
-	private static readonly Func<Stream, Map> _loader = stream =>
+	public static ResourceOperator<Map> Create(SchemaRegistry schema)
 	{
-		using var reader = new StreamReader(stream);
-		return TomlSerializer.Deserialize<Map>(reader.ReadToEnd(), TomlynUtils.Options);
-	};
-
-	public static ResourceOperator<Map> Build => field ??= new ResourceOperator<Map>(_loader);
+		ArgumentNullException.ThrowIfNull(schema);
+		return new ResourceOperator<Map>(stream =>
+		{
+			using var reader = new StreamReader(stream);
+			return TomlSerializer.Deserialize<Map>(reader.ReadToEnd(), schema.Options);
+		});
+	}
 }

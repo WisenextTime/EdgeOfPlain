@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -9,19 +8,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Triggers;
 using EdgeOfPlain.Core.Game.Worlds;
-using FixedMathSharp;
 using Tomlyn;
 
 namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 8;
+	private const int FormatVersion = 1;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
 
@@ -45,14 +41,19 @@ public sealed class GameSnapshot
 			.OrderBy(pair => pair.Key)
 			.Select(pair => new PlayerEntry(pair.Key, pair.Value.Serialize()))
 			.ToArray();
+		var schema = core.Content.Schema;
 		var snapshot = new GameSnapshot(worlds, players);
-		return Task.Run(() => snapshot.Encode(cancellationToken), cancellationToken);
+		return Task.Run(() => snapshot.Encode(schema, cancellationToken), cancellationToken);
 	}
 
-	public static Task<GameSnapshot> DecodeAsync(byte[] bytes, CancellationToken cancellationToken = default)
+	public static Task<GameSnapshot> DecodeAsync(
+		byte[] bytes,
+		GameContent content,
+		CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(bytes);
-		return Task.Run(() => Decode(bytes, cancellationToken), cancellationToken);
+		ArgumentNullException.ThrowIfNull(content);
+		return Task.Run(() => Decode(bytes, content.Schema, cancellationToken), cancellationToken);
 	}
 
 	public void Apply(GameCore core)
@@ -67,8 +68,8 @@ public sealed class GameSnapshot
 		{
 			foreach (var state in _worlds)
 			{
-				var world = new GameWorld(GameMap.Build(state.Map, state.ChunkSize), new WorldKey(state.Key),
-					core.Resources);
+				var world = new GameWorld(GameMap.Build(state.Map, core.Content, state.ChunkSize), core.Content,
+					new WorldKey(state.Key), core.Resources);
 				prepared.Add(world);
 				var entities = new Entity[state.Entities.Length];
 				var units = new Dictionary<UnitId, Entity>();
@@ -97,31 +98,22 @@ public sealed class GameSnapshot
 					}
 				}
 				world.Units.Restore(units, state.LastUnitId);
-				world.Resources.Restore(state.Resources.Select(entry =>
-					(entry.PlayerId, entry.ResourceId, entry.Amount)));
-				world.Resources.RestoreStorageLimits(state.StorageLimits.Select(entry =>
-					(entry.PlayerId, entry.ResourceId, entry.Limit)));
-				foreach (var path in state.Paths)
+				world.RestoreSimulationState(state.Tick);
+
+				var participants = CollectParticipants(world)
+					.ToDictionary(p => p.SectionId, StringComparer.Ordinal);
+				foreach (var section in state.Sections)
 				{
-					RequireEntity(path.Entity, entities.Length);
-					if (path.Index < 0 || path.Index > path.Points.Length || path.Attempts < 0)
-						throw new InvalidDataException("Invalid path state.");
-					var handle = new EntityHandle(entities[path.Entity]);
-					if (world.Pathfinding.HasPath(handle)) throw new InvalidDataException("Duplicate entity path.");
-					world.Pathfinding.SetPath(handle, [.. path.Points], path.Target);
-					var restored = world.Pathfinding.Paths[handle];
-					restored.Index = path.Index;
-					restored.RepathAttempts = path.Attempts;
+					if (!participants.TryGetValue(section.SectionId, out var participant))
+						throw new InvalidDataException($"Unknown snapshot section '{section.SectionId}'.");
+
+					using var stream = new MemoryStream(section.Bytes, writable: false);
+					using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+					var sectionReader = new WorldSnapshotReader(reader, entities);
+					participant.ReadSnapshot(sectionReader, world);
+					if (stream.Position != stream.Length)
+						throw new InvalidDataException($"Snapshot section '{section.SectionId}' has trailing data.");
 				}
-				var occupied = new Dictionary<EntityHandle, long[]>();
-				foreach (var building in state.Occupancy)
-				{
-					RequireEntity(building.Entity, entities.Length);
-					if (!occupied.TryAdd(new EntityHandle(entities[building.Entity]), building.Tiles))
-						throw new InvalidDataException("Duplicate occupied entity.");
-				}
-				world.Pathfinding.Occupancy.Restore(occupied, state.OccupancyVersion);
-				world.RestoreSimulationState(state.Tick, state.Triggers);
 			}
 			core.ReplaceWorlds(prepared);
 			core.Players.Restore(_players.Select(player =>
@@ -155,18 +147,37 @@ public sealed class GameSnapshot
 						ComponentSnapshotCodec.For(component.GetType()).Encode(component))).ToArray();
 			saved[i] = new EntityState(id.Value, components);
 		}
-		var resources = world.Resources.ExportResources()
-			.Select(entry => new ResourceState(entry.PlayerId, entry.ResourceId, entry.Amount.m_rawValue)).ToArray();
-		var storageLimits = world.Resources.ExportStorageLimits()
-			.Select(entry => new StorageLimitState(entry.PlayerId, entry.ResourceId, entry.Limit.m_rawValue)).ToArray();
-		var paths = world.Pathfinding.Paths.Select(pair =>
-			new PathState(indices[pair.Key], pair.Value.TargetTile, pair.Value.Index,
-				pair.Value.RepathAttempts, pair.Value.Waypoints.ToArray())).ToArray();
-		var occupancy = world.Pathfinding.Occupancy.Buildings.Select(pair =>
-			new OccupancyState(indices[pair.Key], pair.Value.ToArray())).ToArray();
+
+		var participants = CollectParticipants(world);
+		var sections = new SectionState[participants.Count];
+		for (var i = 0; i < participants.Count; i++)
+		{
+			var participant = participants[i];
+			using var stream = new MemoryStream();
+			using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+			{
+				participant.WriteSnapshot(new WorldSnapshotWriter(writer, indices), world);
+			}
+			sections[i] = new SectionState(participant.SectionId, stream.ToArray());
+		}
+
 		return new WorldState(world.Key.Value, world.Map.Export(), world.Map.ChunkSize, world.Units.LastIssuedId,
-			world.Pathfinding.Occupancy.Version, world.Tick, world.Triggers.CaptureState(), saved, resources,
-			storageLimits, paths, occupancy);
+			world.Tick, saved, sections);
+	}
+
+	private static List<IWorldSnapshotParticipant> CollectParticipants(GameWorld world)
+	{
+		var byId = new SortedDictionary<string, IWorldSnapshotParticipant>(StringComparer.Ordinal);
+		foreach (var service in world.Services)
+		{
+			if (service is IWorldSnapshotParticipant participant)
+				byId[participant.SectionId] = participant;
+		}
+		foreach (var participant in world.Content.Systems.SnapshotParticipants)
+		{
+			byId.TryAdd(participant.SectionId, participant);
+		}
+		return [.. byId.Values];
 	}
 
 	public static byte[] ComputeStateHash(GameCore core)
@@ -179,12 +190,12 @@ public sealed class GameSnapshot
 			.ToArray();
 		using var output = new MemoryStream();
 		using (var writer = new BinaryWriter(output, Encoding.UTF8, true))
-			WriteCanonical(writer, worlds, players, CancellationToken.None);
+			WriteCanonical(writer, worlds, players, core.Content.Schema, CancellationToken.None);
 		return SHA256.HashData(output.ToArray());
 	}
 
 	private static void WriteCanonical(BinaryWriter writer, WorldState[] worlds, PlayerEntry[] players,
-		CancellationToken cancellationToken)
+		SchemaRegistry schema, CancellationToken cancellationToken)
 	{
 		writer.Write(FormatVersion);
 		writer.Write(worlds.Length);
@@ -192,12 +203,10 @@ public sealed class GameSnapshot
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			writer.Write(world.Key);
-			writer.Write(TomlSerializer.Serialize(world.Map, TomlynUtils.Options));
+			writer.Write(TomlSerializer.Serialize(world.Map, schema.Options));
 			writer.Write(world.ChunkSize);
 			writer.Write(world.LastUnitId);
-			writer.Write(world.OccupancyVersion);
 			writer.Write(world.Tick);
-			WriteTriggerState(writer, world.Triggers);
 			writer.Write(world.Entities.Length);
 			foreach (var entity in world.Entities)
 			{
@@ -211,42 +220,13 @@ public sealed class GameSnapshot
 					writer.Write(component.Bytes);
 				}
 			}
-			writer.Write(world.Resources.Length);
-			foreach (var resource in world.Resources)
+			writer.Write(world.Sections.Length);
+			foreach (var section in world.Sections)
 			{
-				writer.Write(resource.PlayerId);
-				writer.Write(resource.ResourceId);
-				writer.Write(resource.Amount);
-			}
-			writer.Write(world.StorageLimits.Length);
-			foreach (var storageLimit in world.StorageLimits)
-			{
-				writer.Write(storageLimit.PlayerId);
-				writer.Write(storageLimit.ResourceId);
-				writer.Write(storageLimit.Limit);
-			}
-			writer.Write(world.Paths.Length);
-			foreach (var path in world.Paths)
-			{
-				writer.Write(path.Entity);
-				writer.Write(path.Target);
-				writer.Write(path.Index);
-				writer.Write(path.Attempts);
-				writer.Write(path.Points.Length);
-				foreach (var point in path.Points)
-				{
-					writer.Write(long.Parse(point.X.m_rawValue.ToString(CultureInfo.InvariantCulture),
-						CultureInfo.InvariantCulture));
-					writer.Write(long.Parse(point.Y.m_rawValue.ToString(CultureInfo.InvariantCulture),
-						CultureInfo.InvariantCulture));
-				}
-			}
-			writer.Write(world.Occupancy.Length);
-			foreach (var building in world.Occupancy)
-			{
-				writer.Write(building.Entity);
-				writer.Write(building.Tiles.Length);
-				foreach (var tile in building.Tiles) writer.Write(tile);
+				cancellationToken.ThrowIfCancellationRequested();
+				writer.Write(section.SectionId);
+				writer.Write(section.Bytes.Length);
+				writer.Write(section.Bytes);
 			}
 		}
 
@@ -259,16 +239,16 @@ public sealed class GameSnapshot
 		}
 	}
 
-	private byte[] Encode(CancellationToken cancellationToken)
+	private byte[] Encode(SchemaRegistry schema, CancellationToken cancellationToken)
 	{
 		using var output = new MemoryStream();
 		using (var compressed = new DeflateStream(output, CompressionLevel.Fastest, true))
 		using (var writer = new BinaryWriter(compressed, Encoding.UTF8, true))
-			WriteCanonical(writer, _worlds, _players, cancellationToken);
+			WriteCanonical(writer, _worlds, _players, schema, cancellationToken);
 		return output.ToArray();
 	}
 
-	private static GameSnapshot Decode(byte[] bytes, CancellationToken cancellationToken)
+	private static GameSnapshot Decode(byte[] bytes, SchemaRegistry schema, CancellationToken cancellationToken)
 	{
 		using var input = new MemoryStream(bytes, false);
 		using var deflate = new DeflateStream(input, CompressionMode.Decompress);
@@ -290,14 +270,12 @@ public sealed class GameSnapshot
 			cancellationToken.ThrowIfCancellationRequested();
 			var key = reader.ReadInt32();
 			if (key <= 0 || !keys.Add(key)) throw new InvalidDataException("Invalid world key.");
-			var map = TomlSerializer.Deserialize<Map>(reader.ReadString(), TomlynUtils.Options);
+			var map = TomlSerializer.Deserialize<Map>(reader.ReadString(), schema.Options);
 			var chunkSize = reader.ReadInt32();
 			var lastUnitId = reader.ReadInt32();
-			var occupancyVersion = reader.ReadInt32();
 			if (chunkSize <= 0 || lastUnitId < 0) throw new InvalidDataException("Invalid world state.");
 			var tick = reader.ReadInt64();
 			if (tick < 0) throw new InvalidDataException("Invalid world tick.");
-			var triggers = ReadTriggerState(reader);
 			var entities = new EntityState[ReadCount(reader, 2 * sizeof(int))];
 			for (var j = 0; j < entities.Length; j++)
 			{
@@ -312,55 +290,18 @@ public sealed class GameSnapshot
 				}
 				entities[j] = new EntityState(unitId, components);
 			}
-			var resources = new ResourceState[ReadCount(reader, sizeof(int) + 1 + sizeof(long))];
-			var seenResources = new HashSet<(int, string)>();
-			for (var j = 0; j < resources.Length; j++)
+			var sections = new SectionState[ReadCount(reader, sizeof(byte) + sizeof(int))];
+			var seenSections = new HashSet<string>(StringComparer.Ordinal);
+			for (var j = 0; j < sections.Length; j++)
 			{
 				cancellationToken.ThrowIfCancellationRequested();
-				var playerId = reader.ReadInt32();
-				var resourceId = reader.ReadString();
-				var amount = reader.ReadInt64();
-				if (playerId < PlayerTable.Neutral || string.IsNullOrWhiteSpace(resourceId) ||
-				    !seenResources.Add((playerId, resourceId)))
-					throw new InvalidDataException("Invalid world resource state.");
-				resources[j] = new ResourceState(playerId, resourceId, amount);
+				var sectionId = reader.ReadString();
+				if (string.IsNullOrWhiteSpace(sectionId) || !seenSections.Add(sectionId))
+					throw new InvalidDataException("Invalid snapshot section id.");
+				var data = reader.ReadBytes(ReadCount(reader, sizeof(byte)));
+				sections[j] = new SectionState(sectionId, data);
 			}
-			var storageLimits = new StorageLimitState[ReadCount(reader, sizeof(int) + 1 + sizeof(long))];
-			var seenStorageLimits = new HashSet<(int, string)>();
-			for (var j = 0; j < storageLimits.Length; j++)
-			{
-				cancellationToken.ThrowIfCancellationRequested();
-				var playerId = reader.ReadInt32();
-				var resourceId = reader.ReadString();
-				var limit = reader.ReadInt64();
-				if (playerId < PlayerTable.Neutral || string.IsNullOrWhiteSpace(resourceId) ||
-				    !seenStorageLimits.Add((playerId, resourceId)) ||
-				    Fixed64.FromRaw(limit) < ResourceDef.UnlimitedStorageLimit)
-					throw new InvalidDataException("Invalid world storage limit state.");
-				storageLimits[j] = new StorageLimitState(playerId, resourceId, limit);
-			}
-			var paths = new PathState[ReadCount(reader, 4 * sizeof(int) + sizeof(long))];
-			for (var j = 0; j < paths.Length; j++)
-			{
-				var entity = reader.ReadInt32();
-				var target = reader.ReadInt64();
-				var index = reader.ReadInt32();
-				var attempts = reader.ReadInt32();
-				var points = new Vector2d[ReadCount(reader, 2 * sizeof(long))];
-				for (var k = 0; k < points.Length; k++)
-					points[k] = new Vector2d(Fixed64.FromRaw(reader.ReadInt64()), Fixed64.FromRaw(reader.ReadInt64()));
-				paths[j] = new PathState(entity, target, index, attempts, points);
-			}
-			var buildings = new OccupancyState[ReadCount(reader, 2 * sizeof(int))];
-			for (var j = 0; j < buildings.Length; j++)
-			{
-				var entity = reader.ReadInt32();
-				var tiles = new long[ReadCount(reader, sizeof(long))];
-				for (var k = 0; k < tiles.Length; k++) tiles[k] = reader.ReadInt64();
-				buildings[j] = new OccupancyState(entity, tiles);
-			}
-			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, occupancyVersion, tick, triggers,
-				entities, resources, storageLimits, paths, buildings);
+			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, tick, entities, sections);
 		}
 		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
 		var previousPlayerId = int.MinValue;
@@ -390,76 +331,10 @@ public sealed class GameSnapshot
 		return count;
 	}
 
-	private static void WriteTriggerState(BinaryWriter writer, TriggerRuntimeState state)
-	{
-		writer.Write(state.Enabled.Length);
-		foreach (var enabled in state.Enabled) writer.Write(enabled);
-		writer.Write(state.FiredCounts.Length);
-		foreach (var firedCount in state.FiredCounts) writer.Write(firedCount);
-		writer.Write(state.Variables.Length);
-		foreach (var variable in state.Variables)
-		{
-			writer.Write((byte)variable.Type);
-			switch (variable.Type)
-			{
-				case TriggerVariableType.Bool:
-					writer.Write(variable.BoolValue);
-					break;
-				case TriggerVariableType.Integer:
-					writer.Write(variable.IntValue);
-					break;
-				default:
-					throw new InvalidDataException("Invalid trigger variable state.");
-			}
-		}
-	}
-
-	private static TriggerRuntimeState ReadTriggerState(BinaryReader reader)
-	{
-		var enabled = new bool[ReadCount(reader, sizeof(bool))];
-		for (var i = 0; i < enabled.Length; i++)
-		{
-			var value = reader.ReadByte();
-			if (value > 1) throw new InvalidDataException("Invalid trigger enabled state.");
-			enabled[i] = value != 0;
-		}
-
-		var firedCounts = new long[ReadCount(reader, sizeof(long))];
-		for (var i = 0; i < firedCounts.Length; i++)
-		{
-			firedCounts[i] = reader.ReadInt64();
-			if (firedCounts[i] < 0) throw new InvalidDataException("Invalid trigger fired count.");
-		}
-
-		var variables = new TriggerValue[ReadCount(reader, sizeof(byte) + sizeof(bool))];
-		for (var i = 0; i < variables.Length; i++)
-		{
-			var rawType = reader.ReadByte();
-			variables[i] = rawType switch
-			{
-				0 => TriggerValue.FromBool(reader.ReadBoolean()),
-				1 => TriggerValue.FromInt(reader.ReadInt64()),
-				_ => throw new InvalidDataException("Invalid trigger variable state."),
-			};
-		}
-
-		return new TriggerRuntimeState(enabled, firedCounts, variables);
-	}
-
-	private static void RequireEntity(int index, int count)
-	{
-		if ((uint)index >= (uint)count) throw new InvalidDataException("Invalid entity reference.");
-	}
-
 	private sealed record ComponentState(string Type, byte[] Bytes);
 	private sealed record EntityState(int UnitId, ComponentState[] Components);
-	private sealed record ResourceState(int PlayerId, string ResourceId, long Amount);
-	private sealed record StorageLimitState(int PlayerId, string ResourceId, long Limit);
-	private sealed record PathState(int Entity, long Target, int Index, int Attempts, Vector2d[] Points);
-	private sealed record OccupancyState(int Entity, long[] Tiles);
+	private sealed record SectionState(string SectionId, byte[] Bytes);
 	private sealed record PlayerEntry(int PlayerId, byte[] Data);
-	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, int OccupancyVersion,
-		long Tick, TriggerRuntimeState Triggers,
-		EntityState[] Entities, ResourceState[] Resources, StorageLimitState[] StorageLimits, PathState[] Paths,
-		OccupancyState[] Occupancy);
+	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, long Tick,
+		EntityState[] Entities, SectionState[] Sections);
 }

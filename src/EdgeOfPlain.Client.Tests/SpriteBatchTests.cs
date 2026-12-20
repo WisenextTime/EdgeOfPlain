@@ -14,22 +14,21 @@ namespace EdgeOfPlain.Client.Tests;
 public sealed class SpriteBatchTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
-	private readonly FakeRenderTarget _contextTarget = new();
-	private readonly FakeGameWindow _window = new();
-
-	public SpriteBatchTests() => GameContext.Initialize(_window, _fonts, _contextTarget);
+	private readonly ClientAssetCatalog _assets = new();
 
 	public void Dispose()
 	{
-		ClientAssetsManager.Dispose();
+		_assets.Dispose();
 		_fonts.Dispose();
 	}
+
+	private SpriteBatch CreateBatch(FakeRenderTarget target) => new(target, _assets, _fonts);
 
 	[Fact]
 	public void DrawBatchesQuadsWithSameLayer()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata
 		{
 			Layer = 1,
@@ -53,7 +52,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DifferentLayersProduceSeparateDrawCalls()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var lower = new RenderMetadata { Layer = 1, Size = new Vector2(8, 8) };
 		var upper = new RenderMetadata { Layer = 2, Size = new Vector2(8, 8) };
 
@@ -70,7 +69,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void OriginIsInDestinationUnitsAndAppliedToQuadVertices()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata
 		{
 			Layer = 1,
@@ -97,7 +96,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void OriginAtHalfOfSizeCentersTheQuadOnPosition()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata
 		{
 			Layer = 1,
@@ -128,7 +127,7 @@ public sealed class SpriteBatchTests : IDisposable
 	{
 		var target = new FakeRenderTarget { Size = new Vector2u(100, 100) };
 		var camera = new Camera2D(new Vector2(0, 0));
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata { Layer = 1, Size = new Vector2(10, 10) };
 
 		batch.Begin(camera);
@@ -143,7 +142,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextIsQueuedAndDrawn()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 		batch.DrawText("hello", 16, 10, 20, 1);
@@ -157,7 +156,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextUsesCustomColor()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 		batch.DrawText("hello", 16, 10, 20, 1, new ColorF(255, 128, 0, 200));
@@ -175,7 +174,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextAppliesOutlineToTheGlyph()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 		batch.DrawText("hello", 16, 10, 20, 1, ColorF.White, new TextOutline(2f, ColorF.Black));
@@ -194,7 +193,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextWithoutOutlineResetsTheCachedGlyphOutline()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 		batch.DrawText("hello", 16, 0, 0, 1, ColorF.White, new TextOutline(2f, ColorF.Black));
@@ -210,7 +209,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextOutlineDoesNotLeakIntoMeasurements()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var plain = batch.MeasureText("hello", 16);
 
 		batch.Begin();
@@ -224,7 +223,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void DrawTextOutlinedExtensionUsesAOnePixelOutline()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 		batch.DrawTextOutlined("hello", 16, 10, 20, 1, ColorF.White, ColorF.Black);
@@ -240,7 +239,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void NegativeOutlineThicknessIsRejected()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		batch.Begin();
 
@@ -252,7 +251,7 @@ public sealed class SpriteBatchTests : IDisposable
 	public void BeginResetsCounters()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata { Layer = 1, Size = new Vector2(10, 10) };
 
 		batch.Begin();
@@ -272,8 +271,8 @@ public sealed class SpriteBatchTests : IDisposable
 	public void SeparateBatchesCanUseDifferentCameras()
 	{
 		var target = new FakeRenderTarget { Size = new Vector2u(100, 100) };
-		using var world = new SpriteBatch(target);
-		using var hud = new SpriteBatch(target);
+		using var world = CreateBatch(target);
+		using var hud = CreateBatch(target);
 		var metadata = new RenderMetadata { Layer = 1, Size = new Vector2(10, 10) };
 
 		world.Begin(new Camera2D(Vector2.Zero, 2f));
@@ -296,7 +295,7 @@ public sealed class SpriteBatchTests : IDisposable
 	{
 		var key = TextureData.MakeKey("/assets/probe/Tiles/Test", "main");
 
-		ClientAssetsManager.Add(
+		_assets.Add(
 			key,
 			new TextureData(
 				key,
@@ -305,7 +304,8 @@ public sealed class SpriteBatchTests : IDisposable
 				new Rectangle(0, 0, 1, 1),
 				new RectangleF(0, 0, 1, 1)));
 
-		var resolved = SpriteBatch.ResolveTexture(new UPath("/assets/probe/Tiles/Test"));
+		using var batch = CreateBatch(new FakeRenderTarget());
+		var resolved = batch.ResolveTexture(new UPath("/assets/probe/Tiles/Test"));
 
 		Assert.Equal(key.FullName, resolved.Key.FullName);
 	}

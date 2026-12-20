@@ -2,15 +2,13 @@ using System;
 using System.Collections.Generic;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
-using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Content.Systems;
-using EdgeOfPlain.Core.Content.TraitBinders;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Systems;
+using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Game.Blueprints;
-using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using Xunit;
@@ -19,27 +17,19 @@ namespace EdgeOfPlain.Tests;
 
 public abstract class PathSystemTestBase : IDisposable
 {
-	protected readonly PathfindingSystem Pathfinding = new();
-	protected readonly MovementSystem Movement;
+	protected readonly GameContent Content = GameContent.CreateDefault();
+	protected readonly WaypointCommandApplier Pathfinding = new();
+	protected readonly MovementSystem Movement = new();
 
 	public PathSystemTestBase()
 	{
-		Movement = new MovementSystem(Pathfinding);
-		CommandRegistry.Reset();
-		SystemRegistry.Reset();
-		ContentStore.Reset();
-		BlueprintManager.Reset();
-		BlueprintManager.StageBinder(new MovementTraitBinder(), "test");
-		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
-		BlueprintManager.Seal();
+		Content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
+		Content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
+		Content.Blueprints.Seal();
 	}
 
 	public void Dispose()
 	{
-		CommandRegistry.Reset();
-		SystemRegistry.Reset();
-		ContentStore.Reset();
-		BlueprintManager.Reset();
 	}
 
 	protected void RegisterSystems(GameWorld game)
@@ -47,7 +37,7 @@ public abstract class PathSystemTestBase : IDisposable
 		game.Dispatcher.Register(new SpawnEntityApplier());
 		game.Dispatcher.Register(new DeleteEntityApplier());
 		game.Dispatcher.Register(Pathfinding);
-		SystemRegistry.RegisterFrameSystem(Movement);
+		game.Content.Systems.RegisterFrameSystem(Movement);
 	}
 
 	protected static EntityDef FastUnit(string id)

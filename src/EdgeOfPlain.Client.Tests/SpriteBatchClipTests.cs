@@ -1,6 +1,8 @@
+using System;
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Core.Framework.Graphics;
 using SFML.Graphics;
@@ -9,13 +11,23 @@ using Xunit;
 
 namespace EdgeOfPlain.Client.Tests;
 
-public sealed class SpriteBatchClipTests
+public sealed class SpriteBatchClipTests : IDisposable
 {
+	private readonly ClientAssetCatalog _assets = new();
+	private readonly UiFonts _fonts = new();
+
+	public void Dispose()
+	{
+		_assets.Dispose();
+		_fonts.Dispose();
+	}
+
+	private SpriteBatch CreateBatch(FakeRenderTarget target) => new(target, _assets, _fonts);
 	[Fact]
 	public void UiElementClipsChildrenToItsBounds()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 
 		var root = new UiRoot();
 		var panel = new DrawingElement { ClipChildren = true };
@@ -41,7 +53,7 @@ public sealed class SpriteBatchClipTests
 	public void NestedClipsIntersectAndRestore()
 	{
 		var target = new FakeRenderTarget();
-		using var batch = new SpriteBatch(target);
+		using var batch = CreateBatch(target);
 		var metadata = new RenderMetadata { Layer = 1, Size = new Vector2(8f, 8f) };
 
 		batch.Begin();

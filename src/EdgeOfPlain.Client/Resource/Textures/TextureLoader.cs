@@ -16,11 +16,25 @@ public static class TextureLoader
 {
 	public const string DirectoryName = "Textures";
 
-	public static bool Register() => ModResourceLoader.TryRegister(DirectoryName, Load);
+	public static bool Register(
+		ModResourcePipeline pipeline,
+		FileMountTable files,
+		AssetReader assets,
+		ClientAssetCatalog catalog)
+		=> pipeline.TryRegister(DirectoryName, directory => Load(directory, files, assets, catalog));
 
-	public static void Load(ModResourceDirectory directory) => LoadAtlases(directory);
+	public static void Load(
+		ModResourceDirectory directory,
+		FileMountTable files,
+		AssetReader assets,
+		ClientAssetCatalog catalog)
+		=> LoadAtlases(directory, files, assets, catalog);
 
-	private static void LoadAtlases(ModResourceDirectory directory)
+	private static void LoadAtlases(
+		ModResourceDirectory directory,
+		FileMountTable files,
+		AssetReader assets,
+		ClientAssetCatalog catalog)
 	{
 		var images = new Dictionary<UPath, UPath>(UPathComparer.OrdinalIgnoreCase);
 		foreach (var file in directory.Files)
@@ -50,7 +64,7 @@ public static class TextureLoader
 
 			try
 			{
-				LoadAtlas(file, images, used);
+				LoadAtlas(file, images, used, files, assets, catalog);
 			}
 			catch(Exception e)
 			{
@@ -65,7 +79,7 @@ public static class TextureLoader
 
 			try
 			{
-				RegisterWholeImage(image);
+				RegisterWholeImage(image, files, catalog);
 			}
 			catch(Exception e)
 			{
@@ -75,9 +89,15 @@ public static class TextureLoader
 		}
 	}
 
-	private static void LoadAtlas(UPath atlasPath, Dictionary<UPath, UPath> images, HashSet<UPath> used)
+	private static void LoadAtlas(
+		UPath atlasPath,
+		Dictionary<UPath, UPath> images,
+		HashSet<UPath> used,
+		FileMountTable files,
+		AssetReader assets,
+		ClientAssetCatalog catalog)
 	{
-		var atlas = AssetsManager.LoadResource<TextureAtlas>(atlasPath);
+		var atlas = assets.Load<TextureAtlas>(atlasPath);
 		var pages = ResolvePages(atlasPath, atlas, images);
 
 		if (pages.Count == 0) return;
@@ -88,7 +108,7 @@ public static class TextureLoader
 
 		foreach (var page in pages)
 		{
-			var size = ReadPngSize(page);
+			var size = ReadPngSize(page, files);
 			if (size.Width <= 0 || size.Height <= 0)
 				throw new InvalidDataException($"'{page}' has an invalid size");
 
@@ -129,7 +149,7 @@ public static class TextureLoader
 
 			used.Add(texturePath);
 
-			ClientAssetsManager.Add(key, new TextureData(key, sprite.Id, texturePath, source, uv));
+			catalog.Add(key, new TextureData(key, sprite.Id, texturePath, source, uv));
 		}
 	}
 
@@ -177,15 +197,15 @@ public static class TextureLoader
 		return pages;
 	}
 
-	private static void RegisterWholeImage(UPath texturePath)
+	private static void RegisterWholeImage(UPath texturePath, FileMountTable files, ClientAssetCatalog catalog)
 	{
-		var (width, height) = ReadPngSize(texturePath);
+		var (width, height) = ReadPngSize(texturePath, files);
 		if (width <= 0 || height <= 0)
 			throw new InvalidDataException($"'{texturePath}' has an invalid size");
 
 		var key = TextureData.MakeKey(WithoutExtension(texturePath), "main");
 
-		ClientAssetsManager.Add(
+		catalog.Add(
 			key,
 			new TextureData(
 				key,
@@ -195,9 +215,9 @@ public static class TextureLoader
 				new RectangleF(0, 0, 1, 1)));
 	}
 
-	private static (int Width, int Height) ReadPngSize(UPath texturePath)
+	private static (int Width, int Height) ReadPngSize(UPath texturePath, FileMountTable files)
 	{
-		using var stream = FileIO.Root.OpenReadShared(texturePath);
+		using var stream = files.Root.OpenReadShared(texturePath);
 
 		Span<byte> header = stackalloc byte[24];
 		stream.ReadExactly(header);

@@ -3,19 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Localization;
-using EdgeOfPlain.Core.Framework.Resources;
-using EdgeOfPlain.Core.Game.Blueprints;
-using EdgeOfPlain.Core.Game.Commands;
-using EdgeOfPlain.Core.Game.Systems;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;
 using Xunit;
 using Zio;
+using Zio.FileSystems;
 
 namespace EdgeOfPlain.Tests;
 
@@ -142,22 +137,14 @@ public sealed class ModPipelineTests
 	[Fact]
 	public void ModLoadErrorsUseTheCurrentLanguage()
 	{
-		var previous = Globals.Language;
+		var localization = new LocalizationStore();
+		localization.SetLanguage("zh-CN");
 
-		try
-		{
-			BundlersManager.SetLanguage("zh-CN");
+		var error = Assert.Throws<ModLoadException>(() =>
+			ModLoadOrder.Resolve([new TestMod(Info("ghost", ("missing", "1.0.0")))], localization));
 
-			var error = Assert.Throws<ModLoadException>(() =>
-				ModLoadOrder.Resolve([new TestMod(Info("ghost", ("missing", "1.0.0")))]));
-
-			Assert.Contains("未注册", error.Message);
-			Assert.Contains("missing", error.Message);
-		}
-		finally
-		{
-			Globals.Language = previous;
-		}
+		Assert.Contains("未注册", error.Message);
+		Assert.Contains("missing", error.Message);
 	}
 
 	[Fact]
@@ -179,11 +166,55 @@ public sealed class ModPipelineTests
 	{
 		var bad = new TestMod(Info("bad"), init: _ => throw new InvalidOperationException("boom"));
 
-		var error = Assert.Throws<ModLoadException>(() => ModInitializer.Initialize([bad]));
+		var error = Assert.Throws<ModLoadException>(() => ModInitializer.Initialize([bad], GameContent.CreateDefault()));
 
 		Assert.Equal("bad", error.ModId);
 		Assert.Equal(ModLoadPhase.Initialization, error.Phase);
 		Assert.IsType<InvalidOperationException>(error.InnerException);
+	}
+
+	[Fact]
+	public void TwoEngineSessionsAreCompletelyIsolated()
+	{
+		var assetsA = new MemoryFileSystem();
+		assetsA.AddText("/Bundlers/en.ftl", "greeting = Hello from A");
+		assetsA.AddText("/Textures/Icons/emoji.atlas", TestIcons.AtlasText);
+
+		var assetsB = new MemoryFileSystem();
+		assetsB.AddText("/Bundlers/en.ftl", "greeting = Hello from B");
+		assetsB.AddText("/Textures/Icons/emoji.atlas", TestIcons.AtlasText);
+
+		using var sessionA = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = assetsA,
+			BuiltInMods =
+			[
+				new BaseMod(),
+				new TestMod(Info("alpha"), init: ctx => ctx.AddContent(new TerrainDef("alphaTile"))),
+			],
+			LoadModPackages = false,
+			Language = "en",
+		});
+
+		using var sessionB = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = assetsB,
+			BuiltInMods =
+			[
+				new BaseMod(),
+				new TestMod(Info("beta"), init: ctx => ctx.AddContent(new TerrainDef("betaTile"))),
+			],
+			LoadModPackages = false,
+			Language = "en",
+		});
+
+		Assert.NotNull(sessionA.Content.Store.Get<TerrainDef>("alphaTile"));
+		Assert.Null(sessionA.Content.Store.Get<TerrainDef>("betaTile"));
+		Assert.NotNull(sessionB.Content.Store.Get<TerrainDef>("betaTile"));
+		Assert.Null(sessionB.Content.Store.Get<TerrainDef>("alphaTile"));
+		Assert.Equal("Hello from A", sessionA.Content.Localization.GetMessage("greeting"));
+		Assert.Equal("Hello from B", sessionB.Content.Localization.GetMessage("greeting"));
+		Assert.NotEqual(sessionA.ModChecksum, sessionB.ModChecksum);
 	}
 
 	private static Pipeline Execute()
@@ -211,107 +242,72 @@ public sealed class ModPipelineTests
 		Directory.CreateDirectory(Path.Combine(baseDirectory, "Textures", "Icons"));
 		File.WriteAllText(Path.Combine(baseDirectory, "Textures", "Icons", "emoji.atlas"), TestIcons.AtlasText);
 
+		var probeCalls = 0;
+		UPath? probePath = null;
+		string[] probeFiles = [];
+
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = ZioTestExtensions.MountDirectory(baseDirectory),
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				["lib"] = ZioTestExtensions.MountDirectory(libDirectory),
+				["app"] = ZioTestExtensions.MountDirectory(appDirectory),
+			},
+			DataDirectory = Path.Combine(root.Path, "data"),
+			ModDirectory = Path.Combine(root.Path, "mods"),
+			BuiltInMods =
+			[
+				new BaseMod(),
+				new TestMod(Info("lib"), init: context => context.AddContent(new TerrainDef("libsand"))),
+				new TestMod(Info("app", ("lib", "1.0.0")),
+					init: context => context.AddContent(new TerrainDef("appstone"))),
+			],
+			LoadModPackages = false,
+			ConfigureResourcePipeline = (pipeline, _, _, _) =>
+			{
+				pipeline.TryRegister("Probe", directory =>
+				{
+					probeCalls++;
+					probePath = directory.Path;
+					probeFiles = [.. directory.Files.Select(file => file.FullName)];
+				});
+			},
+		});
+
+		var lateRejected = false;
 		try
 		{
-			ContentStore.Reset();
-			ContentTypeRegistry.Reset();
-			ContentSerializer.ResetOptions();
-			BundlersManager.Reset();
-			CommandRegistry.Reset();
-			SystemRegistry.Reset();
-			BlueprintManager.Reset();
-			AssetsManager.Clear();
-			AssetsManager.RegisterResourceOperator(TextOperatorBuilder.Build);
-			AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
-			IconManager.Reset();
-
-			FileIO.Reset();
-			FileIO.Initialize(Path.Combine(root.Path, "data"), Path.Combine(root.Path, "mods"));
-
-			var assets = new ModFileSystem();
-			assets.RegisterNamespace("base", ZioTestExtensions.MountDirectory(baseDirectory));
-			assets.RegisterNamespace("lib", ZioTestExtensions.MountDirectory(libDirectory));
-			assets.RegisterNamespace("app", ZioTestExtensions.MountDirectory(appDirectory));
-			FileIO.Mount(FileIO.Assets, assets);
-
-			var leftover = new List<Mod>(ModRegistry.RegisteredMods);
-			foreach (var registered in leftover) ModRegistry.Unregister(registered);
-
-			Register(new TestMod(Info("lib"), init: context => context.AddContent(new TerrainDef("libsand"))));
-			Register(new TestMod(Info("app", ("lib", "1.0.0")),
-				init: context => context.AddContent(new TerrainDef("appstone"))));
-
-			var probeCalls = 0;
-			UPath? probePath = null;
-			string[] probeFiles = [];
-			ModResourceLoader.TryRegister("Probe", directory =>
-			{
-				probeCalls++;
-				probePath = directory.Path;
-				probeFiles = [.. directory.Files.Select(file => file.FullName)];
-			});
-
-			Exception? error = null;
-			try
-			{
-				ModLoader.LoadRegistered();
-			}
-			catch(Exception exception)
-			{
-				error = exception;
-			}
-
-			var lateRejected = false;
-			try
-			{
-				Register(new TestMod(Info("late")));
-			}
-			catch(Exception)
-			{
-				lateRejected = true;
-			}
-
-			var commandRegistryIsSealed = CommandRegistry.IsSealed;
-			var systemRegistryIsSealed = SystemRegistry.IsSealed;
-			var hasEn = BundlersManager.TryGetBundle("en", out var enBundle);
-			var hasEnHello = hasEn && enBundle.HasMessage("hello");
-			var hasEnBye = hasEn && enBundle.HasMessage("bye");
-
-			return new Pipeline(
-				[.. ModLoader.LoadedMods.Select(mod => mod.ModInfo.Id)],
-				ModLoader.IsLoaded,
-				Globals.ModChecksum,
-				error,
-				ContentStore.Get("libsand") is not null,
-				ContentStore.Get("appstone") is not null,
-				ContentStore.Get("basedirt") is not null,
-				lateRejected,
-				ContentTypeRegistry.ByType.ContainsKey(typeof(TilesetDef))
-				&& ContentTypeRegistry.ByType.ContainsKey(typeof(TileRendererDef)),
-				probeCalls,
-				probePath,
-				probeFiles,
-				commandRegistryIsSealed,
-				systemRegistryIsSealed,
-				hasEnHello,
-				hasEnBye);
+			session.Registry.Register(new TestMod(Info("late")), Info("late"));
 		}
-		finally
+		catch (Exception)
 		{
-			ContentStore.Reset();
-			ContentTypeRegistry.Reset();
-			ContentSerializer.ResetOptions();
-			BundlersManager.Reset();
-			CommandRegistry.Reset();
-			SystemRegistry.Reset();
-			BlueprintManager.Reset();
-			AssetsManager.Clear();
-			IconManager.Reset();
-			FileIO.Reset();
+			lateRejected = true;
 		}
-	}
 
-	private static void Register(Mod mod) => ModRegistry.Register(mod, mod.ModInfo);
+		var hasEn = session.Content.Localization.TryGetBundle("en", out var enBundle);
+		var hasEnHello = hasEn && enBundle.HasMessage("hello");
+		var hasEnBye = hasEn && enBundle.HasMessage("bye");
+
+		return new Pipeline(
+			[.. session.LoadedMods.Select(mod => mod.ModInfo.Id)],
+			session.Content.IsSealed,
+			session.ModChecksum,
+			null,
+			session.Content.Store.Get("libsand") is not null,
+			session.Content.Store.Get("appstone") is not null,
+			session.Content.Store.Get("basedirt") is not null,
+			lateRejected,
+			session.Content.Schema.ByType.ContainsKey(typeof(TilesetDef))
+			&& session.Content.Schema.ByType.ContainsKey(typeof(TileRendererDef)),
+			probeCalls,
+			probePath,
+			probeFiles,
+			session.Content.Commands.IsSealed,
+			session.Content.Systems.IsSealed,
+			hasEnHello,
+			hasEnBye);
+	}
 
 	private static ModInfo Info(string id, params (string Id, string MinVersion)[] dependencies)
 		=> new(

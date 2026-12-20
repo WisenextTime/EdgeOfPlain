@@ -1,4 +1,5 @@
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Localization;
 using FixedMathSharp;
 using Tomlyn.Serialization;
 
@@ -14,9 +15,11 @@ public sealed class RegionDef
 }
 
 [TomlPolymorphic]
-public closed class RegionShapeDef
+public abstract class RegionShapeDef
 {
 	public abstract bool Contains(Vector2d point);
+
+	public virtual string? Validate(LocalizationStore? localization) => null;
 }
 
 [ContentTypeName("point")]
@@ -38,6 +41,11 @@ public sealed class RectRegionShapeDef : RegionShapeDef
 	public override bool Contains(Vector2d point)
 		=> point.X >= Position.X && point.X <= Position.X + Size.X &&
 		   point.Y >= Position.Y && point.Y <= Position.Y + Size.Y;
+
+	public override string? Validate(LocalizationStore? localization)
+		=> Size.X < Fixed64.Zero || Size.Y < Fixed64.Zero
+			? (localization ?? LocalizationStore.DefaultFallback).GetMessage("error-trigger-rect-size-negative")
+			: null;
 }
 
 [ContentTypeName("circle")]
@@ -53,4 +61,9 @@ public sealed class CircleRegionShapeDef : RegionShapeDef
 		var dy = point.Y - Position.Y;
 		return dx * dx + dy * dy <= Radius * Radius;
 	}
+
+	public override string? Validate(LocalizationStore? localization)
+		=> Radius < Fixed64.Zero
+			? (localization ?? LocalizationStore.DefaultFallback).GetMessage("error-trigger-circle-radius-negative")
+			: null;
 }

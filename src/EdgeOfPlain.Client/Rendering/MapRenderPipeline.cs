@@ -18,9 +18,10 @@ namespace EdgeOfPlain.Client.Rendering;
 
 public readonly record struct TileChunk(uint FirstVertex, uint VertexCount, RectangleF Bounds);
 
-public sealed class TileMaterial(TextureData textureData, IRenderTarget target) : IDisposable
+public sealed class TileMaterial(TextureData textureData, IRenderTarget target, ClientAssetCatalog assets) : IDisposable
 {
 	private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
+	private readonly ClientAssetCatalog _assets = assets ?? throw new ArgumentNullException(nameof(assets));
 	private readonly List<Vertex> _vertices = [];
 	private readonly Dictionary<Vector2, TileChunk> _chunks = [];
 	private VertexBuffer? _buffer;
@@ -29,7 +30,7 @@ public sealed class TileMaterial(TextureData textureData, IRenderTarget target) 
 	private uint _chunkStart;
 
 	public TextureData TextureData { get; } = textureData ?? throw new ArgumentNullException(nameof(textureData));
-	public Texture Texture => TextureData.Texture;
+	public Texture Texture => _assets.Get<Texture>(TextureData.TexturePath);
 	public int VertexCount => _vertices.Count;
 	public IReadOnlyDictionary<Vector2, TileChunk> Chunks => _chunks;
 
@@ -120,24 +121,30 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 	private readonly Dictionary<string, TileRenderer> _renderersById;
 	private readonly TileRenderer _defaultRenderer;
 
-	public MapRenderPipeline(GameMap map) : this(map, GameContext.RenderTarget) { }
+	public MapRenderPipeline(GameMap map, ClientContext context)
+		: this(map,
+			(context ?? throw new ArgumentNullException(nameof(context))).RenderTarget,
+			context.Assets)
+	{
+	}
 
-	public MapRenderPipeline(GameMap map, IRenderTarget target)
+	public MapRenderPipeline(GameMap map, IRenderTarget target, ClientAssetCatalog assets)
 	{
 		ArgumentNullException.ThrowIfNull(map);
 
 		_target = target ?? throw new ArgumentNullException(nameof(target));
+		ArgumentNullException.ThrowIfNull(assets);
 		_renderers = new List<TileRenderer>(map.Renderers.Count);
 		_renderersById = new Dictionary<string, TileRenderer>(StringComparer.Ordinal);
 
 		foreach (var definition in map.Renderers)
 		{
-			var renderer = new TileRenderer(definition, _target);
+			var renderer = new TileRenderer(definition, _target, assets);
 			_renderers.Add(renderer);
 			_renderersById.Add(definition.Id, renderer);
 		}
 
-		_defaultRenderer = new TileRenderer(null, _target);
+		_defaultRenderer = new TileRenderer(null, _target, assets);
 		Build(map);
 	}
 
@@ -226,26 +233,27 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 public sealed class TileRenderer : IDisposable
 {
 	private readonly IRenderTarget _target;
+	private readonly ClientAssetCatalog _assets;
 	private readonly List<TileMaterial> _materials = [];
 	private readonly Dictionary<UPath, TileMaterial> _materialsByTexture = [];
 	private Vector2 _chunkPosition;
 	private RectangleF _chunkBounds;
 	private RectangleF? _cameraBounds;
 
-	public TileRenderer(TileRendererDef? definition, IRenderTarget? target = null)
+	public TileRenderer(TileRendererDef? definition, IRenderTarget target, ClientAssetCatalog assets)
 	{
 		Definition = definition;
-		_target = target ?? GameContext.RenderTarget ??
-			throw new InvalidOperationException("A render target is required for a tile renderer.");
+		_target = target ?? throw new ArgumentNullException(nameof(target));
+		_assets = assets ?? throw new ArgumentNullException(nameof(assets));
 
 		if (definition is null)
 		{
-			Shader = ClientAssetsManager.Get<Shader>(new UPath("/assets/base/Shaders/defaultTile.glsl"));
+			Shader = _assets.Get<Shader>(new UPath("/assets/base/Shaders/defaultTile.glsl"));
 			return;
 		}
 
 		if (string.IsNullOrWhiteSpace(definition.ShaderPath)) return;
-		Shader = ClientAssetsManager.Get<Shader>(definition.ShaderKey);
+		Shader = _assets.Get<Shader>(definition.ShaderKey);
 		ApplyUniforms(Shader, definition.Uniforms);
 	}
 
@@ -278,11 +286,11 @@ public sealed class TileRenderer : IDisposable
 
 		if (!_materialsByTexture.TryGetValue(textureKey, out var material))
 		{
-			if (!ClientAssetsManager.TryGet<TextureData>(textureKey, out var texture))
+			if (!_assets.TryGet<TextureData>(textureKey, out var texture))
 				throw new InvalidOperationException(
 					$"Tileset '{tile.Tileset.Definition.Id}' references missing texture '{textureKey}'.");
 
-			material = new TileMaterial(texture, _target);
+			material = new TileMaterial(texture, _target, _assets);
 			material.BeginChunk(_chunkPosition, _chunkBounds);
 
 			_materialsByTexture.Add(textureKey, material);
@@ -383,7 +391,7 @@ public sealed class TileRenderer : IDisposable
 						throw new InvalidOperationException($"Shader uniform '{name}' requires a texture path.");
 
 					shader.SetUniform(name,
-						ClientAssetsManager.Get<Texture>(Definition!.ResolveResourcePath(uniform.Texture)));
+						_assets.Get<Texture>(Definition!.ResolveResourcePath(uniform.Texture)));
 					break;
 
 				default:

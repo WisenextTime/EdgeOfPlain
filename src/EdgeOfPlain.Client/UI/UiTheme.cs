@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
@@ -8,14 +5,6 @@ namespace EdgeOfPlain.Client.UI;
 
 public class UiTheme
 {
-	public static UiTheme Default => _themes["default"];
-	public static IReadOnlyDictionary<string, UiTheme> Themes => _themes.AsReadOnly();
-	public static void AddTheme(string name, UiTheme theme) => _themes[name] = theme;
-	public static bool TryGetTheme(string name, [NotNullWhen(true)] out UiTheme? theme) => _themes.TryGetValue(name, out theme);
-	public static bool TryGetDefault([NotNullWhen(true)] out UiTheme? theme) => _themes.TryGetValue("default", out theme);
-	internal static void ClearThemes() => _themes.Clear();
-	private static readonly Dictionary<string, UiTheme> _themes = new(StringComparer.OrdinalIgnoreCase);
-
 	public string BasePath { get; set; } = "/";
 	public UPath ResolvePath(string path)
 		=> string.IsNullOrWhiteSpace(path) ? UPath.Empty : path.StartsWith('/') ? path : BasePath + path;

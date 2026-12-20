@@ -1,5 +1,6 @@
 using System;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 
 namespace EdgeOfPlain.Tests;
@@ -12,35 +13,35 @@ internal static class PathTestMaps
 	public const int PondKind = 3;
 	public const int MudKind = 4;
 
-	public static void RegisterTerrains()
+	public static void RegisterTerrains(GameContent content)
 	{
-		if (ContentStore.Get<TerrainDef>("ground") is not null) return;
+		if (content.Store.Get<TerrainDef>("ground") is not null) return;
 
-		ContentStore.Add(new TerrainDef("ground")
+		content.Store.Add(new TerrainDef("ground")
 		{
 			SourceMod = TestMods.Base,
 			Passage = PassageMask.Ground | PassageMask.Air,
 			MoveCost = 1,
 		});
-		ContentStore.Add(new TerrainDef("water")
+		content.Store.Add(new TerrainDef("water")
 		{
 			SourceMod = TestMods.Base,
 			Passage = PassageMask.Water | PassageMask.Air,
 			MoveCost = 3,
 		});
-		ContentStore.Add(new TerrainDef("cliff")
+		content.Store.Add(new TerrainDef("cliff")
 		{
 			SourceMod = TestMods.Base,
 			Passage = PassageMask.Cliff,
 			MoveCost = 0,
 		});
-		ContentStore.Add(new TerrainDef("pond")
+		content.Store.Add(new TerrainDef("pond")
 		{
 			SourceMod = TestMods.Base,
 			Passage = PassageMask.Water,
 			MoveCost = 3,
 		});
-		ContentStore.Add(new TerrainDef("mud")
+		content.Store.Add(new TerrainDef("mud")
 		{
 			SourceMod = TestMods.Base,
 			Passage = PassageMask.Ground,
@@ -48,11 +49,12 @@ internal static class PathTestMaps
 		});
 	}
 
-	public static GameMap Build(int width, int height, Func<int, int, int> kind)
+	public static GameMap Build(int width, int height, Func<int, int, int> kind, GameContent? content = null)
 	{
-		RegisterTerrains();
+		content ??= GameContent.CreateDefault();
+		RegisterTerrains(content);
 
-		if (ContentStore.Get<TilesetDef>("pathTiles") is null)
+		if (content.Store.Get<TilesetDef>("pathTiles") is null)
 		{
 			var tileset = new TilesetDef("pathTiles")
 			{
@@ -70,7 +72,7 @@ internal static class PathTestMaps
 					["4"] = new TileData { Terrain = "mud" },
 				},
 			};
-			ContentStore.Add(tileset);
+			content.Store.Add(tileset);
 		}
 
 		var map = new Map(width, height);
@@ -86,6 +88,6 @@ internal static class PathTestMaps
 			}
 		}
 
-		return GameMap.Build(map);
+		return GameMap.Build(map, content);
 	}
 }

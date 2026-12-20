@@ -22,6 +22,7 @@ public sealed class GameMap
 	private readonly TriggerDef[] _triggers;
 	private readonly VariableDef[] _variables;
 	private Version _mapVersion = Map.DefaultMapVersion;
+	private ContentStore? _store;
 
 	private GameMap(
 		ushort[,] tiles,
@@ -55,26 +56,27 @@ public sealed class GameMap
 	public IReadOnlyList<MapChunk> Chunks { get; }
 	public TriggerProgram Program { get; }
 
-	public static GameMap Build(Map map, int chunkSize = DefaultChunkSize)
+	public static GameMap Build(Map map, GameContent content, int chunkSize = DefaultChunkSize)
 	{
+		ArgumentNullException.ThrowIfNull(content);
 		if (chunkSize <= 0)
 			throw new ArgumentOutOfRangeException(nameof(chunkSize), chunkSize, "Chunk size must be positive.");
 
 		var sourceTiles = map.Tiles ?? throw new ArgumentException("Map has no tile grid.", nameof(map));
 		var tiles = (ushort[,])sourceTiles.Clone();
-		var tilesets = BuildTilesets(map.Tilesets);
-		var renderers = CollectRenderers(tilesets);
+		var tilesets = BuildTilesets(map.Tilesets, content.Store);
+		var renderers = CollectRenderers(tilesets, content.Store);
 
 		ValidateTiles(tiles, tilesets);
 
-		var triggerProgram = TriggerProgram.Compile(map);
+		var triggerProgram = content.Triggers.CompileOrThrow(map, content.Store, content.Localization);
 		RegionDef[] regions = map.Regions is null ? [] : [.. map.Regions];
 		TriggerDef[] triggers = map.Triggers is null ? [] : [.. map.Triggers];
 		VariableDef[] variables = map.Variables is null ? [] : [.. map.Variables];
 
 		var chunks = BuildChunks(tiles.GetLength(0), tiles.GetLength(1), chunkSize);
 		return new GameMap(tiles, tilesets, renderers, chunks, chunkSize, triggerProgram,
-			regions, triggers, variables) { _mapVersion = map.MapVersion };
+			regions, triggers, variables) { _mapVersion = map.MapVersion, _store = content.Store };
 	}
 
 	public Map Export()
@@ -157,14 +159,14 @@ public sealed class GameMap
 		var column = localId % tileset.Columns;
 		var row = localId / tileset.Columns;
 
-		var terrain = ContentStore.Get<TerrainDef>(tileData.Terrain, tileset.Definition) ??
+		var terrain = _store!.Get<TerrainDef>(tileData.Terrain, tileset.Definition) ??
 		              throw new MapException($"Unknow terrain {tileData.Terrain}");
 
 		TileRendererDef? renderer = null;
 
 		if (!string.IsNullOrWhiteSpace(tileData.Renderer))
 		{
-			renderer = ContentStore.Get<TileRendererDef>(tileData.Renderer, tileset.Definition) ??
+			renderer = _store.Get<TileRendererDef>(tileData.Renderer, tileset.Definition) ??
 			           throw new MapException($"Unknow renderer {tileData.Renderer}");
 		}
 
@@ -203,7 +205,7 @@ public sealed class GameMap
 		return variant;
 	}
 
-	private static MapTileset[] BuildTilesets(List<TileSetData> sources)
+	private static MapTileset[] BuildTilesets(List<TileSetData> sources, ContentStore store)
 	{
 		var result = new List<MapTileset>(sources.Count);
 
@@ -216,7 +218,7 @@ public sealed class GameMap
 				throw new InvalidOperationException(
 					$"Tileset '{source.TileSet}' starts at gid {Map.EmptyGid}, which is reserved for empty tiles; use 1 or later.");
 
-			var definition = ContentStore.Get<TilesetDef>(source.TileSet)
+			var definition = store.Get<TilesetDef>(source.TileSet)
 			                 ?? throw new InvalidOperationException($"Tileset '{source.TileSet}' is not registered.");
 			result.Add(new MapTileset(source.FirstGid, definition));
 		}
@@ -232,7 +234,7 @@ public sealed class GameMap
 		return [.. result];
 	}
 
-	private static TileRendererDef[] CollectRenderers(MapTileset[] tilesets)
+	private static TileRendererDef[] CollectRenderers(MapTileset[] tilesets, ContentStore store)
 	{
 		var renderers = new Dictionary<ContentKey, TileRendererDef>();
 
@@ -242,7 +244,7 @@ public sealed class GameMap
 			{
 				if (string.IsNullOrWhiteSpace(tileData.Renderer)) continue;
 
-				var renderer = ContentStore.Get<TileRendererDef>(tileData.Renderer, tileset.Definition)
+				var renderer = store.Get<TileRendererDef>(tileData.Renderer, tileset.Definition)
 				               ?? throw new InvalidOperationException($"Tile renderer '{tileData.Renderer}' is not registered.");
 
 				renderers.TryAdd(renderer.Key, renderer);

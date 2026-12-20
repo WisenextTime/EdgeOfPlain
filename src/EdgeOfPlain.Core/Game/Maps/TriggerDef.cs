@@ -28,7 +28,7 @@ public enum TriggerMode
 }
 
 [TomlPolymorphic]
-public closed class TriggerEventDef;
+public abstract class TriggerEventDef;
 
 [ContentTypeName("mapStart")]
 public sealed class MapStartEventDef : TriggerEventDef;
@@ -70,14 +70,14 @@ public sealed class TriggerModeConverter : TomlConverter<TriggerMode>
 	public override TriggerMode Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(BundlersManager.GetMessage("error-trigger-mode-not-string"));
+			throw reader.CreateException(LocalizationStore.DefaultFallback.GetMessage("error-trigger-mode-not-string"));
 
 		return reader.GetString() switch
 		{
 			"repeatable" => TriggerMode.Repeatable,
 			"once" => TriggerMode.Once,
 			var value => throw reader.CreateException(
-				BundlersManager.GetMessage("error-trigger-mode-unknown", ("value", value))),
+				LocalizationStore.DefaultFallback.GetMessage("error-trigger-mode-unknown", ("value", value))),
 		};
 	}
 

@@ -235,13 +235,13 @@ public sealed class EventBusTests
 	[Fact]
 	public void Publish_InvokesSubscribersInOrder()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = new List<int>();
 
-		using var first = EventBus.Subscribe<int>(calls.Add);
-		using var second = EventBus.Subscribe<int>(value => calls.Add(value * 10));
+		using var first = bus.Subscribe<int>(calls.Add);
+		using var second = bus.Subscribe<int>(value => calls.Add(value * 10));
 
-		EventBus.Publish(1);
+		bus.Publish(1);
 
 		Assert.Equal([1, 10], calls);
 	}
@@ -249,35 +249,35 @@ public sealed class EventBusTests
 	[Fact]
 	public void DisposingSubscriptionStopsDelivery()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = 0;
 
-		var subscription = EventBus.Subscribe<string>(_ => calls++);
-		EventBus.Publish("a");
+		var subscription = bus.Subscribe<string>(_ => calls++);
+		bus.Publish("a");
 		subscription.Dispose();
-		EventBus.Publish("a");
+		bus.Publish("a");
 
 		Assert.Equal(1, calls);
-		Assert.Equal(0, EventBus.SubscriberCount<string>());
-		Assert.False(EventBus.HasSubscribers<string>());
+		Assert.Equal(0, bus.SubscriberCount<string>());
+		Assert.False(bus.HasSubscribers<string>());
 	}
 
 	[Fact]
 	public void DisposingOneOfManyKeepsTheRest()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = 0;
 
-		var a = EventBus.Subscribe((Action<int>)First);
-		using var b = EventBus.Subscribe((Action<int>)Second);
-		using var c = EventBus.Subscribe((Action<int>)Third);
+		var a = bus.Subscribe((Action<int>)First);
+		using var b = bus.Subscribe((Action<int>)Second);
+		using var c = bus.Subscribe((Action<int>)Third);
 
 		a.Dispose();
-		EventBus.Publish(0);
+		bus.Publish(0);
 		a.Dispose();
 
 		Assert.Equal(110, calls);
-		Assert.Equal(2, EventBus.SubscriberCount<int>());
+		Assert.Equal(2, bus.SubscriberCount<int>());
 		return;
 
 		void First(int _)
@@ -299,24 +299,24 @@ public sealed class EventBusTests
 	[Fact]
 	public void PublishWithoutSubscribers_IsNoOp()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 
-		EventBus.Publish(new WindowResizedEvent(new Size(1, 1), new Size(2, 2)));
+		bus.Publish(new WindowResizedEvent(new Size(1, 1), new Size(2, 2)));
 	}
 
 	[Fact]
 	public void Publish_ReentrantSubscriptionDoesNotAffectCurrentDispatch()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = 0;
 
-		using var subscription = EventBus.Subscribe<int>(_ =>
+		using var subscription = bus.Subscribe<int>(_ =>
 		{
 			calls++;
-			EventBus.Subscribe<int>(_ => calls += 100);
+			bus.Subscribe<int>(_ => calls += 100);
 		});
 
-		EventBus.Publish(0);
+		bus.Publish(0);
 
 		Assert.Equal(1, calls);
 	}
@@ -324,33 +324,33 @@ public sealed class EventBusTests
 	[Fact]
 	public void HandlerFailureDoesNotSkipRemainingSubscribers()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = 0;
 
-		using var failing = EventBus.Subscribe<int>(_ =>
+		using var failing = bus.Subscribe<int>(_ =>
 		{
 			calls++;
 			throw new InvalidOperationException("boom");
 		});
-		using var healthy = EventBus.Subscribe<int>(_ => calls += 10);
+		using var healthy = bus.Subscribe<int>(_ => calls += 10);
 
-		Assert.Throws<AggregateException>(() => EventBus.Publish(0));
+		Assert.Throws<AggregateException>(() => bus.Publish(0));
 		Assert.Equal(11, calls);
 	}
 
 	[Fact]
 	public void SubscriptionCopy_CanBeDisposedTwice()
 	{
-		EventBus.Clear();
+		var bus = new EventBus();
 		var calls = 0;
-		var subscription = EventBus.Subscribe<int>(_ => calls++);
+		var subscription = bus.Subscribe<int>(_ => calls++);
 		var copy = subscription;
 
 		copy.Dispose();
 		subscription.Dispose();
 
 		Assert.True(subscription.IsActive);
-		EventBus.Publish(0);
+		bus.Publish(0);
 		Assert.Equal(0, calls);
 	}
 }
@@ -413,7 +413,6 @@ public sealed class SceneManagerTests
 {
 	private static (SceneManager Scenes, FakeWindow Window, List<string> Log) Create()
 	{
-		EventBus.Clear();
 		var scenes = new SceneManager();
 		var window = new FakeWindow();
 		scenes.Attach(window);
@@ -565,7 +564,7 @@ public sealed class SceneManagerTests
 	{
 		var (scenes, _, _) = Create();
 		var kinds = new List<SceneChangeKind>();
-		using var subscription = EventBus.Subscribe<SceneChangedEvent>(e => kinds.Add(e.Kind));
+		using var subscription = scenes.Events.Subscribe<SceneChangedEvent>(e => kinds.Add(e.Kind));
 
 		scenes.Push(new RecordingScene("a"));
 		scenes.Update(default, new InputState());

@@ -13,9 +13,15 @@ public static class BundlersLoader
 	public const string DirectoryName = "Bundlers";
 	public const string FileExtension = ".ftl";
 
-	public static bool Register() => ModResourceLoader.TryRegister(DirectoryName, Load);
+	public static bool Register(ModResourcePipeline pipeline, FileMountTable files, LocalizationStore localization)
+	{
+		ArgumentNullException.ThrowIfNull(pipeline);
+		ArgumentNullException.ThrowIfNull(files);
+		ArgumentNullException.ThrowIfNull(localization);
+		return pipeline.TryRegister(DirectoryName, directory => Load(directory, files, localization));
+	}
 
-	private static void Load(ModResourceDirectory directory)
+	private static void Load(ModResourceDirectory directory, FileMountTable files, LocalizationStore localization)
 	{
 		foreach (var file in directory.Files)
 		{
@@ -29,7 +35,7 @@ public static class BundlersLoader
 				continue;
 			}
 
-			BundlersManager.RegisterResource(language, FileIO.Root.ReadAllText(file));
+			localization.RegisterResource(language, files.Root.ReadAllText(file));
 
 			LogUtils.Logger(typeof(BundlersLoader)).LogDebug(
 				"Localization '{Language}' registered from '{File}'.", language, file.FullName);

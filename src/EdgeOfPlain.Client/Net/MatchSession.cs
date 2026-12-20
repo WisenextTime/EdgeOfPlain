@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using EdgeOfPlain.Core.Framework.Time;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.Net;
-using EdgeOfPlain.Core.Net.Ai;
-using EdgeOfPlain.Core.Net.Client;
-using EdgeOfPlain.Core.Net.Server;
+using EdgeOfPlain.Net;
+using EdgeOfPlain.Net.Ai;
+using EdgeOfPlain.Net.Client;
+using EdgeOfPlain.Net.Server;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Client.Net;
@@ -16,24 +17,27 @@ public sealed class MatchSession : IDisposable
 {
 	private const int DefaultPort = 27015;
 
+	private readonly GameContent _content;
 	private readonly Dictionary<int, IAiClient> _aiClients = [];
 	private readonly MemoryMapCache _mapCache = new();
 	private bool _disposed;
 
-	private MatchSession(ServerNetNode? server, ClientNetNode client)
+	private MatchSession(GameContent content, ServerNetNode? server, ClientNetNode client)
 	{
+		_content = content;
 		Server = server;
 		Client = client;
 		client.MapCache = _mapCache;
 	}
 
-	public static MatchSession Host(string playerName, int port = DefaultPort, int maxPlayers = 8)
+	public static MatchSession Host(GameContent content, string playerName, int port = DefaultPort, int maxPlayers = 8)
 	{
-		var server = new ServerNetNode(port, maxPlayers);
+		ArgumentNullException.ThrowIfNull(content);
+		var server = new ServerNetNode(content, port, maxPlayers);
 		try
 		{
-			var client = new ClientNetNode(IPAddress.Loopback.ToString(), server.LocalPort, playerName: playerName);
-			return new MatchSession(server, client);
+			var client = new ClientNetNode(content, IPAddress.Loopback.ToString(), server.LocalPort, playerName: playerName);
+			return new MatchSession(content, server, client);
 		}
 		catch
 		{
@@ -42,12 +46,17 @@ public sealed class MatchSession : IDisposable
 		}
 	}
 
-	public static MatchSession Join(string playerName, string host, int port = DefaultPort)
-		=> new(null, new ClientNetNode(host, port, playerName: playerName));
+	public static MatchSession Join(GameContent content, string playerName, string host, int port = DefaultPort)
+	{
+		ArgumentNullException.ThrowIfNull(content);
+		return new(content, null, new ClientNetNode(content, host, port, playerName: playerName));
+	}
 
 	public ClientNetNode Client { get; }
 
 	public ServerNetNode? Server { get; }
+
+	public GameContent Content => _content;
 
 	public GameCore? Core { get; private set; }
 
@@ -75,8 +84,8 @@ public sealed class MatchSession : IDisposable
 
 		if (Core is null && Client.PendingMap is { } map)
 		{
-			GameMap ??= GameMap.Build(map);
-			Core = new GameCore();
+			GameMap ??= GameMap.Build(map, _content);
+			Core = new GameCore(_content);
 			MapKey = Client.PendingMapKey ?? WorldKey.Primary;
 			var world = Core.CreateWorld(MapKey.Value, GameMap);
 			Client.BindGameCore(Core, GameLoop.DefaultFixedStep);

@@ -26,5 +26,10 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\EdgeOfPlain.Core\EdgeOfPlain.Core.csproj"/>
+		<ProjectReference Include="..\..\src\EdgeOfPlain.Content.Base\EdgeOfPlain.Content.Base.csproj"/>
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="EdgeOfPlain.MapEditor.Tests"/>
 	</ItemGroup>
 </Project>

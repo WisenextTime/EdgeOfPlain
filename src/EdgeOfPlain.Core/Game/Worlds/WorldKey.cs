@@ -1,9 +1,8 @@
 using System;
-using LiteNetLib.Utils;
 
 namespace EdgeOfPlain.Core.Game.Worlds;
 
-public struct WorldKey(int value) : INetSerializable, IEquatable<WorldKey>, IComparable<WorldKey>
+public struct WorldKey(int value) : IEquatable<WorldKey>, IComparable<WorldKey>
 {
 	public const int None = 0;
 
@@ -26,10 +25,6 @@ public struct WorldKey(int value) : INetSerializable, IEquatable<WorldKey>, ICom
 	public static bool operator ==(WorldKey left, WorldKey right) => left.Value == right.Value;
 
 	public static bool operator !=(WorldKey left, WorldKey right) => left.Value != right.Value;
-
-	public void Serialize(NetDataWriter writer) => writer.Put(Value);
-
-	public void Deserialize(NetDataReader reader) => Value = reader.GetInt();
 
 	public override string ToString() => IsValid ? $"w{Value}" : "<none>";
 }

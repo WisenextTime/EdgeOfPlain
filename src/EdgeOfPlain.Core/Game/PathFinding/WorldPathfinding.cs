@@ -1,16 +1,19 @@
 using System;
 using System.Collections.Generic;
-using Arch.Core;
+using System.IO;
+using Arch.Core.Extensions;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Pathfinding;
 
-public sealed class WorldPathfinding
+public sealed class WorldPathfinding : IWorldSnapshotParticipant
 {
-	private static readonly Dictionary<World, WorldPathfinding> _byWorld = [];
+	public const string SnapshotSectionId = "core:pathfinding";
 
 	private static readonly Fixed64 _tileSize = (Fixed64)GameMap.TileSize;
 	private static readonly Fixed64 _pointEpsilon = (Fixed64)0.01;
@@ -21,12 +24,14 @@ public sealed class WorldPathfinding
 
 	private readonly Dictionary<EntityHandle, EntityPath> _paths = [];
 
-	private WorldPathfinding(GameMap map)
+	public WorldPathfinding(GameMap map)
 	{
-		Map = map;
+		Map = map ?? throw new ArgumentNullException(nameof(map));
 		Occupancy = new OccupancyGrid();
 		Fields = new FlowFieldCache(map, Occupancy, Cost);
 	}
+
+	public string SectionId => SnapshotSectionId;
 
 	public GameMap Map { get; }
 	public OccupancyGrid Occupancy { get; }
@@ -34,17 +39,208 @@ public sealed class WorldPathfinding
 
 	public IReadOnlyDictionary<EntityHandle, EntityPath> Paths => _paths;
 
-	public static WorldPathfinding Create(World world, GameMap map)
+	public void WriteSnapshot(WorldSnapshotWriter snapshotWriter, GameWorld world)
 	{
-		var pathfinding = new WorldPathfinding(map);
-		_byWorld[world] = pathfinding;
-		return pathfinding;
+		var writer = snapshotWriter.Writer;
+		writer.Write(Occupancy.Version);
+
+		writer.Write(_paths.Count);
+		foreach (var (handle, path) in _paths)
+		{
+			writer.Write(snapshotWriter.GetEntityIndex(handle));
+			writer.Write(path.TargetTile);
+			writer.Write(path.Index);
+			writer.Write(path.RepathAttempts);
+			writer.Write(path.StuckFrames);
+			writer.Write(path.BestGoalDistance.m_rawValue);
+			writer.Write(path.Waypoints.Count);
+			foreach (var point in path.Waypoints)
+			{
+				writer.Write(point.X.m_rawValue);
+				writer.Write(point.Y.m_rawValue);
+			}
+		}
+
+		writer.Write(Occupancy.Buildings.Count);
+		foreach (var (handle, tiles) in Occupancy.Buildings)
+		{
+			writer.Write(snapshotWriter.GetEntityIndex(handle));
+			writer.Write(tiles.Count);
+			foreach (var tile in tiles) writer.Write(tile);
+		}
 	}
 
-	public static WorldPathfinding? TryGet(World world)
-		=> _byWorld.GetValueOrDefault(world);
+	public void ReadSnapshot(WorldSnapshotReader snapshotReader, GameWorld world)
+	{
+		var reader = snapshotReader.Reader;
+		var occupancyVersion = reader.ReadInt32();
 
-	public static void Dispose(World world) => _byWorld.Remove(world);
+		_paths.Clear();
+		var pathCount = snapshotReader.ReadCount(5 * sizeof(int) + 2 * sizeof(long));
+		for (var i = 0; i < pathCount; i++)
+		{
+			var handle = snapshotReader.GetEntityHandle(reader.ReadInt32());
+			var target = reader.ReadInt64();
+			var index = reader.ReadInt32();
+			var attempts = reader.ReadInt32();
+			var stuckFrames = reader.ReadInt32();
+			var bestGoalDistance = Fixed64.FromRaw(reader.ReadInt64());
+			var pointCount = snapshotReader.ReadCount(2 * sizeof(long));
+			var points = new List<Vector2d>(pointCount);
+			for (var k = 0; k < pointCount; k++)
+				points.Add(new Vector2d(Fixed64.FromRaw(reader.ReadInt64()), Fixed64.FromRaw(reader.ReadInt64())));
+
+			if (index < 0 || index > pointCount || attempts < 0 || stuckFrames < 0)
+				throw new InvalidDataException("Invalid path state.");
+			if (_paths.ContainsKey(handle))
+				throw new InvalidDataException("Duplicate entity path.");
+
+			var restored = new EntityPath(points, target)
+			{
+				Index = index,
+				RepathAttempts = attempts,
+				StuckFrames = stuckFrames,
+				BestGoalDistance = bestGoalDistance,
+			};
+			_paths.Add(handle, restored);
+		}
+
+		var occupied = new Dictionary<EntityHandle, long[]>();
+		var buildingCount = snapshotReader.ReadCount(2 * sizeof(int));
+		for (var i = 0; i < buildingCount; i++)
+		{
+			var handle = snapshotReader.GetEntityHandle(reader.ReadInt32());
+			var tileCount = snapshotReader.ReadCount(sizeof(long));
+			var tiles = new long[tileCount];
+			for (var k = 0; k < tileCount; k++) tiles[k] = reader.ReadInt64();
+			if (!occupied.TryAdd(handle, tiles))
+				throw new InvalidDataException("Duplicate occupied entity.");
+		}
+
+		Occupancy.Restore(occupied, occupancyVersion);
+	}
+
+	public void ComputePath(EntityHandle handle)
+	{
+		if (!HasPath(handle)) return;
+
+		var (x, y) = FlowField.Unpack(_paths[handle].TargetTile);
+		ComputePath(handle, (x, y), false);
+	}
+
+	public void ComputePath(EntityHandle handle, (int X, int Y) goalTile, bool fresh)
+	{
+		var entity = handle.Value;
+		if (!entity.IsAlive()) return;
+
+		var move = entity.Get<MoveTypeComponent>();
+		var hasCollision = entity.TryGet<CollisionComponent>(out var collision) && collision.EnableCollision;
+		var radius = hasCollision ? Math.Max(0, collision.Radius) : 0;
+		var clamped = ClampGoal(goalTile, move.Type, radius, hasCollision);
+		if (Cost(clamped.X, clamped.Y, move.Type, radius, hasCollision) <= 0)
+		{
+			ClearPath(handle);
+			return;
+		}
+		var packed = FlowField.Pack(clamped.X, clamped.Y);
+		var field = Fields.GetOrCreate(packed, move.Type, radius, hasCollision);
+
+		var position = entity.Get<TransformComponent>().Position;
+		var tile = Map.WorldToTile(position);
+		var waypoints = BuildPath(field, position, tile.X, tile.Y, move.Type, hasCollision);
+
+		if (fresh || !HasPath(handle))
+			SetPath(handle, waypoints, packed);
+		else
+			Repath(handle, waypoints);
+	}
+
+	private List<Vector2d> BuildPath(
+		FlowField field,
+		Vector2d startPosition,
+		int startX,
+		int startY,
+		PassageMask mask,
+		bool enableCollision)
+	{
+		var waypoints = new List<Vector2d>();
+		var (x, y) = (startX, startY);
+		var (goalX, goalY) = FlowField.Unpack(field.GoalTile);
+
+		if (!(x == goalX && y == goalY) && field.Next(x, y) is null)
+		{
+			var bestDistSq = Fixed64.MaxValue;
+			var bestFieldDist = Fixed64.MaxValue;
+			(int X, int Y)? fallback = null;
+
+			for (var dy = -1; dy <= 1; dy++)
+			for (var dx = -1; dx <= 1; dx++)
+			{
+				if (dx == 0 && dy == 0) continue;
+
+				var nx = x + dx;
+				var ny = y + dy;
+				var fieldDist = field.Distance(nx, ny);
+				if (fieldDist >= Fixed64.MaxValue) continue;
+				if (!IsTilePassable(nx, ny, mask, enableCollision)) continue;
+				if (dx != 0 && dy != 0 &&
+				    (!IsTilePassable(x + dx, y, mask, enableCollision) ||
+				     !IsTilePassable(x, y + dy, mask, enableCollision)))
+					continue;
+
+				var center = Map.TileCenter(nx, ny);
+				var distSq = startPosition.DistanceSquared(center);
+				if (distSq < bestDistSq || distSq == bestDistSq && fieldDist < bestFieldDist)
+				{
+					bestDistSq = distSq;
+					bestFieldDist = fieldDist;
+					fallback = (nx, ny);
+				}
+			}
+
+			if (fallback is null) return waypoints;
+
+			(x, y) = fallback.Value;
+			waypoints.Add(Map.TileCenter(x, y));
+		}
+
+		while (!(x == goalX && y == goalY))
+		{
+			var next = field.Next(x, y);
+			if (next is null) break;
+
+			(x, y) = next.Value;
+			waypoints.Add(Map.TileCenter(x, y));
+		}
+
+		return CompressPath(waypoints);
+	}
+
+	private static List<Vector2d> CompressPath(List<Vector2d> waypoints)
+	{
+		var result = new List<Vector2d>(waypoints.Count);
+
+		foreach (var waypoint in waypoints)
+		{
+			if (result.Count < 2)
+			{
+				result.Add(waypoint);
+				continue;
+			}
+
+			var previous = result[^2];
+			var current = result[^1];
+			var directionA = current - previous;
+			var directionB = waypoint - current;
+
+			if (Vector2d.Dot(directionA, directionB) > (Fixed64)0.999 * directionA.Magnitude * directionB.Magnitude)
+				result.RemoveAt(result.Count - 1);
+
+			result.Add(waypoint);
+		}
+
+		return result;
+	}
 
 	public bool HasPath(EntityHandle entity) => _paths.ContainsKey(entity);
 
@@ -641,6 +837,6 @@ public sealed class EntityPath(List<Vector2d> waypoints, long targetTile)
 	public long TargetTile { get; } = targetTile;
 	public int Index { get; set; }
 	public int RepathAttempts { get; set; }
-	internal int StuckFrames { get; set; }
-	internal Fixed64 BestGoalDistance { get; set; } = Fixed64.MaxValue;
+	public int StuckFrames { get; set; }
+	public Fixed64 BestGoalDistance { get; set; } = Fixed64.MaxValue;
 }

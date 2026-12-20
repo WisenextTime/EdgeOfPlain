@@ -19,45 +19,46 @@ public sealed class TextureLoaderTests : IDisposable
 	private static readonly UPath _directory = new($"/assets/{Namespace}/Textures/Tiles");
 
 	private readonly TempDirectory _root = new();
+	private readonly FileMountTable _files;
+	private readonly AssetReader _assets;
+	private readonly ClientAssetCatalog _catalog;
 
 	public TextureLoaderTests()
 	{
-		ClientAssetsManager.Dispose();
-		AssetsManager.Clear();
-		FileIO.Reset();
-		FileIO.Initialize(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
+		_files = new FileMountTable(Path.Combine(_root.Path, "data"), Path.Combine(_root.Path, "mods"));
 
 		_root.Write("Textures/Tiles/Test.png", TestAssets.OnePixelPng());
 		_root.Write("Textures/Tiles/Test.atlas", TestAssets.OnePixelAtlas);
 
-		AssetsManager.RegisterResourceOperator(ImageOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(TextureAtlasOperatorBuilder.Build);
+		_assets = new AssetReader(_files.Root);
+		_assets.Register(ImageOperatorBuilder.Build);
+		_assets.Register(TextureAtlasOperatorBuilder.Build);
+		_catalog = new ClientAssetCatalog(_assets);
 
 		var assets = new ModFileSystem();
 		assets.RegisterNamespace(Namespace, Mount(_root.Path));
-		FileIO.Mount(FileIO.Assets, assets);
+		_files.Mount(FileMountTable.Assets, assets);
 	}
 
 	public void Dispose()
 	{
-		ClientAssetsManager.Dispose();
-		AssetsManager.Clear();
-		FileIO.Reset();
+		_catalog.Dispose();
+		_files.Dispose();
 		_root.Dispose();
 	}
 
 	[Fact]
 	public void LoadBuildsTextureDataFromPngAndAtlas()
 	{
-		TextureLoader.Load(CreateDirectory());
+		TextureLoader.Load(CreateDirectory(), _files, _assets, _catalog);
 
 		var key = TextureData.MakeKey($"{_directory}/Test", "main");
 
-		Assert.True(ClientAssetsManager.TryGet<TextureData>(key, out var data));
+		Assert.True(_catalog.TryGet<TextureData>(key, out var data));
 		Assert.Equal("main", data.SpriteId);
 		Assert.Equal(new Rectangle(0, 0, 1, 1), data.Source);
 		Assert.Equal(new RectangleF(0, 0, 1, 1), data.Uv);
-		Assert.Single(ClientAssetsManager.Textures);
+		Assert.Single(_catalog.Textures);
 	}
 
 	private static IFileSystem Mount(string directory)
@@ -71,11 +72,11 @@ public sealed class TextureLoaderTests : IDisposable
 	{
 		_root.Write("Textures/Tiles/Solo.png", TestAssets.OnePixelPng());
 
-		TextureLoader.Load(CreateDirectory($"{_directory}/Solo.png"));
+		TextureLoader.Load(CreateDirectory($"{_directory}/Solo.png"), _files, _assets, _catalog);
 
 		var key = TextureData.MakeKey($"{_directory}/Solo", "main");
 
-		Assert.True(ClientAssetsManager.TryGet<TextureData>(key, out var data));
+		Assert.True(_catalog.TryGet<TextureData>(key, out var data));
 		Assert.Equal("main", data.SpriteId);
 		Assert.Equal($"{_directory}/Solo.png", data.TexturePath.FullName);
 		Assert.Equal(new Rectangle(0, 0, 1, 1), data.Source);
@@ -109,17 +110,17 @@ public sealed class TextureLoaderTests : IDisposable
 		TextureLoader.Load(CreateDirectory(
 			$"{_directory}/Paged_0.png",
 			$"{_directory}/Paged_1.png",
-			$"{_directory}/Paged.atlas"));
+			$"{_directory}/Paged.atlas"), _files, _assets, _catalog);
 
-		Assert.True(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged", "left"), out var left));
+		Assert.True(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged", "left"), out var left));
 		Assert.Equal($"{_directory}/Paged_0.png", left.TexturePath.FullName);
 		Assert.Equal(new Rectangle(0, 0, 1, 1), left.Source);
 
-		Assert.True(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged", "right"), out var right));
+		Assert.True(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged", "right"), out var right));
 		Assert.Equal($"{_directory}/Paged_1.png", right.TexturePath.FullName);
 
-		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged_0", "main"), out _));
-		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged_1", "main"), out _));
+		Assert.False(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged_0", "main"), out _));
+		Assert.False(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Paged_1", "main"), out _));
 	}
 
 	[Fact]
@@ -136,9 +137,9 @@ public sealed class TextureLoaderTests : IDisposable
 		                                          height = 1
 		                                          """);
 
-		TextureLoader.Load(CreateDirectory($"{_directory}/Broken.atlas"));
+		TextureLoader.Load(CreateDirectory($"{_directory}/Broken.atlas"), _files, _assets, _catalog);
 
-		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Broken", "main"), out _));
+		Assert.False(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/Broken", "main"), out _));
 	}
 
 	[Fact]
@@ -159,10 +160,10 @@ public sealed class TextureLoaderTests : IDisposable
 
 		TextureLoader.Load(CreateDirectory(
 			$"{_directory}/OutOfRange_0.png",
-			$"{_directory}/OutOfRange.atlas"));
+			$"{_directory}/OutOfRange.atlas"), _files, _assets, _catalog);
 
-		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/OutOfRange", "bad"), out _));
-		Assert.False(ClientAssetsManager.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/OutOfRange_0", "main"), out _));
+		Assert.False(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/OutOfRange", "bad"), out _));
+		Assert.False(_catalog.TryGet<TextureData>(TextureData.MakeKey($"{_directory}/OutOfRange_0", "main"), out _));
 	}
 
 	[Fact]
@@ -174,9 +175,9 @@ public sealed class TextureLoaderTests : IDisposable
 		TextureLoader.Load(new ModResourceDirectory(
 			directory,
 			new ModInfo(Namespace, new Version(1, 0, 0)),
-			[$"{directory}/Only.atlas"]));
+			[$"{directory}/Only.atlas"]), _files, _assets, _catalog);
 
-		Assert.Empty(ClientAssetsManager.Textures);
+		Assert.Empty(_catalog.Textures);
 	}
 
 	private static ModResourceDirectory CreateDirectory(params string[] additionalFiles)

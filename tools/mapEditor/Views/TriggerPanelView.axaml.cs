@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using EdgeOfPlain.MapEditor.Services;
-using EdgeOfPlain.MapEditor.ViewModels;
+using TriggerItemViewModel = EdgeOfPlain.MapEditor.ViewModels.Triggers.TriggerItemViewModel;
+using TriggerLayerViewModel = EdgeOfPlain.MapEditor.ViewModels.Triggers.TriggerLayerViewModel;
 
 namespace EdgeOfPlain.MapEditor.Views;
 
@@ -22,25 +22,25 @@ public partial class TriggerPanelView : UserControl
     private void OnAddRegionClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not TriggerLayerViewModel layer) return;
-        ShowOptions(button, TriggerTypeCatalog.GetRegionShapes(), option => layer.BeginRegionPlacement(option.Discriminator), layer.UiScale);
+        ShowOptions(button, layer.Catalog.GetRegionShapes(), option => layer.BeginRegionPlacement(option.Discriminator), layer.UiScale);
     }
 
     private void OnAddEventClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not TriggerItemViewModel trigger) return;
-        ShowOptions(button, TriggerTypeCatalog.GetEvents(), option => trigger.AddEvent(option.Type), trigger.Layer.UiScale);
+        ShowOptions(button, trigger.Layer.Catalog.GetEvents(), option => trigger.AddEvent(option.Type), trigger.Layer.UiScale);
     }
 
     private void OnAddConditionClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not TriggerItemViewModel trigger) return;
-        ShowOptions(button, TriggerTypeCatalog.GetConditions(), option => trigger.AddCondition(option.Type), trigger.Layer.UiScale);
+        ShowOptions(button, trigger.Layer.Catalog.GetConditions(), option => trigger.AddCondition(option.Type), trigger.Layer.UiScale);
     }
 
     private void OnAddActionClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not TriggerItemViewModel trigger) return;
-        ShowOptions(button, TriggerTypeCatalog.GetActions(), option => trigger.AddAction(option.Type), trigger.Layer.UiScale);
+        ShowOptions(button, trigger.Layer.Catalog.GetActions(), option => trigger.AddAction(option.Type), trigger.Layer.UiScale);
     }
 
     private static void ShowOptions(

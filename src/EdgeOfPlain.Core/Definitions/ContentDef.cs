@@ -13,16 +13,24 @@ namespace EdgeOfPlain.Core.Definitions;
 public abstract class ContentDef(string id) : IComparable<ContentDef>
 {
 	private ModInfo? _sourceMod;
+	private ContentKey? _boundKey;
 
 	public string Id { get; } = id;
 
 	[TomlIgnore]
-	public ContentKey Key => new(SourceMod.Id, ContentTypeRegistry.Discriminator(GetType()), Id);
+	public ContentKey Key => _boundKey ?? new(
+		SourceMod.Id,
+		SchemaRegistry.DiscriminatorOf(GetType()),
+		Id);
 
 	[TomlIgnore]
-	public string FullId => $"{SourceMod.Id}:{ContentTypeRegistry.Discriminator(GetType())}/{Id}";
+	public string FullId => Key.ToString();
 
-	internal string SafeKey => _sourceMod is null ? Id : FullId;
+	public string SafeKey => _boundKey?.ToString() ?? (_sourceMod is { } sourceMod
+		? $"{sourceMod.Id}:{SchemaRegistry.DiscriminatorOf(GetType())}/{Id}"
+		: Id);
+
+	internal void BindKey(ContentKey key) => _boundKey = key;
 
 	[TomlIgnore]
 	public ModInfo SourceMod
@@ -45,9 +53,9 @@ public abstract class ContentDef(string id) : IComparable<ContentDef>
 			throw new ArgumentException(
 				$"'{path}' uses a file system scheme; resource paths are absolute UPaths.", nameof(path));
 
-		return normalized.StartsWith(FileIO.Assets.FullName + "/", StringComparison.Ordinal)
+		return normalized.StartsWith(FileMountTable.AssetsRoot + "/", StringComparison.Ordinal)
 			? new UPath(normalized)
-			: new UPath($"{FileIO.Assets.FullName}/{SourceMod.Id}/{normalized.TrimStart('/')}");
+			: new UPath($"{FileMountTable.AssetsRoot}/{SourceMod.Id}/{normalized.TrimStart('/')}");
 	}
 
 	public override string ToString() => FullId;
@@ -61,10 +69,15 @@ public sealed class ContentTypeNameAttribute(string name) : Attribute
 
 public static class ContentSerializer
 {
-	public static void ResetOptions() => TomlynUtils.Refresh();
+	public static TDef? Deserialize<TDef>(string toml, SchemaRegistry schema) where TDef : ContentDef
+	{
+		ArgumentNullException.ThrowIfNull(schema);
+		return TomlSerializer.Deserialize<TDef>(toml, schema.Options);
+	}
 
-	public static TDef? Deserialize<TDef>(string toml) where TDef : ContentDef
-		=> TomlSerializer.Deserialize<TDef>(toml, TomlynUtils.Options);
-
-	public static string Serialize(ContentDef def) => TomlSerializer.Serialize(def, TomlynUtils.Options);
+	public static string Serialize(ContentDef def, SchemaRegistry schema)
+	{
+		ArgumentNullException.ThrowIfNull(schema);
+		return TomlSerializer.Serialize(def, schema.Options);
+	}
 }

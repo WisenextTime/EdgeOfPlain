@@ -15,20 +15,29 @@ using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;
 
-public sealed class SpriteBatch(IRenderTarget target)
+public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets, UiFonts fonts)
 	: ISpriteBatch, IDisposable
 {
 	private const float DefaultQuadSize = 16f;
 	private const int MaxNineSliceParts = 256;
 
 	private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
+	private readonly ClientAssetCatalog _assets = assets ?? throw new ArgumentNullException(nameof(assets));
+	private readonly UiFonts _fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
 
 	private readonly Dictionary<GroupKey, Bucket> _buckets = [];
 	private readonly List<GroupKey> _activeKeys = [];
 	private readonly List<TextEntry> _texts = [];
 	private readonly Dictionary<uint, Text> _textCache = [];
 	private readonly Stack<RectangleF> _clips = [];
-	private static readonly HashSet<(string SpriteId, UPath TexturePath)> _warnedAnimationFrames = [];
+	private readonly HashSet<(string SpriteId, UPath TexturePath)> _warnedAnimationFrames = [];
+
+	public SpriteBatch(IRenderTarget target, ClientContext context)
+		: this(target,
+			(context ?? throw new ArgumentNullException(nameof(context))).Assets,
+			context.Fonts)
+	{
+	}
 
 	private Vector2 _pixels;
 	private RectangleF? _cameraBounds;
@@ -325,7 +334,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 
 	private bool TryBuildQuad(RenderMetadata metadata, TextureData? texture, float x, float y, out Quad quad)
 	{
-		var source = ResolveSource(metadata, texture);
+		var source = ResolveSource(metadata, texture, _warnedAnimationFrames);
 		var natural = source is { } region
 			? new Vector2(region.Width, region.Height)
 			: metadata.Size ?? new Vector2(DefaultQuadSize);
@@ -355,7 +364,10 @@ public sealed class SpriteBatch(IRenderTarget target)
 		return !IsOutside(quad);
 	}
 
-	internal static Rectangle? ResolveSource(RenderMetadata metadata, TextureData? texture)
+	internal static Rectangle? ResolveSource(
+		RenderMetadata metadata,
+		TextureData? texture,
+		HashSet<(string SpriteId, UPath TexturePath)>? warnedFrames = null)
 	{
 		var local = metadata.Animation is { } animation
 			? animation.GetFrame(metadata.AnimationTime)
@@ -364,7 +376,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 		if (local is not { } source) return texture?.Source;
 
 		if (metadata.Animation is not null && texture is { } atlas)
-			source = ClampAnimationFrame(source, atlas);
+			source = ClampAnimationFrame(source, atlas, warnedFrames);
 
 		if (texture is null) return source;
 
@@ -375,14 +387,17 @@ public sealed class SpriteBatch(IRenderTarget target)
 		};
 	}
 
-	private static Rectangle ClampAnimationFrame(Rectangle frame, TextureData texture)
+	private static Rectangle ClampAnimationFrame(
+		Rectangle frame,
+		TextureData texture,
+		HashSet<(string SpriteId, UPath TexturePath)>? warnedFrames)
 	{
 		var bounds = new Rectangle(0, 0, texture.Source.Width, texture.Source.Height);
 		var clamped = Rectangle.Intersect(frame, bounds);
 
 		if (clamped == frame) return frame;
 
-		if (_warnedAnimationFrames.Add((texture.SpriteId, texture.TexturePath)))
+		if (warnedFrames is null || warnedFrames.Add((texture.SpriteId, texture.TexturePath)))
 			LogUtils.Logger(typeof(SpriteBatch)).LogWarning(
 				"Animation frame {Frame} exceeds the bounds of sprite '{SpriteId}' in '{TexturePath}'; clamping to {ClampedFrame}.",
 				frame, texture.SpriteId, texture.TexturePath, clamped);
@@ -443,7 +458,7 @@ public sealed class SpriteBatch(IRenderTarget target)
 		if (bucket.Count == 0) return;
 
 		var states = RenderStates.Default;
-		states.Texture = key.Texture is { } texturePath ? ClientAssetsManager.Get<Texture>(texturePath) : null;
+		states.Texture = key.Texture is { } texturePath ? _assets.Get<Texture>(texturePath) : null;
 		states.Shader = key.Shader is { } shaderPath ? ResolveShader(shaderPath) : null;
 
 		_target.Draw(bucket.Vertices, 0, (uint)bucket.Count, PrimitiveType.Triangles, states);
@@ -485,16 +500,16 @@ public sealed class SpriteBatch(IRenderTarget target)
 	{
 		if (_textCache.TryGetValue(size, out var cached)) return cached;
 
-		var text = new Text(GameContext.Fonts.Pixel, string.Empty, size);
+		var text = new Text(_fonts.Pixel, string.Empty, size);
 		_textCache[size] = text;
 
 		return text;
 	}
 
-	internal static TextureData ResolveTexture(UPath key)
-		=> ClientAssetsManager.Get<TextureData>(TextureData.NormalizeKey(key));
+	internal TextureData ResolveTexture(UPath key)
+		=> _assets.Get<TextureData>(TextureData.NormalizeKey(key));
 
-	private static Shader ResolveShader(UPath path) => ClientAssetsManager.Get<Shader>(path);
+	private Shader ResolveShader(UPath path) => _assets.Get<Shader>(path);
 
 	private static Vector2 ResolveScale(RenderMetadata metadata, Vector2 natural)
 	{

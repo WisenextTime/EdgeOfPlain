@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using EdgeOfPlain.MapEditor.Controls;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.ViewModels;
+using TriggerLayerViewModel = EdgeOfPlain.MapEditor.ViewModels.Triggers.TriggerLayerViewModel;
 
 namespace EdgeOfPlain.MapEditor.Views;
 

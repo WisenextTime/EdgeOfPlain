@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
@@ -15,10 +16,7 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class GameCoreTests
 {
-	public GameCoreTests()
-	{
-		TestBlueprints.ResetAndSeal();
-	}
+	private readonly GameContent _content = TestBlueprints.CreateAndSeal();
 
 	private readonly struct CorePingCommand(int value) : ICommand
 	{
@@ -33,9 +31,9 @@ public sealed class GameCoreTests
 	[Fact]
 	public void WorldsAreKeyedAndCounted()
 	{
-		using var core = new GameCore();
-		var first = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
-		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(2, 2)));
+		using var core = new GameCore(_content);
+		var first = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2), _content));
+		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(2, 2), _content));
 
 		Assert.Equal(2, core.Count);
 		Assert.Same(first, core.GetWorld(new WorldKey(1)));
@@ -46,8 +44,8 @@ public sealed class GameCoreTests
 	[Fact]
 	public void DuplicateOrInvalidKeysAreRejected()
 	{
-		using var core = new GameCore();
-		var map = GameMap.Build(new Map(2, 2));
+		using var core = new GameCore(_content);
+		var map = GameMap.Build(new Map(2, 2), _content);
 		core.CreateWorld(new WorldKey(1), map);
 
 		Assert.Throws<InvalidOperationException>(() => core.CreateWorld(new WorldKey(1), map));
@@ -58,9 +56,9 @@ public sealed class GameCoreTests
 	[Fact]
 	public void CommandsReachTheWorldTheyName()
 	{
-		using var core = new GameCore();
-		var first = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4)));
-		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(4, 4)));
+		using var core = new GameCore(_content);
+		var first = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4), _content));
+		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(4, 4), _content));
 		first.Dispatcher.Register(new SpawnEntityApplier());
 		second.Dispatcher.Register(new SpawnEntityApplier());
 
@@ -77,8 +75,8 @@ public sealed class GameCoreTests
 	[Fact]
 	public void CommandsWithoutWorldScopeAreHandledByTheCore()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4)));
+		using var core = new GameCore(_content);
+		var world = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4), _content));
 		var seen = new List<int>();
 		core.Dispatcher.Register(new CorePingApplier(seen));
 
@@ -93,8 +91,8 @@ public sealed class GameCoreTests
 	[Fact]
 	public void WorldScopedCommandWithoutKeyIsRejected()
 	{
-		using var core = new GameCore();
-		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
+		using var core = new GameCore(_content);
+		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2), _content));
 
 		var def = TestBlueprints.Unit("coreUnit");
 
@@ -105,7 +103,7 @@ public sealed class GameCoreTests
 	[Fact]
 	public void PausedCoreDoesNotApplyCoreCommands()
 	{
-		using var core = new GameCore();
+		using var core = new GameCore(_content);
 		var seen = new List<int>();
 		core.Dispatcher.Register(new CorePingApplier(seen));
 		core.Enqueue(new CorePingCommand(3));
@@ -125,8 +123,8 @@ public sealed class GameCoreTests
 	[Fact]
 	public void UnknownWorldIsRejected()
 	{
-		using var core = new GameCore();
-		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2)));
+		using var core = new GameCore(_content);
+		core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(2, 2), _content));
 
 		var def = TestBlueprints.Unit("coreUnit");
 		var command = new SpawnEntityCommand(def, new TransformComponent()) { WorldKey = new WorldKey(7) };
@@ -137,7 +135,7 @@ public sealed class GameCoreTests
 	[Fact]
 	public void PlayerDataIsLookedUpByPlayerId()
 	{
-		using var core = new GameCore();
+		using var core = new GameCore(_content);
 		var data = core.GetOrCreatePlayer(7);
 		core.SetPlayerTeam(7, 2);
 
@@ -182,8 +180,8 @@ public sealed class GameCoreTests
 	[Fact]
 	public void UnitOwnershipResolvesTeamThroughTheCoreTable()
 	{
-		using var core = new GameCore();
-		var game = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4)));
+		using var core = new GameCore(_content);
+		var game = core.CreateWorld(new WorldKey(1), GameMap.Build(new Map(4, 4), _content));
 		game.Dispatcher.Register(new SpawnEntityApplier());
 
 		var def = TestBlueprints.Unit("ownedUnit");
@@ -212,7 +210,7 @@ public sealed class GameCoreTests
 	public void RegistryAssignsIdentifiersInRegistrationOrder()
 	{
 		using var world = World.Create();
-		var registry = UnitRegistry.Create(world);
+		var registry = new UnitRegistry();
 		var first = world.Create(new TransformComponent());
 		var second = world.Create(new TransformComponent());
 
@@ -231,7 +229,7 @@ public sealed class GameCoreTests
 	public void RegistryDropsStaleEntriesOnResolve()
 	{
 		using var world = World.Create();
-		var registry = UnitRegistry.Create(world);
+		var registry = new UnitRegistry();
 		var entity = world.Create(new TransformComponent());
 		var id = registry.Register(entity);
 		world.Destroy(entity);
@@ -244,7 +242,7 @@ public sealed class GameCoreTests
 	public void RegistryUnregistersExplicitly()
 	{
 		using var world = World.Create();
-		var registry = UnitRegistry.Create(world);
+		var registry = new UnitRegistry();
 		var entity = world.Create(new TransformComponent());
 		var id = registry.Register(entity);
 

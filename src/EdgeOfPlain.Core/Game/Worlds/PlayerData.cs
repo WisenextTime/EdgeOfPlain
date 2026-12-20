@@ -9,7 +9,7 @@ namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class PlayerData
 {
-	private const byte FormatVersion = 3;
+	private const byte FormatVersion = 1;
 
 	public const int UnassignedTeam = -2;
 	public const int NeutralTeam = -1;

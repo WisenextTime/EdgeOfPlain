@@ -13,12 +13,15 @@ public sealed class GameCore : IDisposable, ICommandSink
 	private readonly Dictionary<WorldKey, GameWorld> _byKey = [];
 	private readonly List<GameWorld> _worlds = [];
 
-	public GameCore()
+	public GameCore(GameContent content)
 	{
+		Content = content ?? throw new ArgumentNullException(nameof(content));
 		Players = new PlayerTable();
 		Resources = new ResourceManager(Players);
 		Dispatcher = new CoreCommandDispatcher(Commands);
 	}
+
+	public GameContent Content { get; }
 
 	public int Count => _worlds.Count;
 	public bool IsPaused { get; private set; }
@@ -57,7 +60,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
 		if (_byKey.ContainsKey(key)) throw new InvalidOperationException($"World '{key}' already exists.");
 
-		var world = new GameWorld(map, key, Resources) { IsPaused = IsPaused };
+		var world = new GameWorld(map, Content, key, Resources) { IsPaused = IsPaused };
 		_byKey.Add(key, world);
 		_worlds.Add(world);
 		return world;
@@ -90,7 +93,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		Commands.Enqueue(in command);
 	}
 
-	internal void ValidateDestination(ICommand command)
+	public void ValidateDestination(ICommand command)
 	{
 		if (command is IWorldScopedCommand scoped) GetWorld(RequireWorldKey(scoped, command));
 	}

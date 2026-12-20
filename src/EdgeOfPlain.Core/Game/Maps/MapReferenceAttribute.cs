@@ -9,6 +9,7 @@ public enum MapReferenceKind
 	PointRegion,
 	Trigger,
 	Entity,
+	Variable,
 }
 
 /// <summary>

@@ -7,7 +7,7 @@ public readonly struct EntityHandle : IEquatable<EntityHandle>, IComparable<Enti
 {
 	public readonly Entity Value;
 
-	internal EntityHandle(Entity value) => Value = value;
+	public EntityHandle(Entity value) => Value = value;
 
 	public int Id => Value.Id;
 

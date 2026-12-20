@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -14,10 +15,13 @@ namespace EdgeOfPlain.Tests;
 [Collection("ComponentManager")]
 public sealed class ResourceTests
 {
+	private static GameCore CreateCore() => new(GameContent.CreateDefault());
+	private static GameMap EmptyMap(GameCore core) => GameMap.Build(new Map(1, 1), core.Content);
+
 	[Fact]
 	public void GlobalResourceChangesSettleOncePerFrame()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 
 		core.Resources.Add(7, gold, (Fixed64)4);
@@ -37,8 +41,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void LocalResourceClampsAtStorageLimitWithoutTouchingTheGlobalPool()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 
 		world.Resources.Add(7, ore, (Fixed64)12);
@@ -53,8 +57,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void ReadingLocalResourcesDoesNotChangeState()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore");
 		core.Pause();
 
@@ -72,7 +76,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void QueuingGlobalResourceChangesDoesNotCreatePlayerState()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 
 		core.Resources.Add(7, gold, (Fixed64)2);
@@ -87,8 +91,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void DefaultUnitHasNoStorageLimit()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var wood = new ResourceDef("wood");
 		Assert.Equal(ResourceDef.UnlimitedStorageLimit, wood.StorageLimit);
 		Assert.Equal((Fixed64)(-1), ResourceDef.UnlimitedStorageLimit);
@@ -103,8 +107,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void StorageLimitZeroMeansZeroCapacity()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = Fixed64.Zero };
 		Assert.Equal(Fixed64.Zero, ore.StorageLimit);
 
@@ -117,9 +121,9 @@ public sealed class ResourceTests
 	[Fact]
 	public void StorageLimitCanBeChangedPerPlayerAndWorld()
 	{
-		using var core = new GameCore();
-		var first = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
-		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var first = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
+		var second = core.CreateWorld(new WorldKey(2), EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 
 		first.Resources.Add(7, ore, (Fixed64)12);
@@ -146,8 +150,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void LoweringStorageLimitClampsTheStoredAmount()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)20 };
 
 		world.Resources.Add(7, ore, (Fixed64)15);
@@ -164,8 +168,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void StorageLimitOverrideCanBeResetToUnlimited()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 
 		world.Resources.Add(7, ore, (Fixed64)12);
@@ -183,8 +187,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void LocalStorageLimitCanBeAdded()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 
 		world.Resources.Add(7, ore, (Fixed64)12);
@@ -202,8 +206,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void AddingNegativeLocalStorageLimitClampsAtZero()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)20 };
 
 		world.Resources.Add(7, ore, (Fixed64)15);
@@ -222,8 +226,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void AddingToUnlimitedLocalStorageLimitKeepsItUnlimited()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore");
 
 		world.Resources.Add(7, ore, (Fixed64)1000);
@@ -237,8 +241,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void InvalidStorageLimitIsRejected()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var ore = new ResourceDef("ore");
 
 		Assert.Throws<ArgumentOutOfRangeException>(
@@ -250,8 +254,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void NegativeResourcesClampUnlessAllowed()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var food = new ResourceDef("food");
 		var debt = new ResourceDef("debt") { IsGlobal = true, CanBeNegative = true };
 		var energy = new ResourceDef("energy") { IsGlobal = true };
@@ -270,9 +274,9 @@ public sealed class ResourceTests
 	[Fact]
 	public void LocalResourcesAreWorldScopedWhileGlobalsAreShared()
 	{
-		using var core = new GameCore();
-		var first = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
-		var second = core.CreateWorld(new WorldKey(2), GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var first = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
+		var second = core.CreateWorld(new WorldKey(2), EmptyMap(core));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 
@@ -294,8 +298,8 @@ public sealed class ResourceTests
 	[Fact]
 	public void LocalResourceRejectsGlobalDefinitionAndInvalidPlayer()
 	{
-		using var core = new GameCore();
-		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		var world = core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 		var ore = new ResourceDef("ore");
 
@@ -307,7 +311,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalResourceHonorsStorageLimit()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
 
 		core.Resources.Add(7, gold, (Fixed64)12);
@@ -320,7 +324,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitZeroMeansZeroCapacity()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = Fixed64.Zero };
 
 		core.Resources.Add(7, gold, (Fixed64)12);
@@ -332,7 +336,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitCanBeChangedPerPlayer()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
 
 		core.Resources.Add(7, gold, (Fixed64)12);
@@ -354,7 +358,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void LoweringGlobalStorageLimitClampsTheStoredAmount()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)20 };
 
 		core.Resources.Add(7, gold, (Fixed64)15);
@@ -371,7 +375,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitCanBeResetToUnlimited()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
 
 		core.Resources.Add(7, gold, (Fixed64)12);
@@ -389,7 +393,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitCanBeAdded()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
 
 		core.Resources.Add(7, gold, (Fixed64)12);
@@ -409,7 +413,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitAddClampsAtZeroAndKeepsUnlimited()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)20 };
 
 		core.Resources.Add(7, gold, (Fixed64)15);
@@ -433,7 +437,7 @@ public sealed class ResourceTests
 	[Fact]
 	public void GlobalStorageLimitRejectsLocalResourceAndInvalidValues()
 	{
-		using var core = new GameCore();
+		using var core = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 		var ore = new ResourceDef("ore");
 
@@ -447,7 +451,7 @@ public sealed class ResourceTests
 	[Fact]
 	public async Task SnapshotRestoresGlobalStorageLimitOverrides()
 	{
-		using var source = new GameCore();
+		using var source = CreateCore();
 		var gold = new ResourceDef("gold") { IsGlobal = true, StorageLimit = (Fixed64)5 };
 		source.Resources.Add(3, gold, (Fixed64)12);
 		source.Step();
@@ -457,9 +461,9 @@ public sealed class ResourceTests
 		source.Pause();
 
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, source.Content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
+		using var target = CreateCore();
 		target.Pause();
 		snapshot.Apply(target);
 
@@ -496,7 +500,7 @@ public sealed class ResourceTests
 		using var stream = new MemoryStream();
 		using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
 		{
-			writer.Write((byte)3);
+			writer.Write((byte)1);
 			writer.Write(PlayerData.UnassignedTeam);
 			writer.Write(2);
 			writer.Write("gold");
@@ -513,8 +517,8 @@ public sealed class ResourceTests
 	[Fact]
 	public async Task SnapshotRestoresLocalAndGlobalResources()
 	{
-		using var source = new GameCore();
-		var world = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(2, 2)));
+		using var source = CreateCore();
+		var world = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(2, 2), source.Content));
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 		source.Resources.Add(3, gold, (Fixed64)4);
@@ -523,9 +527,9 @@ public sealed class ResourceTests
 		source.Pause();
 
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, source.Content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
+		using var target = CreateCore();
 		target.Pause();
 		snapshot.Apply(target);
 		var restored = target.GetWorld(WorldKey.Primary);
@@ -539,8 +543,8 @@ public sealed class ResourceTests
 	[Fact]
 	public async Task SnapshotRestoresStorageLimitOverrides()
 	{
-		using var source = new GameCore();
-		var world = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var source = CreateCore();
+		var world = source.CreateWorld(WorldKey.Primary, EmptyMap(source));
 		var ore = new ResourceDef("ore") { StorageLimit = (Fixed64)5 };
 		world.Resources.Add(3, ore, (Fixed64)12);
 		source.Step();
@@ -550,9 +554,9 @@ public sealed class ResourceTests
 		source.Pause();
 
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, source.Content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
+		using var target = CreateCore();
 		target.Pause();
 		snapshot.Apply(target);
 		var restored = target.GetWorld(WorldKey.Primary);
@@ -564,13 +568,13 @@ public sealed class ResourceTests
 	[Fact]
 	public async Task SnapshotApplyRejectsPendingResourceChanges()
 	{
-		using var source = new GameCore();
-		source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var source = CreateCore();
+		source.CreateWorld(WorldKey.Primary, EmptyMap(source));
 		source.Pause();
 		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
-		var snapshot = await GameSnapshot.DecodeAsync(bytes, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, source.Content, TestContext.Current.CancellationToken);
 
-		using var target = new GameCore();
+		using var target = CreateCore();
 		target.Pause();
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 		target.Resources.Add(1, gold, (Fixed64)1);
@@ -582,8 +586,8 @@ public sealed class ResourceTests
 	[Fact]
 	public async Task SnapshotRejectsPendingResourceChanges()
 	{
-		using var core = new GameCore();
-		core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1)));
+		using var core = CreateCore();
+		core.CreateWorld(WorldKey.Primary, EmptyMap(core));
 		var gold = new ResourceDef("gold") { IsGlobal = true };
 		core.Resources.Add(1, gold, (Fixed64)1);
 		core.Pause();

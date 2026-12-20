@@ -20,7 +20,7 @@ public sealed class ModPackage : IDisposable
 	private static readonly UPath _manifestPath = new("/" + ManifestName);
 	private static readonly UPath _assetPath = new("/" + AssetDirectoryName);
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
-	private static readonly UPath _contentPath = new("/" + ModResourceLoader.TomlContentDirectory);
+	private static readonly UPath _contentPath = new("/" + ModResourcePipeline.TomlContentDirectory);
 
 	private static readonly string[] _checksumExemptDirectories =
 		["Bundlers", "Textures", "Shaders"];
@@ -62,11 +62,15 @@ public sealed class ModPackage : IDisposable
 
 	public bool ContributesToChecksum => HasAssemblies || HasContents || HasChecksumRelevantDirectories;
 
-	public static ModPackage Open(string zipPath) => Open(zipPath, null);
-
-	public static ModPackage Open(string zipPath, string? modId)
+	public static ModPackage Open(
+		string zipPath,
+		string? modId = null,
+		SchemaRegistry? schema = null,
+		LocalizationStore? localization = null)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(zipPath);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
+		var tomlOptions = schema?.Options ?? SchemaRegistry.DefaultOptions;
 
 		var zip = new ZipFileSystem(zipPath, isCaseSensitive: false);
 		try
@@ -74,20 +78,20 @@ public sealed class ModPackage : IDisposable
 			ModInfo? info = null;
 			if (zip.FileExists(_manifestPath))
 			{
-				var parsed = TomlSerializer.Deserialize<ModInfo>(zip.ReadAllText(_manifestPath), TomlynUtils.Options);
+				var parsed = TomlSerializer.Deserialize<ModInfo>(zip.ReadAllText(_manifestPath), tomlOptions);
 				if (string.IsNullOrEmpty(parsed.Id))
-					throw new InvalidDataException(BundlersManager.GetMessage(
+					throw new InvalidDataException(loc.GetMessage(
 						"error-mod-manifest-invalid-id", ("file", zipPath), ("manifest", ManifestName)));
 				info = Normalize(parsed);
 			}
 
-			var idSource = modId ?? info?.Id ?? throw new InvalidDataException(BundlersManager.GetMessage(
+			var idSource = modId ?? info?.Id ?? throw new InvalidDataException(loc.GetMessage(
 				"error-mod-manifest-missing", ("file", zipPath), ("manifest", ManifestName)));
 			var id = ModFileSystem.NormalizeNamespace(
 				idSource);
 
 			if (ModFileSystem.ReservedNamespaces.Contains(id))
-				throw new InvalidDataException(BundlersManager.GetMessage(
+				throw new InvalidDataException(loc.GetMessage(
 					"error-mod-namespace-invalid", ("id", id)));
 
 			var overriders = new Dictionary<string, IFileSystem>(StringComparer.OrdinalIgnoreCase);

@@ -1,44 +1,58 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using EdgeOfPlain.Core.Framework.IO;
 
 namespace EdgeOfPlain.Core.Mods;
 
-public static class ModRegistry
+public sealed class ModRegistry
 {
-	private static readonly List<Mod> _mods = [];
-	private static readonly Dictionary<Mod, ModInfo> _infos = [];
-	private static readonly ReadOnlyCollection<Mod> _modsView = _mods.AsReadOnly();
-	private static readonly IReadOnlySet<string> _reservedIds = ModFileSystem.ReservedNamespaces;
-	private static bool _frozen;
+	private readonly List<Mod> _mods = [];
+	private readonly Dictionary<Mod, ModInfo> _infos = [];
+	private readonly ReadOnlyCollection<Mod> _modsView;
+	private readonly IReadOnlySet<string> _reservedIds = ModFileSystem.ReservedNamespaces;
+	private bool _frozen;
 
-	public static IReadOnlyList<Mod> RegisteredMods => _modsView;
+	public ModRegistry()
+	{
+		_modsView = _mods.AsReadOnly();
+	}
 
-	public static void Register(Mod mod, ModInfo info)
+	public IReadOnlyList<Mod> RegisteredMods => _modsView;
+
+	public void Register(Mod mod, ModInfo info)
+		=> RegisterCore(mod, info, allowReservedId: false);
+
+	internal void RegisterBuiltIn(Mod mod, ModInfo info)
+		=> RegisterCore(mod, info, allowReservedId: true);
+
+	private void RegisterCore(Mod mod, ModInfo info, bool allowReservedId)
 	{
 		if (_frozen) throw new InvalidOperationException("Mods are already loaded, the registry can not be changed any more.");
 		ArgumentNullException.ThrowIfNull(mod);
 		if (string.IsNullOrEmpty(info.Id)) throw new ArgumentException("Mod must have a non-empty id.", nameof(info));
-		if (_reservedIds.Contains(info.Id))
+		if (!allowReservedId && _reservedIds.Contains(info.Id))
 			throw new InvalidOperationException($"Mod '{info.Id}' uses an internal reserved id");
-		if (_mods.Exists(registered => string.Equals(registered.ModInfo.Id, info.Id, StringComparison.Ordinal)))
+		if (_infos.Values.Any(existing => string.Equals(existing.Id, info.Id, StringComparison.Ordinal)))
 			throw new InvalidOperationException($"Mod '{info.Id}' has already been registered");
 
+		mod.BindInfo(info);
 		_infos.Add(mod, info);
 		_mods.Add(mod);
 	}
 
-	public static ModInfo GetInfo(Mod mod)
+	public ModInfo GetInfo(Mod mod)
 		=> _infos.TryGetValue(mod, out var info)
 			? info
 			: throw new InvalidOperationException($"Mod '{mod.GetType().FullName}' has not been registered.");
 
-	internal static void Unregister(Mod mod)
+	internal void Unregister(Mod mod)
 	{
-		_infos.Remove(mod);
+		if (_infos.Remove(mod))
+			mod.UnbindInfo();
 		_mods.Remove(mod);
 	}
 
-	internal static void Freeze() => _frozen = true;
+	internal void Freeze() => _frozen = true;
 }

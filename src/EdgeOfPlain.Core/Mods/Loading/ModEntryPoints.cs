@@ -18,8 +18,10 @@ internal static class ModEntryPoints
 		ModAssemblyRegistry registry,
 		List<ModAssemblyLoadContext> contexts,
 		out bool hasManagedAssemblies,
-		out ModAssemblyLoadContext? context)
+		out ModAssemblyLoadContext? context,
+		LocalizationStore? localization = null)
 	{
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 		hasManagedAssemblies = false;
 		context = null;
 
@@ -53,7 +55,7 @@ internal static class ModEntryPoints
 					"Mod '{ModId}': assembly '{AssemblyName}' is provided by dependency mod '{ProviderModId}' and will not be loaded again.",
 					modId, name, dependency.ModId);
 
-				WarnOnBundledVersionMismatch(modId, assemblyPath, name, dependency);
+				WarnOnBundledVersionMismatch(modId, assemblyPath, name, dependency, loc);
 				continue;
 			}
 
@@ -65,12 +67,12 @@ internal static class ModEntryPoints
 			catch(Exception e)
 			{
 				LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-					"{Error}", BundlersManager.GetMessage("error-mod-assembly-load-failed",
+					"{Error}", loc.GetMessage("error-mod-assembly-load-failed",
 						("mod", modId), ("assembly", Path.GetFileName(assemblyPath)), ("error", e.Message)));
 				continue;
 			}
 
-			foreach (var type in GetTypes(assembly, modId))
+			foreach (var type in GetTypes(assembly, modId, loc))
 			{
 				if (type is not { IsAbstract: false, IsInterface: false }) continue;
 				if (!typeof(Mod).IsAssignableFrom(type)) continue;
@@ -82,7 +84,7 @@ internal static class ModEntryPoints
 				catch(Exception e)
 				{
 					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"{Error}", BundlersManager.GetMessage("error-mod-entrypoint-create-failed",
+						"{Error}", loc.GetMessage("error-mod-entrypoint-create-failed",
 							("mod", modId), ("type", type.FullName ?? type.Name), ("error", e.Message)));
 				}
 			}
@@ -107,7 +109,8 @@ internal static class ModEntryPoints
 		string modId,
 		string bundledPath,
 		string assemblyName,
-		ModAssemblyLoadContext provider)
+		ModAssemblyLoadContext provider,
+		LocalizationStore loc)
 	{
 		if (!provider.TryGetOwnPath(assemblyName, out var providedPath)) return;
 
@@ -116,7 +119,7 @@ internal static class ModEntryPoints
 		if (bundled is null || provided is null || bundled == provided) return;
 
 		LogUtils.Logger(typeof(ModEntryPoints)).LogWarning(
-			"{Warning}", BundlersManager.GetMessage("warning-mod-bundled-version-mismatch",
+			"{Warning}", loc.GetMessage("warning-mod-bundled-version-mismatch",
 				("mod", modId), ("assembly", assemblyName), ("bundled", $"{bundled}"),
 				("provider", provider.ModId), ("provided", $"{provided}")));
 	}
@@ -186,7 +189,7 @@ internal static class ModEntryPoints
 		}
 	}
 
-	private static IEnumerable<Type> GetTypes(Assembly assembly, string modId)
+	private static IEnumerable<Type> GetTypes(Assembly assembly, string modId, LocalizationStore loc)
 	{
 		try
 		{
@@ -197,7 +200,7 @@ internal static class ModEntryPoints
 			foreach (var loaderException in e.LoaderExceptions)
 				if (loaderException is not null)
 					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"{Error}", BundlersManager.GetMessage("error-mod-type-load-failed",
+						"{Error}", loc.GetMessage("error-mod-type-load-failed",
 							("mod", modId), ("assembly", assembly.GetName().Name ?? string.Empty),
 							("error", loaderException.Message)));
 

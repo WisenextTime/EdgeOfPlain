@@ -4,12 +4,12 @@ using System.Threading;
 
 namespace EdgeOfPlain.Core.Framework.Events;
 
-public static class EventBus
+public sealed class EventBus
 {
-	private static readonly Lock _gate = new();
-	private static readonly Dictionary<Type, object> _handlers = [];
+	private readonly Lock _gate = new();
+	private readonly Dictionary<Type, object> _handlers = [];
 
-	public static EventSubscription Subscribe<T>(Action<T> handler) where T : notnull
+	public EventSubscription Subscribe<T>(Action<T> handler) where T : notnull
 	{
 		ArgumentNullException.ThrowIfNull(handler);
 
@@ -29,7 +29,7 @@ public static class EventBus
 		return new EventSubscription(() => Remove(handler));
 	}
 
-	public static void Publish<T>(T message) where T : notnull
+	public void Publish<T>(T message) where T : notnull
 	{
 		Action<T>[] actions;
 
@@ -47,7 +47,7 @@ public static class EventBus
 			{
 				action(message);
 			}
-			catch(Exception exception)
+			catch (Exception exception)
 			{
 				(failures ??= []).Add(exception);
 			}
@@ -57,7 +57,7 @@ public static class EventBus
 			throw new AggregateException($"One or more handlers of '{typeof(T).Name}' failed.", failures);
 	}
 
-	public static bool HasSubscribers<T>() where T : notnull
+	public bool HasSubscribers<T>() where T : notnull
 	{
 		lock (_gate)
 		{
@@ -65,7 +65,7 @@ public static class EventBus
 		}
 	}
 
-	public static int SubscriberCount<T>() where T : notnull
+	public int SubscriberCount<T>() where T : notnull
 	{
 		lock (_gate)
 		{
@@ -73,7 +73,7 @@ public static class EventBus
 		}
 	}
 
-	public static void Clear()
+	public void Clear()
 	{
 		lock (_gate)
 		{
@@ -81,7 +81,7 @@ public static class EventBus
 		}
 	}
 
-	private static void Remove<T>(Action<T> handler) where T : notnull
+	private void Remove<T>(Action<T> handler) where T : notnull
 	{
 		lock (_gate)
 		{

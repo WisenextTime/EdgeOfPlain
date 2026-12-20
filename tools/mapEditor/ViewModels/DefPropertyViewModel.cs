@@ -6,6 +6,7 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Services;
+using EdgeOfPlain.MapEditor.ViewModels.Triggers;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.ViewModels;
@@ -151,7 +152,6 @@ public sealed class DefPropertyViewModel : ObservableObject
                 return;
             }
 
-            value ??= string.Empty;
             if (string.Equals(Raw as string ?? string.Empty, value, StringComparison.Ordinal))
             {
                 return;
@@ -170,7 +170,6 @@ public sealed class DefPropertyViewModel : ObservableObject
         get => Raw as string ?? string.Empty;
         set
         {
-            value ??= string.Empty;
             if (IsText && SetValue(value))
             {
                 OnPropertyChanged();
@@ -462,7 +461,7 @@ public sealed class DefPropertyViewModel : ObservableObject
         Action edited,
         Func<MapReferenceKind, IReadOnlyList<string>>? referenceOptions = null)
     {
-        var result = new System.Collections.Generic.List<DefPropertyViewModel>();
+        var result = new List<DefPropertyViewModel>();
         foreach (var property in target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!property.CanRead || !property.CanWrite || property.GetIndexParameters().Length > 0) continue;

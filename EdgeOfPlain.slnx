@@ -1,8 +1,14 @@
 <Solution>
 	<Project Path="src/EdgeOfPlain.Core/EdgeOfPlain.Core.csproj"/>
+	<Project Path="src/EdgeOfPlain.Content.Base/EdgeOfPlain.Content.Base.csproj"/>
+	<Project Path="src/EdgeOfPlain.Net/EdgeOfPlain.Net.csproj"/>
 	<Project Path="src/EdgeOfPlain.Client/EdgeOfPlain.Client.csproj"/>
+	<Folder Name="/Tools/">
+		<Project Path="tools/mapEditor/EdgeOfPlain.MapEditor.csproj"/>
+	</Folder>
 	<Folder Name="/Tests/">
 		<Project Path="src/EdgeOfPlain.Client.Tests/EdgeOfPlain.Client.Tests.csproj"/>
 		<Project Path="src/EdgeOfPlain.Tests/EdgeOfPlain.Tests.csproj"/>
+		<Project Path="tools/mapEditor.Tests/EdgeOfPlain.MapEditor.Tests.csproj"/>
 	</Folder>
 </Solution>

@@ -2,45 +2,73 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Arch.Core;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Resources;
 
-public sealed class WorldResources
+public sealed class WorldResources : IWorldSnapshotParticipant
 {
-	private static readonly Dictionary<World, WorldResources> _byWorld = [];
+	public const string SnapshotSectionId = "core:resources";
 
 	private readonly ResourceManager _manager;
 	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _players = [];
 	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _storageLimits = [];
 	private readonly List<PendingLocalChange> _pending = [];
 
-	private WorldResources(ResourceManager manager)
+	internal WorldResources(ResourceManager manager)
 	{
-		_manager = manager;
+		_manager = manager ?? throw new ArgumentNullException(nameof(manager));
 	}
+
+	public string SectionId => SnapshotSectionId;
 
 	public bool HasPendingChanges => _pending.Count != 0;
 
-	public static WorldResources Create(World world, ResourceManager manager)
+	public void WriteSnapshot(WorldSnapshotWriter snapshotWriter, GameWorld world)
 	{
-		ArgumentNullException.ThrowIfNull(manager);
-		var resources = new WorldResources(manager);
-		_byWorld[world] = resources;
-		return resources;
+		var writer = snapshotWriter.Writer;
+		var resources = ExportResources();
+		writer.Write(resources.Count);
+		foreach (var (playerId, resourceId, amount) in resources)
+		{
+			writer.Write(playerId);
+			writer.Write(resourceId);
+			writer.Write(amount.m_rawValue);
+		}
+
+		var storageLimits = ExportStorageLimits();
+		writer.Write(storageLimits.Count);
+		foreach (var (playerId, resourceId, limit) in storageLimits)
+		{
+			writer.Write(playerId);
+			writer.Write(resourceId);
+			writer.Write(limit.m_rawValue);
+		}
 	}
 
-	public static WorldResources? TryGet(World world) => _byWorld.GetValueOrDefault(world);
+	public void ReadSnapshot(WorldSnapshotReader snapshotReader, GameWorld world)
+	{
+		var reader = snapshotReader.Reader;
+		var resourceCount = snapshotReader.ReadCount(sizeof(int) + 1 + sizeof(long));
+		var resources = new (int PlayerId, string ResourceId, long Amount)[resourceCount];
+		for (var i = 0; i < resourceCount; i++)
+		{
+			resources[i] = (reader.ReadInt32(), reader.ReadString(), reader.ReadInt64());
+		}
 
-	public static WorldResources Get(World world) =>
-		_byWorld.TryGetValue(world, out var resources)
-			? resources
-			: throw new InvalidOperationException("World resources are not registered for this world.");
+		var storageLimitCount = snapshotReader.ReadCount(sizeof(int) + 1 + sizeof(long));
+		var storageLimits = new (int PlayerId, string ResourceId, long Limit)[storageLimitCount];
+		for (var i = 0; i < storageLimitCount; i++)
+		{
+			storageLimits[i] = (reader.ReadInt32(), reader.ReadString(), reader.ReadInt64());
+		}
 
-	public static void Dispose(World world) => _byWorld.Remove(world);
+		Restore(resources);
+		RestoreStorageLimits(storageLimits);
+	}
 
 	public Fixed64 Get(int playerId, ResourceDef resource)
 	{

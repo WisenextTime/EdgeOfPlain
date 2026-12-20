@@ -1,24 +1,38 @@
 using System;
 using System.Collections.Generic;
+using EdgeOfPlain.Core.Game.Snapshots;
+using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Game.Systems;
 
-public static class SystemRegistry
+public sealed record FrameSystemEntry(object Key, Func<GameWorld, IFrameSystem> Factory);
+
+public sealed class SystemRegistry
 {
-	private static readonly List<IQueueSystem> _queues = [];
-	private static readonly List<IFrameSystem> _frameSystems = [];
+	private readonly List<IQueueSystem> _queues = [];
+	private readonly List<FrameSystemEntry> _frameSystems = [];
+	private readonly List<IEntityLifecycleListener> _lifecycleListeners = [];
+	private readonly List<IWorldSnapshotParticipant> _snapshotParticipants = [];
 
-	public static bool IsSealed { get; private set; }
+	public int Version { get; private set; }
 
-	public static int QueueCount => _queues.Count;
+	public bool IsSealed { get; private set; }
 
-	public static int FrameSystemCount => _frameSystems.Count;
+	public int QueueCount => _queues.Count;
 
-	public static IReadOnlyList<IQueueSystem> Queues => _queues;
+	public int FrameSystemCount => _frameSystems.Count;
 
-	public static IReadOnlyList<IFrameSystem> FrameSystems => _frameSystems;
+	public int LifecycleListenerCount => _lifecycleListeners.Count;
 
-	internal static void RegisterQueue(IQueueSystem queue)
+	public IReadOnlyList<IQueueSystem> Queues => _queues;
+
+	public IReadOnlyList<FrameSystemEntry> FrameSystemEntries => _frameSystems;
+
+	public IReadOnlyList<IEntityLifecycleListener> LifecycleListeners => _lifecycleListeners;
+
+	public IReadOnlyList<IWorldSnapshotParticipant> SnapshotParticipants => _snapshotParticipants;
+
+	public void RegisterQueue(IQueueSystem queue)
 	{
 		ArgumentNullException.ThrowIfNull(queue);
 		ThrowIfSealed();
@@ -29,42 +43,88 @@ public static class SystemRegistry
 		_queues.Add(queue);
 	}
 
-	internal static bool TryUnregisterQueue(IQueueSystem queue)
+	internal bool TryUnregisterQueue(IQueueSystem queue)
 	{
 		ArgumentNullException.ThrowIfNull(queue);
 		return _queues.Remove(queue);
 	}
 
-	internal static void RegisterFrameSystem(IFrameSystem system)
+	public void RegisterFrameSystem(IFrameSystem system)
 	{
 		ArgumentNullException.ThrowIfNull(system);
 		ThrowIfSealed();
 
-		if (_frameSystems.Contains(system))
+		if (_frameSystems.Exists(entry => ReferenceEquals(entry.Key, system)))
 			throw new InvalidOperationException($"Frame system '{system.GetType().FullName}' is already registered.");
 
-		_frameSystems.Add(system);
+		_frameSystems.Add(new FrameSystemEntry(system, _ => system));
+		Version++;
 	}
 
-	internal static bool TryUnregisterFrameSystem(IFrameSystem system)
+	public object RegisterFrameSystem(Func<GameWorld, IFrameSystem> factory)
 	{
-		ArgumentNullException.ThrowIfNull(system);
-		return _frameSystems.Remove(system);
+		ArgumentNullException.ThrowIfNull(factory);
+		ThrowIfSealed();
+
+		var key = new object();
+		_frameSystems.Add(new FrameSystemEntry(key, factory));
+		Version++;
+		return key;
 	}
 
-	public static void Seal()
+	internal bool TryUnregisterFrameSystem(object key)
+	{
+		ArgumentNullException.ThrowIfNull(key);
+		var index = _frameSystems.FindIndex(entry => ReferenceEquals(entry.Key, key));
+		if (index < 0) return false;
+
+		_frameSystems.RemoveAt(index);
+		Version++;
+		return true;
+	}
+
+	public void RegisterLifecycleListener(IEntityLifecycleListener listener)
+	{
+		ArgumentNullException.ThrowIfNull(listener);
+		ThrowIfSealed();
+
+		if (_lifecycleListeners.Contains(listener))
+			throw new InvalidOperationException(
+				$"Entity lifecycle listener '{listener.GetType().FullName}' is already registered.");
+
+		_lifecycleListeners.Add(listener);
+	}
+
+	internal bool TryUnregisterLifecycleListener(IEntityLifecycleListener listener)
+	{
+		ArgumentNullException.ThrowIfNull(listener);
+		return _lifecycleListeners.Remove(listener);
+	}
+
+	public void RegisterSnapshotParticipant(IWorldSnapshotParticipant participant)
+	{
+		ArgumentNullException.ThrowIfNull(participant);
+		ThrowIfSealed();
+
+		if (_snapshotParticipants.Exists(p => string.Equals(p.SectionId, participant.SectionId, StringComparison.Ordinal)))
+			throw new InvalidOperationException(
+				$"Snapshot participant '{participant.SectionId}' is already registered.");
+
+		_snapshotParticipants.Add(participant);
+	}
+
+	internal bool TryUnregisterSnapshotParticipant(IWorldSnapshotParticipant participant)
+	{
+		ArgumentNullException.ThrowIfNull(participant);
+		return _snapshotParticipants.Remove(participant);
+	}
+
+	public void Seal()
 	{
 		IsSealed = true;
 	}
 
-	internal static void Reset()
-	{
-		_queues.Clear();
-		_frameSystems.Clear();
-		IsSealed = false;
-	}
-
-	private static void ThrowIfSealed()
+	private void ThrowIfSealed()
 	{
 		if (IsSealed) throw new InvalidOperationException("System registry is already sealed.");
 	}

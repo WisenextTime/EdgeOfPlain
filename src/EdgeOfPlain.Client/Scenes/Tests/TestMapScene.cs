@@ -4,14 +4,13 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
-using Arch.Core.Extensions;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
-using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -21,13 +20,9 @@ using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
-using SFML.Graphics;
 using SFML.System;
 using Zio;
-
-using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Scenes.Tests;
 
@@ -36,22 +31,15 @@ public sealed class TestMapScene : Scene
 	public const string MapPath = "/assets/base/Map/testMap.toml";
 
 	private const int UiLayer = 1000;
-	private const int UnitLayer = 10;
-
-	private const float UnitVisualSize = 40f;
 	private const float DeleteRadius = 24f;
 	private const int MaxUnitsPerOrder = 512;
 
-	private static readonly Vector2 _unitOrigin = new(UnitVisualSize / 2f, UnitVisualSize / 2f);
-	private static readonly Vector2[] _radiusCircle = CreateRadiusCircle();
-	private static readonly SfColor _collisionColor = new(80, 230, 120, 220);
-	private static readonly SfColor _disabledCollisionColor = new(150, 150, 150, 170);
-	private static readonly SfColor _pathColor = new(80, 205, 255, 220);
-	private static readonly SfColor _goalColor = new(255, 210, 70, 255);
 	private static readonly Fixed64 _stepDuration = GameLoop.DefaultFixedStep;
 
+	private readonly ClientContext _client;
 	private readonly MatchSession _session;
 	private readonly MatchLoop _loop;
+	private readonly WorldDebugRenderer _debugRenderer;
 
 	private MapRenderPipeline? _pipeline;
 	private SpriteBatch? _uiSprites;
@@ -64,13 +52,12 @@ public sealed class TestMapScene : Scene
 	private Fixed64 _stepTimer;
 	private Vector2 _viewport;
 
-	private Vertex[] _debugVertices = new Vertex[1024];
-	private int _debugVertexCount;
-
-	public TestMapScene(MatchSession session)
+	public TestMapScene(ClientContext client, MatchSession session)
 	{
+		_client = client ?? throw new ArgumentNullException(nameof(client));
 		_session = session ?? throw new ArgumentNullException(nameof(session));
 		_loop = new MatchLoop(_session);
+		_debugRenderer = new WorldDebugRenderer(_client.RenderTarget);
 	}
 
 	public GameMap? GameMap { get; private set; }
@@ -88,27 +75,27 @@ public sealed class TestMapScene : Scene
 
 		EnsureWorldResources();
 		if (_loop.World is not null && _session.GameMap is { } initialMap)
-			GameContext.WorldCamera.Reset(new Camera2D(new Vector2(initialMap.Bounds.Width / 2f, initialMap.Bounds.Height / 2f)));
+			_client.WorldCamera.Reset(new Camera2D(new Vector2(initialMap.Bounds.Width / 2f, initialMap.Bounds.Height / 2f)));
 
-		_uiSprites = new SpriteBatch(GameContext.Ui);
-		_unitSprites = new SpriteBatch(GameContext.RenderTarget);
+		_uiSprites = new SpriteBatch(_client.Ui, _client.Assets, _client.Fonts);
+		_unitSprites = new SpriteBatch(_client.RenderTarget, _client.Assets, _client.Fonts);
 		_ui = new UiRoot();
 
 		CreateZoomButton("+", new Vector2(-16f, -16f), 1.25f);
 		CreateZoomButton("-", new Vector2(-76f, -16f), 0.8f);
 
-		var size = GameContext.Window.Size;
+		var size = _client.Window.Size;
 		ResizeUi(new Vector2(size.Width, size.Height));
 
 		_resizeSubscription =
-			EventBus.Subscribe<WindowResizedEvent>(e => ResizeUi(new Vector2(e.Current.Width, e.Current.Height)));
+			_client.Events.Subscribe<WindowResizedEvent>(e => ResizeUi(new Vector2(e.Current.Width, e.Current.Height)));
 	}
 
 	public override bool HandleInput(IInputState input)
 	{
 		if (_ui is not null)
 		{
-			var pointer = GameContext.Ui.WindowToUi(input.MousePosition);
+			var pointer = _client.Ui.WindowToUi(input.MousePosition);
 			_ui.UpdatePointer(new PointerInput(
 				pointer,
 				input.IsMouseButtonDown(MouseButton.Left),
@@ -134,7 +121,7 @@ public sealed class TestMapScene : Scene
 		if (_loop.IsDisconnected)
 		{
 			var reason = _loop.DisconnectReason ?? "连接已断开";
-			_context?.Scenes.Replace(new TestMultiplayerScene($"对局连接已断开：{reason}"));
+			_context?.Scenes.Replace(new TestMultiplayerScene(_client, $"对局连接已断开：{reason}"));
 			return;
 		}
 
@@ -146,13 +133,11 @@ public sealed class TestMapScene : Scene
 
 	public override void Draw(RenderTime time)
 	{
-		_loop.Poll();
-
 		_stepTimer += time.FrameDelta;
 		var alpha = FixedMath.Clamp(_stepTimer / _stepDuration, Fixed64.Zero, Fixed64.One);
 
-		var camera = GameContext.WorldCamera.Evaluate((float)time.Alpha);
-		GameContext.Window.Camera = camera;
+		var camera = _client.WorldCamera.Evaluate((float)time.Alpha);
+		_client.Window.Camera = camera;
 
 		if (_pipeline is not null)
 		{
@@ -160,19 +145,20 @@ public sealed class TestMapScene : Scene
 			_pipeline.End();
 		}
 
-		if (_loop.World is { } world) DrawUnits(world, camera, alpha);
+		if (_loop.World is { } world && _unitSprites is not null)
+			_debugRenderer.DrawUnits(_unitSprites, world, _unitTexture, camera, alpha);
 
 		if (_ui is null || _uiSprites is null) return;
 
-		var windowSize = GameContext.Window.Size;
-		if (GameContext.Ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height)))
+		var windowSize = _client.Window.Size;
+		if (_client.Ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height)))
 			ResizeUi(new Vector2(windowSize.Width, windowSize.Height));
 
-		GameContext.Ui.ClearTransparent();
+		_client.Ui.ClearTransparent();
 		_uiSprites.Begin();
 		_ui.Draw(_uiSprites);
 		_uiSprites.End();
-		GameContext.Ui.Compose(GameContext.ScreenTarget);
+		_client.Ui.Compose(_client.ScreenTarget);
 	}
 
 	public override void Exit()
@@ -185,8 +171,7 @@ public sealed class TestMapScene : Scene
 
 		_unitSprites?.Dispose();
 		_unitSprites = null;
-		_debugVertices = [];
-		_debugVertexCount = 0;
+		_debugRenderer.Reset();
 
 		_loop.Dispose();
 
@@ -206,16 +191,14 @@ public sealed class TestMapScene : Scene
 
 		if (_pipeline is null && _session.GameMap is { } map)
 		{
-			_pipeline = new MapRenderPipeline(map);
-			GameContext.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
+			_pipeline = new MapRenderPipeline(map, _client);
+			_client.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
 		}
 	}
 
-	private static EntityDef? FindUnitDefinition()
-	{
-		return ContentStore.All<EntityDef>().FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
-
-	}
+	private EntityDef? FindUnitDefinition()
+		=> _client.RequiredSession.Content.Store.All<EntityDef>()
+			.FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
 
 	private void QueueSpawn(GameWorld world, IInputState input)
 	{
@@ -276,113 +259,10 @@ public sealed class TestMapScene : Scene
 		EnsureWorldResources();
 	}
 
-	private void DrawUnits(GameWorld world, Camera2D camera, Fixed64 alpha)
-	{
-		if (_unitSprites is null) return;
-
-		var description = new QueryDescription().WithAll<TransformComponent>();
-		var sprites = _unitSprites;
-
-		sprites.Begin(camera);
-
-		if (_unitTexture is not null)
-		{
-			world.World.Query(description, (ref TransformComponent transform) =>
-			{
-				var position = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
-				var rotation = AngleExtension.LerpAngle(transform.PreviousRotation, transform.Rotation, alpha);
-				sprites.Draw(
-					new RenderMetadata
-					{
-						Texture = _unitTexture,
-						Layer = UnitLayer,
-						Size = new Vector2(UnitVisualSize),
-						Origin = _unitOrigin,
-						Rotation = (float)rotation,
-					},
-					(float)position.X,
-					(float)position.Y);
-			});
-		}
-
-		sprites.End();
-		DrawUnitDebug(world, camera, alpha);
-	}
-
-	private void DrawUnitDebug(GameWorld world, Camera2D camera, Fixed64 alpha)
-	{
-		_debugVertexCount = 0;
-		var size = GameContext.RenderTarget.Size;
-		var bounds = camera.CullingBounds(new Vector2(size.X, size.Y));
-		var description = new QueryDescription().WithAll<TransformComponent, CollisionComponent>();
-
-		world.World.Query(description, (ref TransformComponent transform, ref CollisionComponent collision) =>
-		{
-			if (collision.Radius <= 0) return;
-			var interpolated = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
-			var center = new Vector2((float)interpolated.X, (float)interpolated.Y);
-			var radius = (float)collision.Radius;
-			if (center.X + radius < bounds.Left || center.X - radius > bounds.Right ||
-			    center.Y + radius < bounds.Top || center.Y - radius > bounds.Bottom) return;
-			var color = collision.EnableCollision ? _collisionColor : _disabledCollisionColor;
-			for (var i = 0; i < _radiusCircle.Length; i++)
-				AppendDebugLine(center + _radiusCircle[i] * radius,
-					center + _radiusCircle[(i + 1) % _radiusCircle.Length] * radius, color);
-		});
-
-		foreach (var (handle, path) in world.Pathfinding.Paths)
-		{
-			var entity = handle.Value;
-			if (!entity.IsAlive() || !entity.TryGet<TransformComponent>(out var transform) ||
-			    path.Index < 0 || path.Index >= path.Waypoints.Count) continue;
-			var interpolated = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
-			var previous = new Vector2((float)interpolated.X, (float)interpolated.Y);
-			for (var i = path.Index; i < path.Waypoints.Count; i++)
-			{
-				var waypoint = path.Waypoints[i];
-				var next = new Vector2((float)waypoint.X, (float)waypoint.Y);
-				AppendDebugLine(previous, next, _pathColor);
-				var last = i == path.Waypoints.Count - 1;
-				AppendDebugMarker(next, (last ? 5f : 3f) / camera.Zoom, last ? _goalColor : _pathColor);
-				previous = next;
-			}
-		}
-
-		if (_debugVertexCount > 0)
-			GameContext.RenderTarget.Draw(_debugVertices, 0, (uint)_debugVertexCount, PrimitiveType.Lines, RenderStates.Default);
-	}
-
-	private void AppendDebugLine(Vector2 from, Vector2 to, SfColor color)
-	{
-		if (_debugVertexCount + 2 > _debugVertices.Length)
-			Array.Resize(ref _debugVertices, Math.Max(256, _debugVertices.Length * 2));
-
-		_debugVertices[_debugVertexCount++] = new Vertex(new Vector2f(from.X, from.Y), color);
-		_debugVertices[_debugVertexCount++] = new Vertex(new Vector2f(to.X, to.Y), color);
-	}
-
-	private void AppendDebugMarker(Vector2 position, float size, SfColor color)
-	{
-		AppendDebugLine(position - new Vector2(size, 0), position + new Vector2(size, 0), color);
-		AppendDebugLine(position - new Vector2(0, size), position + new Vector2(0, size), color);
-	}
-
-	private static Vector2[] CreateRadiusCircle()
-	{
-		var points = new Vector2[64];
-		for (var i = 0; i < points.Length; i++)
-		{
-			var angle = MathF.Tau * i / points.Length;
-			points[i] = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-		}
-
-		return points;
-	}
-
 	private Vector2d ToWorld(Vector2 screen)
 	{
-		var size = GameContext.Window.Size;
-		var world = GameContext.WorldCamera.Current.ScreenToWorld(screen, new Vector2(size.Width, size.Height));
+		var size = _client.Window.Size;
+		var world = _client.WorldCamera.Current.ScreenToWorld(screen, new Vector2(size.Width, size.Height));
 		return new Vector2d((Fixed64)world.X, (Fixed64)world.Y);
 	}
 
@@ -407,17 +287,17 @@ public sealed class TestMapScene : Scene
 
 	private void Zoom(float factor)
 	{
-		var camera = GameContext.WorldCamera.Current;
+		var camera = _client.WorldCamera.Current;
 
-		GameContext.WorldCamera.Set(camera with { Zoom = Math.Clamp(camera.Zoom * factor, 0.25f, 4f) });
+		_client.WorldCamera.Set(camera with { Zoom = Math.Clamp(camera.Zoom * factor, 0.25f, 4f) });
 	}
 
 	private void ResizeUi(Vector2 viewport)
 	{
 		if (viewport.X <= 0f || viewport.Y <= 0f) return;
 
-		GameContext.Ui.Sync(new Vector2u((uint)viewport.X, (uint)viewport.Y));
-		_viewport = GameContext.Ui.SizeF;
+		_client.Ui.Sync(new Vector2u((uint)viewport.X, (uint)viewport.Y));
+		_viewport = _client.Ui.SizeF;
 		_ui?.Resize(_viewport);
 	}
 }

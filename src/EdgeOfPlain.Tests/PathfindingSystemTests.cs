@@ -1,9 +1,6 @@
-using Arch.Core;
-using EdgeOfPlain.Core.Content.Commands;
+using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using Xunit;
@@ -16,8 +13,8 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 	[Fact]
 	public void MoveCommandProducesPathToGoal()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -43,8 +40,8 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 	[Fact]
 	public void WaypointFromAnotherPlayerIsIgnored()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -80,8 +77,8 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 	{
 		var map = PathTestMaps.Build(
 			5, 5,
-			(x, y) => (x, y) == (2, 2) ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, y) => (x, y) == (2, 2) ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -107,8 +104,8 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 	[Fact]
 	public void ReplaceProducesNewPath()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -142,9 +139,8 @@ public sealed class PathfindingSystemTests : PathSystemTestBase
 	[Fact]
 	public void FlowFieldCacheSharesFieldsForSameGoalAndMask()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var world = World.Create();
-		var pathfinding = WorldPathfinding.Create(world, map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		var pathfinding = new WorldPathfinding(map);
 
 		var goal = FlowField.Pack(7, 7);
 

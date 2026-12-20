@@ -181,10 +181,11 @@ public static class UiXmlParsers
 		return (ParseEnum<HorizontalAlignment>(parts[0], name), ParseEnum<VerticalAlignment>(parts[1], name));
 	}
 
-	public static string ResolveText(string raw)
+	public static string ResolveText(string raw, LocalizationStore? localization = null)
 	{
 		if (raw.StartsWith("@@", StringComparison.Ordinal)) return raw[1..];
-		if (raw.StartsWith('@') && raw.Length > 1) return BundlersManager.GetMessage(raw[1..]);
+		if (raw.StartsWith('@') && raw.Length > 1)
+			return (localization ?? LocalizationStore.DefaultFallback).GetMessage(raw[1..]);
 		return raw;
 	}
 

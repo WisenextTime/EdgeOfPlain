@@ -12,20 +12,21 @@ public sealed class GameContextTests : IDisposable
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
 	private readonly FakeGameWindow _window = new();
+	private readonly ClientContext _context;
 
-	public GameContextTests() => GameContext.Initialize(_window, _fonts, _target);
+	public GameContextTests() => _context = new ClientContext(_window, _fonts, _target);
 
 	public void Dispose()
 	{
-		ClientAssetsManager.Dispose();
+		_context.Dispose();
 		_fonts.Dispose();
 	}
 
 	[Fact]
 	public void WorldCameraStartsFromWindowCamera()
 	{
-		Assert.Equal(_window.Camera, GameContext.WorldCamera.Current);
-		Assert.Equal(_window.Camera, GameContext.WorldCamera.Previous);
+		Assert.Equal(_window.Camera, _context.WorldCamera.Current);
+		Assert.Equal(_window.Camera, _context.WorldCamera.Previous);
 	}
 
 	[Fact]
@@ -34,13 +35,13 @@ public sealed class GameContextTests : IDisposable
 		var from = new Camera2D(new Vector2(0, 0));
 		var to = new Camera2D(new Vector2(100, 0), 2f);
 
-		GameContext.WorldCamera.Reset(from);
-		GameContext.WorldCamera.Push(to);
+		_context.WorldCamera.Reset(from);
+		_context.WorldCamera.Push(to);
 
-		Assert.Equal(from, GameContext.WorldCamera.Previous);
-		Assert.Equal(to, GameContext.WorldCamera.Current);
+		Assert.Equal(from, _context.WorldCamera.Previous);
+		Assert.Equal(to, _context.WorldCamera.Current);
 
-		var half = GameContext.WorldCamera.Evaluate(0.5f);
+		var half = _context.WorldCamera.Evaluate(0.5f);
 		Assert.Equal(new Vector2(50, 0), half.Position);
 		Assert.Equal(1.5f, half.Zoom, 3);
 	}
@@ -50,7 +51,7 @@ public sealed class GameContextTests : IDisposable
 	{
 		Assert.True(_window.IsOpen);
 
-		GameContext.Exit();
+		_context.Exit();
 
 		Assert.False(_window.IsOpen);
 	}

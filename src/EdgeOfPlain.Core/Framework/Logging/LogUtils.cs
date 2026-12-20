@@ -11,25 +11,21 @@ namespace EdgeOfPlain.Core.Framework.Logging;
 
 public static class LogUtils
 {
-	public static readonly UPath CacheFile = FileIO.Data / "logs" / "latest.log";
+	public static readonly UPath CacheFile = FileMountTable.Data / "logs" / "latest.log";
 	private static ILoggerFactory _factory = LoggerFactory.Create(builder => builder.AddConsole());
 	public static ILogger<T> Logger<T>() => _factory.CreateLogger<T>();
 	public static ILogger Logger(Type type) => _factory.CreateLogger(type);
 
-	public static void InitFileSystem()
+	public static void InitFileSystem(IFileSystem fileSystem)
 	{
-		_factory = LoggerFactory.Create(CreateFactory);
-	}
-
-	private static void CreateFactory(ILoggingBuilder builder)
-	{
-		builder
+		ArgumentNullException.ThrowIfNull(fileSystem);
+		_factory = LoggerFactory.Create(builder => builder
 			.AddConsole()
-			.AddProvider(new FileLoggerProvider(CacheFile));
+			.AddProvider(new FileLoggerProvider(fileSystem, CacheFile)));
 	}
 }
 
-public class FileLoggerProvider(UPath logPath) : ILoggerProvider
+public class FileLoggerProvider(IFileSystem fileSystem, UPath logPath) : ILoggerProvider
 {
 	private Stream? _fileStream;
 	private StreamWriter? _writer;
@@ -96,7 +92,6 @@ public class FileLoggerProvider(UPath logPath) : ILoggerProvider
 
 		try
 		{
-			var fileSystem = FileIO.Root;
 			fileSystem.CreateParentDirectory(logPath);
 			_fileStream ??= fileSystem.OpenFile(logPath, FileMode.Create, FileAccess.Write, FileShare.Read);
 			_writer = new StreamWriter(_fileStream, leaveOpen: true);

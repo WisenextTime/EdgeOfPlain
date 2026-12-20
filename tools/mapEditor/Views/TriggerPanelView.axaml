@@ -1,8 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:EdgeOfPlain.MapEditor.ViewModels"
+             xmlns:triggers="clr-namespace:EdgeOfPlain.MapEditor.ViewModels.Triggers"
              x:Class="EdgeOfPlain.MapEditor.Views.TriggerPanelView"
-             x:DataType="vm:TriggerLayerViewModel">
+             x:DataType="triggers:TriggerLayerViewModel">
 	<UserControl.Styles>
 		<Style Selector="TextBlock.field">
 			<Setter Property="FontSize" Value="11"/>
@@ -134,7 +135,7 @@
 					         ItemsSource="{Binding Regions}"
 					         SelectedItem="{Binding SelectedRegion, Mode=TwoWay}">
 						<ListBox.ItemTemplate>
-							<DataTemplate x:DataType="vm:RegionItemViewModel">
+							<DataTemplate x:DataType="triggers:RegionItemViewModel">
 								<StackPanel Spacing="1">
 									<TextBlock Text="{Binding Display}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
 									<TextBlock Classes="meta" Text="{Binding Detail}" FontSize="10"/>
@@ -145,7 +146,7 @@
 					<ScrollViewer Grid.Row="3" IsVisible="{Binding HasSelectedRegion}">
 						<ContentControl Content="{Binding SelectedRegion}">
 							<ContentControl.ContentTemplate>
-								<DataTemplate x:DataType="vm:RegionItemViewModel">
+								<DataTemplate x:DataType="triggers:RegionItemViewModel">
 									<StackPanel Margin="14,4,14,14" Spacing="8">
 										<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
 											<TextBlock Classes="field" Text="{DynamicResource Trigger.Id}"/>
@@ -201,7 +202,7 @@
 					         ItemsSource="{Binding Variables}"
 					         SelectedItem="{Binding SelectedVariable, Mode=TwoWay}">
 						<ListBox.ItemTemplate>
-							<DataTemplate x:DataType="vm:VariableItemViewModel">
+							<DataTemplate x:DataType="triggers:VariableItemViewModel">
 								<StackPanel Spacing="1">
 									<TextBlock Text="{Binding Display}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
 									<TextBlock Classes="meta" Text="{Binding Detail}" FontSize="10"/>
@@ -212,7 +213,7 @@
 					<ScrollViewer Grid.Row="2" IsVisible="{Binding HasSelectedVariable}">
 						<ContentControl Content="{Binding SelectedVariable}">
 							<ContentControl.ContentTemplate>
-								<DataTemplate x:DataType="vm:VariableItemViewModel">
+								<DataTemplate x:DataType="triggers:VariableItemViewModel">
 									<StackPanel Margin="14,4,14,14" Spacing="8">
 										<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
 											<TextBlock Classes="field" Text="{DynamicResource Trigger.Id}"/>
@@ -253,7 +254,7 @@
 					         ItemsSource="{Binding Triggers}"
 					         SelectedItem="{Binding SelectedTrigger, Mode=TwoWay}">
 						<ListBox.ItemTemplate>
-							<DataTemplate x:DataType="vm:TriggerItemViewModel">
+							<DataTemplate x:DataType="triggers:TriggerItemViewModel">
 								<StackPanel Spacing="1">
 									<TextBlock Text="{Binding Display}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
 									<TextBlock Classes="meta" Text="{Binding Detail}" FontSize="10"/>
@@ -264,7 +265,7 @@
 					<ScrollViewer Grid.Row="2" IsVisible="{Binding HasSelectedTrigger}">
 						<ContentControl Content="{Binding SelectedTrigger}">
 							<ContentControl.ContentTemplate>
-								<DataTemplate x:DataType="vm:TriggerItemViewModel">
+								<DataTemplate x:DataType="triggers:TriggerItemViewModel">
 									<StackPanel Margin="12,4,12,14" Spacing="8">
 										<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
 											<TextBlock Classes="field" Text="{DynamicResource Trigger.Id}"/>
@@ -282,7 +283,7 @@
 										<TextBlock Classes="field" Text="{DynamicResource Trigger.Events}"/>
 										<ItemsControl ItemsSource="{Binding Events}">
 											<ItemsControl.ItemTemplate>
-												<DataTemplate x:DataType="vm:EventItemViewModel">
+												<DataTemplate x:DataType="triggers:EventItemViewModel">
 													<Border Background="{StaticResource SurfaceRaisedBrush}"
 													        BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
 													        CornerRadius="6" Padding="8" Margin="0,0,0,6">
@@ -306,7 +307,7 @@
 										<TextBlock Classes="field" Text="{DynamicResource Trigger.Conditions}"/>
 										<ItemsControl ItemsSource="{Binding Conditions}">
 											<ItemsControl.ItemTemplate>
-												<DataTemplate x:DataType="vm:ConditionItemViewModel">
+												<DataTemplate x:DataType="triggers:ConditionItemViewModel">
 													<Border Background="{StaticResource SurfaceRaisedBrush}"
 													        BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
 													        CornerRadius="6" Padding="8" Margin="0,0,0,6">
@@ -350,7 +351,7 @@
 										<TextBlock Classes="field" Text="{DynamicResource Trigger.Actions}"/>
 										<ItemsControl ItemsSource="{Binding Actions}">
 											<ItemsControl.ItemTemplate>
-												<DataTemplate x:DataType="vm:ActionItemViewModel">
+												<DataTemplate x:DataType="triggers:ActionItemViewModel">
 													<Border Background="{StaticResource SurfaceRaisedBrush}"
 													        BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
 													        CornerRadius="6" Padding="8" Margin="0,0,0,6">

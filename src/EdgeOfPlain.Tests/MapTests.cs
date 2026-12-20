@@ -8,7 +8,7 @@ namespace EdgeOfPlain.Tests;
 
 public sealed class MapTests
 {
-	private static TomlSerializerOptions Options => TomlynUtils.Options;
+	private static TomlSerializerOptions Options => SchemaRegistry.DefaultOptions;
 
 	[Fact]
 	public void SizeFollowsTileGrid()

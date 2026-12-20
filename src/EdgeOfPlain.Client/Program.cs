@@ -3,77 +3,98 @@ using System.Collections.Generic;
 using System.IO;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
-using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Client.Scenes;
-using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Core;
-using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Logging;
-using EdgeOfPlain.Core.Framework.Resources;
-using EdgeOfPlain.Core.Framework.Scenes;
-using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Mods.Loading;
 using Microsoft.Extensions.Logging;
 using SFML.System;
-using Tomlyn;
-using Zio;
 
 namespace EdgeOfPlain.Client;
 
-public class Program : Launcher
+public static class Program
 {
-	private bool _safeMode;
-	private readonly HashSet<string> _skippedModIds = new(StringComparer.OrdinalIgnoreCase);
+	private static string DataDirectory
+		=> Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "EdgeOfPlain");
 
-	protected override bool LoadModPackages => !_safeMode;
-
-	protected override IReadOnlyCollection<string> SkippedModIds => _skippedModIds;
-
-	protected override void InitResourceOperators()
-	{
-		base.InitResourceOperators();
-		AssetsManager.RegisterResourceOperator(ImageOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(TextureOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(ShaderOperatorBuilder.Build);
-		AssetsManager.RegisterResourceOperator(FontOperatorBuilder.Build);
-
-		TextureLoader.Register();
-		ShaderLoader.Register();
-	}
+	private static string ModDirectory => Path.Combine(AppContext.BaseDirectory, "Mods");
 
 	private static void Main(string[] args)
 	{
 		var (safeMode, skippedMods) = ParseArguments(args);
 
-		LogUtils.Logger<Program>().LogInformation("Edge of Plain starting.");
-
-		var launcher = new Program { _safeMode = safeMode };
-		launcher._skippedModIds.UnionWith(skippedMods);
+		LogUtils.Logger(typeof(Program)).LogInformation("Edge of Plain starting.");
+		LogUtils.Logger(typeof(Program)).LogInformation(
+			"Launch options: safe mode {SafeMode}; skipped mod(s): {SkippedMods}",
+			safeMode,
+			skippedMods.Length == 0 ? "none" : string.Join(", ", skippedMods));
 
 		var preset = WindowPresets.All[0];
 		using var window = new GameWindow(preset.Width, preset.Height, "Edge of Plain");
-
-		SfmlInput.Attach(window, launcher.Input);
-
-		launcher.Init();
-		LogUtils.Logger<Program>().LogInformation(
-			"Launch options: safe mode {SafeMode}; skipped mod(s): {SkippedMods}",
-			launcher._safeMode,
-			launcher._skippedModIds.Count == 0 ? "none" : string.Join(", ", launcher._skippedModIds));
+		var runner = new WindowRunner();
+		SfmlInput.Attach(window, runner.Input);
 
 		using var fonts = new UiFonts();
 		using var ui = new UiSurface(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
-		GameContext.Initialize(window, fonts, window.Target, ui, window.Target);
-		LoadUiThemes();
+		using var client = new ClientContext(window, fonts, window.Target, ui, window.Target, runner.Events);
+		client.Themes.LoadFrom(ClientAssets.UiOverlay);
+
+		var initialScene = CreateStartupScene(client, safeMode, skippedMods);
+
 		try
 		{
-			launcher.RunWithEventPump(window);
+			runner.RunWithEventPump(window, initialScene);
 		}
 		finally
 		{
-			ClientAssetsManager.Dispose();
-			LogUtils.Logger<Program>().LogInformation("Edge of Plain exited.");
+			LogUtils.Logger(typeof(Program)).LogInformation("Edge of Plain exited.");
 		}
+	}
+
+	private static LoadingScene CreateStartupScene(ClientContext client, bool safeMode, string[] skippedMods)
+		=> new(
+			client,
+			progress => LoadSession(client, safeMode, skippedMods, progress),
+			() => new MainMenu(client),
+			TimeSpan.FromSeconds(1));
+
+	private static void LoadSession(
+		ClientContext client,
+		bool safeMode,
+		string[] skippedMods,
+		Action<string> progress)
+	{
+		progress("Loading…");
+		var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = ClientAssets.CreateBaseAssets(),
+			DataDirectory = DataDirectory,
+			ModDirectory = ModDirectory,
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = !safeMode,
+			SkippedModIds = skippedMods,
+			GameVersion = Globals.GameVersion,
+			ConfigureAssets = static (assets, _) =>
+			{
+				assets.TryRegister(ImageOperatorBuilder.Build);
+				assets.TryRegister(TextureOperatorBuilder.Build);
+				assets.TryRegister(ShaderOperatorBuilder.Build);
+				assets.TryRegister(FontOperatorBuilder.Build);
+			},
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, client.Assets);
+				client.Shaders.Register(pipeline);
+			},
+			Progress = progress,
+		});
+		LogUtils.InitFileSystem(session.Files.Root);
+		client.AttachSession(session);
+		LogUtils.Logger(typeof(Program)).LogInformation(
+			"Content loading finished: {Loaded} of {Packages} mod packages loaded.",
+			session.LoadedMods.Count, session.Packages.Count);
 	}
 
 	private static (bool SafeMode, string[] SkippedMods) ParseArguments(string[] args)
@@ -99,41 +120,11 @@ public class Program : Launcher
 			}
 			else
 			{
-				LogUtils.Logger<Program>().LogWarning(
+				LogUtils.Logger(typeof(Program)).LogWarning(
 					"Ignoring unknown command line argument '{Argument}'.", argument);
 			}
 		}
 
 		return (safeMode, [.. skippedMods]);
-	}
-
-	public void RunWithEventPump(IGameWindow window) => LaunchWithEventPump(window);
-
-	protected override IScene CreateInitialScene()
-		=> new LoadingScene(
-			LoadContent,
-			static () => new MainMenu(),
-			GameContext.Fonts,
-			GameContext.Ui,
-			TimeSpan.FromSeconds(1));
-
-	protected override IFileSystem BaseAssetsSystem => CoreAssets.Content;
-	protected override string DataDirectory
-		=> Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "EdgeOfPlain");
-	protected override string ModDirectory => Path.Combine(AppContext.BaseDirectory, "Mods");
-
-	private static void LoadUiThemes()
-	{
-		const string basePath = "/assets/base/Themes/";
-
-		LoadTheme("default");
-		return;
-
-		void LoadTheme(string name)
-		{
-			var text = AssetsManager.LoadResource<string>(basePath + name + ".toml");
-			var theme = TomlSerializer.Deserialize<UiTheme>(text, TomlynUtils.Options);
-			if (theme is not null) UiTheme.AddTheme(name, theme);
-		}
 	}
 }

@@ -1,6 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Arch.Core;
+using Arch.Core.Extensions;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Resources;
@@ -15,32 +21,43 @@ public class GameWorld : IDisposable
 	private bool _ownsWorld = true;
 	private bool _ownsResourceManager;
 	private ResourceManager _resourceManager = null!;
+	private Dictionary<Type, object> _services = [];
+	private readonly List<(object Key, IFrameSystem System)> _frameSystems = [];
+	private int _frameSystemsVersion = -1;
 
-	public GameWorld(GameMap map) : this(map, WorldKey.Primary)
+	public GameWorld(GameMap map, GameContent content) : this(map, content, WorldKey.Primary)
 	{
 	}
 
-	public GameWorld(GameMap map, WorldKey key)
-		: this(map, key, null)
+	public GameWorld(GameMap map, GameContent content, WorldKey key)
+		: this(map, content, key, null)
 	{
 	}
 
-	internal GameWorld(GameMap map, WorldKey key, ResourceManager? resourceManager)
+	internal GameWorld(GameMap map, GameContent content, WorldKey key, ResourceManager? resourceManager)
 	{
 		Map = map ?? throw new ArgumentNullException(nameof(map));
+		Content = content ?? throw new ArgumentNullException(nameof(content));
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
 
 		Key = key;
-		WorldPathfinding.Create(World, Map);
-		Units = UnitRegistry.Create(World);
+		Pathfinding = new WorldPathfinding(Map);
+		Units = new UnitRegistry();
 		_ownsResourceManager = resourceManager is null;
 		_resourceManager = resourceManager ?? new ResourceManager(new PlayerTable());
-		Resources = WorldResources.Create(World, _resourceManager);
+		Resources = new WorldResources(_resourceManager);
 		Dispatcher = new CommandDispatcher(Commands);
 		Triggers = new TriggerRuntime(Map.Program);
+
+		RegisterService(Pathfinding);
+		RegisterService(Units);
+		RegisterService(Resources);
+		RegisterService(Triggers);
 	}
 
 	public WorldKey Key { get; }
+
+	public GameContent Content { get; }
 
 	public GameMap Map { get; private set; }
 	public bool IsPaused { get; internal set; }
@@ -57,27 +74,139 @@ public class GameWorld : IDisposable
 
 	public CommandDispatcher Dispatcher { get; }
 
-	public WorldPathfinding Pathfinding => WorldPathfinding.TryGet(World)
-	                                       ?? throw new InvalidOperationException(
-		                                       "World pathfinding is not registered for this world.");
+	public WorldPathfinding Pathfinding { get; private set; }
 
-	public QueueWorld QueueView() => new(World, Commands);
+	public void RegisterService<T>(T service) where T : class
+	{
+		ArgumentNullException.ThrowIfNull(service);
+		_services[typeof(T)] = service;
+	}
+
+	public T GetService<T>() where T : class
+		=> _services.TryGetValue(typeof(T), out var service)
+			? (T)service
+			: throw new InvalidOperationException($"World service '{typeof(T).FullName}' is not registered.");
+
+	public bool TryGetService<T>([NotNullWhen(true)] out T? service) where T : class
+	{
+		if (_services.TryGetValue(typeof(T), out var found))
+		{
+			service = (T)found;
+			return true;
+		}
+
+		service = null;
+		return false;
+	}
+
+	public T GetOrAddService<T>(Func<GameWorld, T> factory) where T : class
+	{
+		ArgumentNullException.ThrowIfNull(factory);
+		if (_services.TryGetValue(typeof(T), out var existing)) return (T)existing;
+
+		var created = factory(this);
+		ArgumentNullException.ThrowIfNull(created);
+		_services.Add(typeof(T), created);
+		return created;
+	}
+
+	internal IEnumerable<object> Services => _services.Values;
+
+	public Entity SpawnEntity(EntityDef definition, in TransformComponent transform, int ownerPlayerId = 0)
+	{
+		ArgumentNullException.ThrowIfNull(definition);
+		var blueprint = Content.Blueprints.GetBlueprint(definition);
+		var entity = blueprint.Create(World);
+		entity.Set(transform);
+		entity.Set(new OwnerComponent(ownerPlayerId));
+		var unitId = Units.Register(entity);
+		blueprint.InvokeSpawnCallbacks(this, entity, unitId);
+
+		var listeners = Content.Systems.LifecycleListeners;
+		if (listeners.Count > 0)
+		{
+			var context = new EntitySpawnContext(this, entity, unitId, definition);
+			for (var i = 0; i < listeners.Count; i++)
+				listeners[i].OnEntitySpawned(in context);
+		}
+
+		return entity;
+	}
+
+	public bool DestroyEntity(Entity entity)
+	{
+		if (!World.IsAlive(entity)) return false;
+
+		Units.TryGet(entity, out var unitId);
+		var listeners = Content.Systems.LifecycleListeners;
+		for (var i = 0; i < listeners.Count; i++)
+			listeners[i].OnEntityDestroying(this, entity, unitId);
+
+		var handle = new EntityHandle(entity);
+		Pathfinding.Occupancy.Remove(handle);
+		Pathfinding.ClearPath(handle);
+		Units.Unregister(entity);
+		World.Destroy(entity);
+		return true;
+	}
+
+	public QueueWorld QueueView() => new(this);
 
 	public int RunFrameSystems(Fixed64 delta)
 	{
 		if (IsPaused) return 0;
-		var systems = SystemRegistry.FrameSystems;
-		if (systems.Count == 0) return 0;
+		SyncFrameSystems();
+		if (_frameSystems.Count == 0) return 0;
 
-		foreach (var system in systems) system.Operation(World, delta);
+		for (var i = 0; i < _frameSystems.Count; i++)
+			_frameSystems[i].System.Operation(this, delta);
 
-		return systems.Count;
+		return _frameSystems.Count;
+	}
+
+	private void SyncFrameSystems()
+	{
+		var version = Content.Systems.Version;
+		if (_frameSystemsVersion == version) return;
+
+		var entries = Content.Systems.FrameSystemEntries;
+		if (_frameSystems.Count == entries.Count)
+		{
+			var matches = true;
+			for (var i = 0; i < entries.Count; i++)
+			{
+				if (!ReferenceEquals(_frameSystems[i].Key, entries[i].Key))
+				{
+					matches = false;
+					break;
+				}
+			}
+
+			if (matches)
+			{
+				_frameSystemsVersion = version;
+				return;
+			}
+		}
+
+		var existing = new Dictionary<object, IFrameSystem>(_frameSystems.Count, ReferenceEqualityComparer.Instance);
+		foreach (var (key, system) in _frameSystems) existing[key] = system;
+		_frameSystems.Clear();
+
+		for (var i = 0; i < entries.Count; i++)
+		{
+			var entry = entries[i];
+			var instance = existing.TryGetValue(entry.Key, out var cached) ? cached : entry.Factory(this);
+			_frameSystems.Add((entry.Key, instance));
+		}
+
+		_frameSystemsVersion = version;
 	}
 
 	public int RunQueues()
 	{
 		if (IsPaused) return 0;
-		var queues = SystemRegistry.Queues;
+		var queues = Content.Systems.Queues;
 		if (queues.Count == 0) return 0;
 
 		var view = QueueView();
@@ -86,7 +215,7 @@ public class GameWorld : IDisposable
 		return Commands.PendingCount;
 	}
 
-	public int ApplyCommands() => IsPaused ? 0 : Dispatcher.ApplyAll(World);
+	public int ApplyCommands() => IsPaused ? 0 : Dispatcher.ApplyAll(this);
 
 	public UnitId IdOf(EntityHandle handle) => Units.Register(handle.Value);
 
@@ -148,15 +277,26 @@ public class GameWorld : IDisposable
 		Dispose();
 		World = state.World;
 		Units = state.Units;
+		Pathfinding = state.Pathfinding;
 		Resources = state.Resources;
 		_resourceManager = state._resourceManager;
 		_ownsResourceManager = state._ownsResourceManager;
+		_services = state._services;
+		state._services = [];
 		Map = state.Map;
 		Tick = state.Tick;
 		Triggers = state.Triggers;
 		Commands.Clear();
+		_frameSystems.Clear();
+		_frameSystemsVersion = -1;
 		_ownsWorld = true;
 		state._ownsWorld = false;
+	}
+
+	internal void RestoreSimulationState(long tick)
+	{
+		if (tick < 0) throw new ArgumentOutOfRangeException(nameof(tick), tick, "Tick must be non-negative.");
+		Tick = tick;
 	}
 
 	internal void RestoreSimulationState(long tick, TriggerRuntimeState triggerState)
@@ -170,9 +310,13 @@ public class GameWorld : IDisposable
 	{
 		if (!_ownsWorld) return;
 		_ownsWorld = false;
-		WorldPathfinding.Dispose(World);
-		UnitRegistry.Dispose(World);
-		WorldResources.Dispose(World);
+		foreach (var service in _services.Values)
+		{
+			if (service is IDisposable disposable) disposable.Dispose();
+		}
+		_services.Clear();
+		_frameSystems.Clear();
+		_frameSystemsVersion = -1;
 		World.Dispose();
 		GC.SuppressFinalize(this);
 	}

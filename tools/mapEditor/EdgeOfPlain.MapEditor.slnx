@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="../../src/EdgeOfPlain.Core/EdgeOfPlain.Core.csproj" />
-  <Project Path="EdgeOfPlain.MapEditor.csproj" />
-</Solution>

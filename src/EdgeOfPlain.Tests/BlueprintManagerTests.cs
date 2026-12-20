@@ -1,9 +1,10 @@
 using System;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Components;
-using EdgeOfPlain.Core.Content.TraitBinders;
+using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Mods;
@@ -18,12 +19,12 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void BaseAndMovementTraitComponentsReachTheEntity()
 	{
-		TestBlueprints.ResetAndSeal();
+		var content = TestBlueprints.CreateAndSeal();
 		using var world = World.Create();
 
 		var definition = TestBlueprints.Unit("unit", maxHealth: 30);
 		definition.InitHealth = (Fixed64)0.5;
-		var entity = BlueprintManager.Create(world, definition);
+		var entity = content.Blueprints.Create(world, definition);
 
 		Assert.Equal(30, entity.Get<HealthComponent>().MaxHealth);
 		Assert.Equal(15, entity.Get<HealthComponent>().Health);
@@ -38,13 +39,13 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void BuildingTraitAddsItsOwnComponents()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
 		var definition = TestBlueprints.Building("tower", collision: new Footprint(1, 2, 3, 4));
-		var entity = BlueprintManager.Create(world, definition);
+		var entity = content.Blueprints.Create(world, definition);
 
 		Assert.True(entity.Has<BuildingComponent>());
 		Assert.Equal(new Footprint(1, 2, 3, 4), entity.Get<BuildingComponent>().Collision);
@@ -54,12 +55,12 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void BinderFactoryReceivesTheEntityDefinition()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.StageBinder(new HealthMarkerBinder(), "test");
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.StageBinder(new HealthMarkerBinder(), "test");
+		content.Blueprints.Seal();
 		using var world = World.Create();
 
-		var entity = BlueprintManager.Create(world,
+		var entity = content.Blueprints.Create(world,
 			new EntityDef("factory") { MaxHealth = 77, Traits = [new TestTrait()] });
 
 		Assert.Equal(77, entity.Get<HealthMarkerComponent>().Value);
@@ -68,13 +69,13 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void UnknownTraitFailsWithTheDefinitionAndTraitNames()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = TestBlueprints.Building("tower");
 
 		var exception = Assert.Throws<InvalidOperationException>(
-			() => BlueprintManager.Create(world, definition));
+			() => content.Blueprints.Create(world, definition));
 
 		Assert.Contains("BuildingTrait", exception.Message);
 		Assert.Contains("tower", exception.Message);
@@ -83,14 +84,14 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void DuplicateComponentContributionsAreRejected()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.StageBinder(new DuplicateBinder(), "test");
-		BlueprintManager.Seal();
+		var content = GameContent.CreateDefault();
+		content.Blueprints.StageBinder(new DuplicateBinder(), "test");
+		content.Blueprints.Seal();
 		using var world = World.Create();
 		var definition = new EntityDef("dupe") { Traits = [new TestTrait()] };
 
 		var exception = Assert.Throws<InvalidOperationException>(
-			() => BlueprintManager.Create(world, definition));
+			() => content.Blueprints.Create(world, definition));
 
 		Assert.Contains("more than once", exception.Message);
 	}
@@ -98,53 +99,53 @@ public sealed class BlueprintManagerTests
 	[Fact]
 	public void BlueprintCanBeRequestedOnlyAfterSeal()
 	{
-		TestBlueprints.Reset();
+		var content = GameContent.CreateDefault();
 
 		Assert.Throws<InvalidOperationException>(
-			() => BlueprintManager.GetBlueprint(new EntityDef("u")));
+			() => content.Blueprints.GetBlueprint(new EntityDef("u")));
 	}
 
 	[Fact]
 	public void SealPrebuildsDefinitionsAlreadyInTheContentStore()
 	{
-		TestBlueprints.Reset();
-		BlueprintManager.StageBinder(new MovementTraitBinder(), "test");
+		var content = GameContent.CreateDefault();
+		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
 		var definition = TestBlueprints.Unit("stored");
 		definition.SourceMod = new ModInfo("test", new Version(1, 0, 0));
-		ContentStore.Add(definition);
+		content.Store.Add(definition);
 
-		BlueprintManager.Seal();
+		content.Blueprints.Seal();
 
-		Assert.True(BlueprintManager.IsSealed);
-		Assert.NotNull(BlueprintManager.GetBlueprint(definition));
+		Assert.True(content.Blueprints.IsSealed);
+		Assert.NotNull(content.Blueprints.GetBlueprint(definition));
 	}
 
 	[Fact]
 	public void SealCanBeRetriedAfterAFailedBuild()
 	{
-		TestBlueprints.Reset();
+		var content = GameContent.CreateDefault();
 		var definition = TestBlueprints.Building("tower");
 		definition.SourceMod = new ModInfo("test", new Version(1, 0, 0));
-		ContentStore.Add(definition);
+		content.Store.Add(definition);
 
-		Assert.Throws<InvalidOperationException>(() => BlueprintManager.Seal());
-		Assert.False(BlueprintManager.IsSealed);
+		Assert.Throws<InvalidOperationException>(() => content.Blueprints.Seal());
+		Assert.False(content.Blueprints.IsSealed);
 
-		BlueprintManager.StageBinder(new BuildingTraitBinder(), "test");
-		BlueprintManager.Seal();
+		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
+		content.Blueprints.Seal();
 
-		Assert.True(BlueprintManager.IsSealed);
+		Assert.True(content.Blueprints.IsSealed);
 	}
 
 	[Fact]
 	public void OneDefinitionCanCreateIndependentEntities()
 	{
-		TestBlueprints.ResetAndSeal();
+		var content = TestBlueprints.CreateAndSeal();
 		using var world = World.Create();
 		var definition = TestBlueprints.Unit("shared");
 
-		var first = BlueprintManager.Create(world, definition);
-		var second = BlueprintManager.Create(world, definition);
+		var first = content.Blueprints.Create(world, definition);
+		var second = content.Blueprints.Create(world, definition);
 
 		Assert.NotEqual(first, second);
 		Assert.Equal(2, world.Size);

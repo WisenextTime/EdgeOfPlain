@@ -10,7 +10,7 @@ public sealed class TextureAtlasTests
 	[Fact]
 	public void ParsesSpritesFromSampleAsset()
 	{
-		var atlas = TextureAtlas.Parse(CoreAssets.Content.ReadAllText(new UPath("/Textures/Tiles/testTile.atlas")));
+		var atlas = TextureAtlas.Parse(BaseAssets.Content.ReadAllText(new UPath("/Textures/Tiles/testTile.atlas")));
 
 		var sprite = Assert.Single(atlas.Sprites);
 		Assert.Equal("main", sprite.Id);
@@ -50,7 +50,7 @@ public sealed class TextureAtlasTests
 	[Fact]
 	public void DefaultsToNoPagesAndPageZero()
 	{
-		var atlas = TextureAtlas.Parse(CoreAssets.Content.ReadAllText(new UPath("/Textures/Tiles/testTile.atlas")));
+		var atlas = TextureAtlas.Parse(BaseAssets.Content.ReadAllText(new UPath("/Textures/Tiles/testTile.atlas")));
 
 		Assert.Empty(atlas.Pages);
 		Assert.Equal(0, atlas.Sprites[0].Page);

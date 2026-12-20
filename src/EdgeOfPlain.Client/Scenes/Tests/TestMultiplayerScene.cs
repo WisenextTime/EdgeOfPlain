@@ -8,11 +8,10 @@ using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
-using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Net;
+using EdgeOfPlain.Net;
 using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes.Tests;
@@ -24,6 +23,7 @@ public sealed class TestMultiplayerScene : Scene
 	private const int AddressFocus = 1;
 	private static readonly ColorF _background = new(16, 17, 21, 255);
 
+	private readonly ClientContext _client;
 	private SceneContext? _context;
 	private SpriteBatch? _sprites;
 	private UiRoot? _ui;
@@ -35,9 +35,12 @@ public sealed class TestMultiplayerScene : Scene
 	private string _status = "输入名字，创建或加入房间。";
 	private Vector2 _viewport;
 
-	public TestMultiplayerScene() { }
+	public TestMultiplayerScene(ClientContext client)
+	{
+		_client = client ?? throw new ArgumentNullException(nameof(client));
+	}
 
-	public TestMultiplayerScene(string notice)
+	public TestMultiplayerScene(ClientContext client, string notice) : this(client)
 	{
 		_status = notice;
 	}
@@ -47,7 +50,7 @@ public sealed class TestMultiplayerScene : Scene
 	public override void Enter(SceneContext context)
 	{
 		_context = context;
-		_sprites = new SpriteBatch(GameContext.Ui);
+		_sprites = new SpriteBatch(_client.Ui, _client.Assets, _client.Fonts);
 		_ui = new UiRoot();
 
 		AddButton("创建房间", 40f, 160f, CreateRoom);
@@ -56,8 +59,8 @@ public sealed class TestMultiplayerScene : Scene
 		AddButton("添加 AI", 220f, 230f, AddAi);
 		AddButton("离开房间", 220f, 300f, LeaveRoom);
 
-		var size = GameContext.Window.Size;
-		GameContext.Ui.Sync(new Vector2u((uint)size.Width, (uint)size.Height));
+		var size = _client.Window.Size;
+		_client.Ui.Sync(new Vector2u((uint)size.Width, (uint)size.Height));
 		ResizeUi();
 	}
 
@@ -65,7 +68,7 @@ public sealed class TestMultiplayerScene : Scene
 	{
 		if (_ui is not null)
 		{
-			var pointer = GameContext.Ui.WindowToUi(input.MousePosition);
+			var pointer = _client.Ui.WindowToUi(input.MousePosition);
 			_ui.UpdatePointer(new PointerInput(
 				pointer,
 				input.IsMouseButtonDown(MouseButton.Left),
@@ -96,17 +99,17 @@ public sealed class TestMultiplayerScene : Scene
 		{
 			var session = _session;
 			_session = null;
-			_context!.Scenes.Replace(new TestMapScene(session));
+			_context!.Scenes.Replace(new TestMapScene(_client, session));
 		}
 	}
 
 	public override void Draw(RenderTime time)
 	{
-		var window = GameContext.Window;
+		var window = _client.Window;
 		window.ResetCamera();
 		window.Clear(_background);
 
-		var ui = GameContext.Ui;
+		var ui = _client.Ui;
 		ui.Sync(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
 		if (ui.SizeF != _viewport) ResizeUi();
 		ui.ClearTransparent();
@@ -124,7 +127,7 @@ public sealed class TestMultiplayerScene : Scene
 		DrawRoster(_sprites);
 		_ui?.Draw(_sprites);
 		_sprites.End();
-		ui.Compose(GameContext.ScreenTarget);
+		ui.Compose(_client.ScreenTarget);
 	}
 
 	public override void Exit()
@@ -167,7 +170,7 @@ public sealed class TestMultiplayerScene : Scene
 
 	private void AddButton(string text, float x, float y, Action clicked)
 	{
-		var button = new TextureButton(UiTheme.Default)
+		var button = new TextureButton(_client.Themes.Default)
 		{
 			Name = text,
 			Text =
@@ -189,7 +192,7 @@ public sealed class TestMultiplayerScene : Scene
 		if (!TryParseAddress(_address, out _, out var port)) return;
 		try
 		{
-			_session = MatchSession.Host(_name, port);
+			_session = MatchSession.Host(_client.RequiredSession.Content, _name, port);
 			_status = $"房间已创建，监听端口 {port}，等待其他玩家加入。";
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -204,7 +207,7 @@ public sealed class TestMultiplayerScene : Scene
 		if (!TryParseAddress(_address, out var host, out var port)) return;
 		try
 		{
-			_session = MatchSession.Join(_name, host, port);
+			_session = MatchSession.Join(_client.RequiredSession.Content, _name, host, port);
 			_status = $"正在连接 {host}:{port}…";
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -218,7 +221,7 @@ public sealed class TestMultiplayerScene : Scene
 		if (_session is not { IsAdministrator: true, Server: not null }) return;
 		try
 		{
-			_session.StartMatch(AssetsManager.LoadResource<Map>(TestMapScene.MapPath));
+			_session.StartMatch(_client.RequiredSession.Assets.Load<Map>(TestMapScene.MapPath));
 			_status = "正在加载地图，等待所有玩家就绪…";
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -310,7 +313,7 @@ public sealed class TestMultiplayerScene : Scene
 
 	private void ResizeUi()
 	{
-		var size = GameContext.Ui.SizeF;
+		var size = _client.Ui.SizeF;
 		if (size.X <= 0f || size.Y <= 0f) return;
 
 		_viewport = size;

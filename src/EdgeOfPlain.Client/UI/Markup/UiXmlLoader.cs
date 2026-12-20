@@ -6,54 +6,54 @@ using System.Numerics;
 using System.Reflection;
 using System.Xml;
 using System.Xml.Linq;
-using EdgeOfPlain.Client.UI.Layouts;
 using EdgeOfPlain.Client.UI.Widgets;
-using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Resources;
 
 namespace EdgeOfPlain.Client.UI.Markup;
 
-public static class UiXmlLoader
+public sealed class UiXmlLoader
 {
 	private const string BaseAssetPrefix = "/assets/base/";
 
-	private static readonly Dictionary<string, Func<UiTheme?, UiElement>> _factories =
-		new(StringComparer.OrdinalIgnoreCase);
-
-	private static readonly ConcurrentDictionary<Type, Func<string, UiXmlContext, object?>> _converters = new();
-
 	private static readonly ConcurrentDictionary<Type, Dictionary<string, PropertyInfo>> _propertyCache = new();
 
-	static UiXmlLoader()
-	{
-		RegisterWidget("UiElement", _ => new UiElement());
-		RegisterWidget("Element", _ => new UiElement());
-		RegisterWidget("Panel", theme => theme is null ? new Panel() : new Panel(theme));
-		RegisterWidget("ColorRect", _ => new ColorRect());
-		RegisterWidget("Label", _ => new Label());
-		RegisterWidget("RichTextLabel", _ => new RichTextLabel());
-		RegisterWidget("RichText", _ => new RichTextLabel());
-		RegisterWidget("LinearLayout", _ => new LinearLayout());
-		RegisterWidget("VStack", _ => new LinearLayout(LayoutDirection.Vertical));
-		RegisterWidget("HStack", _ => new LinearLayout(LayoutDirection.Horizontal));
-		RegisterWidget("TextureButton", theme => theme is null ? new TextureButton() : new TextureButton(theme));
-		RegisterWidget("ColoredButton", theme => theme is null ? new ColoredButton() : new ColoredButton(theme));
+	private readonly Dictionary<string, Func<UiTheme?, UiXmlContext, UiElement>> _factories =
+		new(StringComparer.OrdinalIgnoreCase);
 
-		RegisterValueConverter<string>(static (raw, _) => UiXmlParsers.ResolveText(raw));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseBool(raw, "bool"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseInt(raw, "int"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseUInt(raw, "uint"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseFloat(raw, "float"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseDouble(raw, "double"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseVector2(raw, "Vector2"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseColor(raw, "ColorF"));
-		RegisterValueConverter(static (raw, ctx) => ctx.ResolveTexture(raw));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseNineSlice(raw, "NineSlice"));
-		RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseOutline(raw, "TextOutline"));
+	private readonly Dictionary<Type, UiXmlAttributeSetter> _attributeBinders = [];
+	private readonly Dictionary<Type, UiXmlInnerTextSetter> _innerTextBinders = [];
+	private readonly Dictionary<Type, Func<string, UiXmlContext, object?>> _converters = [];
+
+	private readonly UiThemeRegistry _themes;
+	private readonly Func<AssetReader?> _assetReader;
+	private readonly Func<LocalizationStore> _localization;
+	private readonly Func<IconCatalog?> _icons;
+
+	public UiXmlLoader(
+		UiThemeRegistry? themes = null,
+		Func<AssetReader?>? assetReader = null,
+		Func<LocalizationStore>? localization = null,
+		Func<IconCatalog?>? icons = null)
+	{
+		_themes = themes ?? new UiThemeRegistry();
+		_assetReader = assetReader ?? (static () => null);
+		_localization = localization ?? (static () => LocalizationStore.DefaultFallback);
+		_icons = icons ?? (static () => null);
+
+		UiWidgetXmlBinders.RegisterDefaults(this);
 	}
 
-	public static void RegisterWidget(string tag, Func<UiTheme?, UiElement> factory)
+	public UiThemeRegistry Themes => _themes;
+
+	public void RegisterWidget(string tag, Func<UiTheme?, UiElement> factory)
+	{
+		ArgumentNullException.ThrowIfNull(factory);
+		RegisterWidget(tag, (theme, _) => factory(theme));
+	}
+
+	public void RegisterWidget(string tag, Func<UiTheme?, UiXmlContext, UiElement> factory)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(tag);
 		ArgumentNullException.ThrowIfNull(factory);
@@ -61,14 +61,29 @@ public static class UiXmlLoader
 		_factories[tag] = factory;
 	}
 
-	public static void RegisterValueConverter<T>(Func<string, UiXmlContext, T> converter)
+	public void RegisterAttributeBinder<TElement>(
+		Func<TElement, string, string, UiXmlContext, bool> attributeSetter,
+		Func<TElement, string, UiXmlContext, bool>? innerTextSetter = null)
+		where TElement : UiElement
+	{
+		ArgumentNullException.ThrowIfNull(attributeSetter);
+
+		_attributeBinders[typeof(TElement)] = (element, name, value, in context)
+			=> attributeSetter((TElement)element, name, value, context);
+
+		if (innerTextSetter is not null)
+			_innerTextBinders[typeof(TElement)] = (element, text, in context)
+				=> innerTextSetter((TElement)element, text, context);
+	}
+
+	public void RegisterValueConverter<T>(Func<string, UiXmlContext, T> converter)
 	{
 		ArgumentNullException.ThrowIfNull(converter);
 
 		_converters[typeof(T)] = (raw, ctx) => converter(raw, ctx);
 	}
 
-	public static UiRoot LoadFromXml(
+	public UiRoot LoadFromXml(
 		string xml,
 		UiBindings? bindings = null,
 		UiTheme? defaultTheme = null,
@@ -79,7 +94,7 @@ public static class UiXmlLoader
 		return root;
 	}
 
-	public static void LoadInto(
+	public void LoadInto(
 		UiRoot root,
 		string xml,
 		UiBindings? bindings = null,
@@ -93,10 +108,12 @@ public static class UiXmlLoader
 		var docRoot = document.Root ?? throw new FormatException("UI XML document has no root element.");
 
 		var theme = defaultTheme;
-		if (theme is null && UiTheme.TryGetDefault(out var registeredDefault))
+		if (theme is null && _themes.TryGetDefault(out var registeredDefault))
 			theme = registeredDefault;
 
+		var icons = _icons();
 		root.Clear();
+		root.Icons = icons;
 
 		if (docRoot.Name.LocalName.Equals("Ui", StringComparison.OrdinalIgnoreCase))
 		{
@@ -111,17 +128,17 @@ public static class UiXmlLoader
 			if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
 
 			foreach (var child in docRoot.Elements())
-				root.Add(BuildElement(child, theme, bindings, measureBatch));
+				root.Add(BuildElement(child, theme, bindings, icons, measureBatch));
 		}
 		else
 		{
 			if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
 
-			root.Add(BuildElement(docRoot, theme, bindings, measureBatch));
+			root.Add(BuildElement(docRoot, theme, bindings, icons, measureBatch));
 		}
 	}
 
-	public static void LoadAssetInto(
+	public void LoadAssetInto(
 		UiRoot root,
 		string assetPath,
 		UiBindings? bindings = null,
@@ -132,9 +149,17 @@ public static class UiXmlLoader
 		ArgumentException.ThrowIfNullOrWhiteSpace(assetPath);
 
 		var devPath = TryResolveDevFilePath(assetPath);
-		var xml = devPath is not null
-			? File.ReadAllText(devPath)
-			: AssetsManager.LoadResource<string>(assetPath);
+		string xml;
+		if (devPath is not null)
+		{
+			xml = File.ReadAllText(devPath);
+		}
+		else
+		{
+			var reader = _assetReader()
+			             ?? throw new InvalidOperationException($"Cannot load UI asset '{assetPath}' before an asset reader is attached.");
+			xml = reader.Load<string>(assetPath);
+		}
 
 		LoadInto(root, xml, bindings, defaultTheme, measureBatch);
 	}
@@ -158,10 +183,11 @@ public static class UiXmlLoader
 		return null;
 	}
 
-	private static UiElement BuildElement(
+	private UiElement BuildElement(
 		XElement node,
 		UiTheme? inheritedTheme,
 		UiBindings? bindings,
+		IconCatalog? icons,
 		ISpriteBatch? measureBatch)
 	{
 		var tag = node.Name.LocalName;
@@ -171,18 +197,18 @@ public static class UiXmlLoader
 		var themeAttr = FindAttribute(node, "theme");
 		var theme = themeAttr is not null ? ResolveTheme(themeAttr.Value, themeAttr) : inheritedTheme;
 
-		var element = factory(theme);
-		var context = new UiXmlContext(theme, bindings);
+		var context = new UiXmlContext(theme, bindings, _localization(), icons);
+		var element = factory(theme, context);
 
 		ApplyAttributes(node, element, in context, measureBatch);
 
 		foreach (var child in node.Elements())
-			element.Add(BuildElement(child, theme, bindings, measureBatch));
+			element.Add(BuildElement(child, theme, bindings, icons, measureBatch));
 
 		return element;
 	}
 
-	private static void ApplyAttributes(
+	private void ApplyAttributes(
 		XElement node,
 		UiElement element,
 		in UiXmlContext context,
@@ -225,7 +251,7 @@ public static class UiXmlLoader
 					    ref anchorMin, ref anchorMax, ref offsetMin, ref offsetMax))
 					continue;
 
-				if (element is IUiXmlElement custom && custom.TrySetXmlAttribute(name, value, in context))
+				if (TryApplyBoundAttribute(element, name, value, in context))
 				{
 					if (name.Equals("text", StringComparison.OrdinalIgnoreCase)) hasTextAttr = true;
 					continue;
@@ -248,9 +274,9 @@ public static class UiXmlLoader
 			throw Error(attr, $"Unknown attribute '{name}' on <{node.Name.LocalName}>.");
 		}
 
-		if (!hasTextAttr && !node.HasElements && !string.IsNullOrWhiteSpace(node.Value) && element is IUiXmlElement textTarget)
+		if (!hasTextAttr && !node.HasElements && !string.IsNullOrWhiteSpace(node.Value))
 		{
-			textTarget.TrySetXmlInnerText(node.Value.Trim(), in context);
+			TryApplyBoundInnerText(element, node.Value.Trim(), in context);
 		}
 
 		ApplyLayout(
@@ -270,6 +296,28 @@ public static class UiXmlLoader
 			anchorMax,
 			offsetMin,
 			offsetMax);
+	}
+
+	private bool TryApplyBoundAttribute(UiElement element, string name, string value, in UiXmlContext context)
+	{
+		for (var type = element.GetType(); type is not null && typeof(UiElement).IsAssignableFrom(type); type = type.BaseType)
+		{
+			if (_attributeBinders.TryGetValue(type, out var binder) && binder(element, name, value, in context))
+				return true;
+		}
+
+		return false;
+	}
+
+	public bool TryApplyBoundInnerText(UiElement element, string text, in UiXmlContext context)
+	{
+		for (var type = element.GetType(); type is not null && typeof(UiElement).IsAssignableFrom(type); type = type.BaseType)
+		{
+			if (_innerTextBinders.TryGetValue(type, out var binder) && binder(element, text, in context))
+				return true;
+		}
+
+		return false;
 	}
 
 	private static void ApplyLayout(
@@ -414,7 +462,7 @@ public static class UiXmlLoader
 		}
 	}
 
-	private static bool TryApplyReflectedProperty(
+	private bool TryApplyReflectedProperty(
 		UiElement element,
 		string name,
 		string value,
@@ -450,7 +498,7 @@ public static class UiXmlLoader
 		}
 	}
 
-	private static object? ConvertValue(Type targetType, string value, string name, in UiXmlContext context)
+	private object? ConvertValue(Type targetType, string value, string name, in UiXmlContext context)
 	{
 		var underlying = Nullable.GetUnderlyingType(targetType);
 		if (underlying is not null)
@@ -494,9 +542,9 @@ public static class UiXmlLoader
 			return map;
 		});
 
-	private static UiTheme ResolveTheme(string name, IXmlLineInfo lineInfo)
+	private UiTheme ResolveTheme(string name, IXmlLineInfo lineInfo)
 	{
-		if (UiTheme.TryGetTheme(name, out var theme)) return theme;
+		if (_themes.TryGet(name, out var theme)) return theme;
 		throw Error(lineInfo, $"Unknown UI theme '{name}'.");
 	}
 

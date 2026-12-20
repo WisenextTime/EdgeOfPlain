@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
@@ -20,22 +19,21 @@ public sealed class UiTooltipTests : IDisposable
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
 	private readonly FakeGameWindow _window = new();
+	private readonly ClientContext _client;
 	private readonly SpriteBatch _batch;
 	private readonly RecordingSpriteBatch _recording;
 
 	public UiTooltipTests()
 	{
-		UiTheme.ClearThemes();
-		GameContext.Initialize(_window, _fonts, _target);
-		_batch = new SpriteBatch(_target);
+		_client = new ClientContext(_window, _fonts, _target);
+		_batch = new SpriteBatch(_target, _client.Assets, _fonts);
 		_recording = new RecordingSpriteBatch(_batch);
 	}
 
 	public void Dispose()
 	{
-		UiTheme.ClearThemes();
 		_batch.Dispose();
-		ClientAssetsManager.Dispose();
+		_client.Dispose();
 		_fonts.Dispose();
 	}
 
@@ -183,7 +181,7 @@ public sealed class UiTooltipTests : IDisposable
 	[Fact]
 	public void UiSceneAdvancesTooltipAfterHandleInputAndResetsWhenObscured()
 	{
-		var scene = new TooltipTestScene();
+		var scene = new TooltipTestScene(_client);
 		scene.Prepare(new Vector2(640f, 480f), "Scene tooltip");
 
 		var input = new InputState();
@@ -201,7 +199,7 @@ public sealed class UiTooltipTests : IDisposable
 		Assert.False(scene.TooltipVisible);
 	}
 
-	private sealed class TooltipTestScene : UiScene
+	private sealed class TooltipTestScene(ClientContext client) : UiScene(client)
 	{
 		public bool TooltipVisible => Ui.TooltipOverlay.IsVisible;
 

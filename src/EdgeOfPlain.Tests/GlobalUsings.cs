@@ -1,2 +1,3 @@
-global using EdgeOfPlain.Core.Content;
-global using EdgeOfPlain.Core.Definitions.Traits;
+global using EdgeOfPlain.Content.Base;
+global using EdgeOfPlain.Content.Base.Definitions.Traits;
+global using EdgeOfPlain.Core.Game.Pathfinding;

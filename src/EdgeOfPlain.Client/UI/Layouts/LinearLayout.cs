@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Layouts;
@@ -27,7 +26,7 @@ public enum CrossAxisAlignment
 	Stretch,
 }
 
-public sealed class LinearLayout() : UiElement, IUiXmlElement
+public sealed class LinearLayout() : UiElement
 {
 	private bool _layingOut;
 
@@ -64,25 +63,6 @@ public sealed class LinearLayout() : UiElement, IUiXmlElement
 		PaddingTop = top;
 		PaddingRight = right;
 		PaddingBottom = bottom;
-	}
-
-	bool IUiXmlElement.TrySetXmlAttribute(string name, string value, in UiXmlContext context)
-	{
-		switch (name.ToLowerInvariant())
-		{
-			case "padding":
-				var (left, top, right, bottom) = UiXmlParsers.ParsePadding(value, name);
-				SetPadding(left, top, right, bottom);
-				return true;
-			case "mainalign":
-				MainAxisAlignment = UiXmlParsers.ParseEnum<MainAxisAlignment>(value, name);
-				return true;
-			case "crossalign":
-				CrossAxisAlignment = UiXmlParsers.ParseEnum<CrossAxisAlignment>(value, name);
-				return true;
-			default:
-				return false;
-		}
 	}
 
 	public Vector2 MeasureContentSize()

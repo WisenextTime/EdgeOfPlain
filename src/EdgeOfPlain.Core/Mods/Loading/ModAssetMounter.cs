@@ -12,10 +12,14 @@ public static class ModAssetMounter
 {
 	private const int MaxListedShadows = 20;
 
-	public static IReadOnlyList<string> MountAll(ModFileSystem assets, IReadOnlyList<ModPackage> inLoadOrder)
+	public static IReadOnlyList<string> MountAll(
+		ModFileSystem assets,
+		IReadOnlyList<ModPackage> inLoadOrder,
+		LocalizationStore? localization = null)
 	{
 		ArgumentNullException.ThrowIfNull(assets);
 		ArgumentNullException.ThrowIfNull(inLoadOrder);
+		var loc = localization ?? LocalizationStore.DefaultFallback;
 
 		var rejected = new List<string>();
 
@@ -23,7 +27,7 @@ public static class ModAssetMounter
 		{
 			if (!package.HasAssets)
 				LogUtils.Logger(typeof(ModAssetMounter)).LogWarning(
-					"{Warning}", BundlersManager.GetMessage("warning-mod-assets-directory-missing",
+					"{Warning}", loc.GetMessage("warning-mod-assets-directory-missing",
 						("mod", package.ModId), ("directory", ModPackage.AssetDirectoryName)));
 
 			try
@@ -32,7 +36,7 @@ public static class ModAssetMounter
 			}
 			catch(Exception e)
 			{
-				var message = BundlersManager.GetMessage("error-mod-mount-namespace-failed",
+				var message = loc.GetMessage("error-mod-mount-namespace-failed",
 					("mod", package.ModId), ("error", e.Message));
 				LogUtils.Logger(typeof(ModAssetMounter)).LogError("{Error}", message);
 				rejected.Add(package.ModId);
@@ -48,7 +52,7 @@ public static class ModAssetMounter
 				if (assets.AddOverrideLayer(target, layer, package.ModId)) continue;
 
 				LogUtils.Logger(typeof(ModAssetMounter)).LogError(
-					"{Error}", BundlersManager.GetMessage("error-mod-override-target-missing",
+					"{Error}", loc.GetMessage("error-mod-override-target-missing",
 						("directory", ModPackage.OverriderDirectoryName), ("target", target),
 						("mod", package.ModId)));
 			}

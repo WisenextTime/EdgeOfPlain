@@ -4,7 +4,6 @@ using System.Numerics;
 using System.Threading.Tasks;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
-using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.IO;
@@ -22,10 +21,9 @@ using SfColor = SFML.Graphics.Color;
 namespace EdgeOfPlain.Client.Scenes;
 
 public sealed class LoadingScene(
+	ClientContext client,
 	Action<Action<string>> load,
 	Func<IScene> next,
-	UiFonts fonts,
-	UiSurface ui,
 	TimeSpan? hold = null)
 	: Scene
 {
@@ -34,10 +32,11 @@ public sealed class LoadingScene(
 
 	private static readonly ColorF _background = new(16, 17, 21, 255);
 
+	private readonly ClientContext _client = client ?? throw new ArgumentNullException(nameof(client));
 	private readonly Action<Action<string>> _load = load ?? throw new ArgumentNullException(nameof(load));
 	private readonly Func<IScene> _next = next ?? throw new ArgumentNullException(nameof(next));
-	private readonly UiFonts _fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
-	private readonly UiSurface _ui = ui ?? throw new ArgumentNullException(nameof(ui));
+	private readonly UiFonts _fonts = client.Fonts;
+	private readonly UiSurface _ui = client.Ui;
 
 	private SceneContext? _context;
 	private Text? _text;
@@ -83,7 +82,7 @@ public sealed class LoadingScene(
 			return;
 		}
 
-		if (ShaderLoader.WarmupNext(out var compiled, out var total))
+		if (_client.Shaders.WarmupNext(_client.Assets, out var compiled, out var total))
 		{
 			_message = $"Compiling shaders {compiled}/{total}…";
 			return;
@@ -141,8 +140,8 @@ public sealed class LoadingScene(
 		};
 	}
 
-	private static string ResolveLogPath()
-		=> FileIO.Root.TryGetPhysicalPath(LogUtils.CacheFile, out var physical)
+	private string ResolveLogPath()
+		=> _client.Session is { } session && session.Files.Root.TryGetPhysicalPath(LogUtils.CacheFile, out var physical)
 			? physical
 			: LogUtils.CacheFile.FullName;
 
@@ -207,7 +206,7 @@ public sealed class LoadingScene(
 			DrawCentered(_text, size);
 		}
 
-		_ui.Compose(GameContext.ScreenTarget);
+		_ui.Compose(_client.ScreenTarget);
 	}
 
 	private void DrawCentered(Text text, Vector2 size)
@@ -222,6 +221,19 @@ public sealed class LoadingScene(
 
 	public override void Exit()
 	{
+		if (_loading is not null)
+		{
+			try
+			{
+				_loading.GetAwaiter().GetResult();
+			}
+			catch
+			{
+				// Faults are already handled during Update; Exit only drains the background task
+				// so ClientContext is never disposed while _load is still running.
+			}
+		}
+
 		_text?.Dispose();
 		_errorText?.Dispose();
 	}

@@ -2,12 +2,11 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.RichText;
-using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 
 namespace EdgeOfPlain.Client.UI.Widgets;
 
-public class Label() : UiElement, IUiXmlElement
+public class Label() : UiElement
 {
 	public Label(string text) : this()
 	{
@@ -52,33 +51,6 @@ public class Label() : UiElement, IUiXmlElement
 	}
 
 	protected override Vector2? GetContentSize(ISpriteBatch batch) => GetLayout(batch).Size;
-
-	bool IUiXmlElement.TrySetXmlAttribute(string name, string value, in UiXmlContext context)
-	{
-		switch (name.ToLowerInvariant())
-		{
-			case "fontsize":
-				TextSize = UiXmlParsers.ParseInt(value, name);
-				return true;
-			case "color":
-				TextColor = UiXmlParsers.ParseColor(value, name);
-				return true;
-			case "textalign":
-				TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
-				return true;
-			case "linespacing":
-				LineSpacing = UiXmlParsers.ParseFloat(value, name);
-				return true;
-			default:
-				return false;
-		}
-	}
-
-	bool IUiXmlElement.TrySetXmlInnerText(string text, in UiXmlContext context)
-	{
-		Text = UiXmlParsers.ResolveText(text);
-		return true;
-	}
 
 	protected override void OnDraw(ISpriteBatch batch)
 	{

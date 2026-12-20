@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Core.Content.Commands;
-using EdgeOfPlain.Core.Content.Components;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
@@ -21,8 +20,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void UnitFollowsWaypointsToGoal()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -53,8 +52,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void UnitAvoidsOtherUnitsOnThePath()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -93,8 +92,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void AlignBeforeTurnRotatesInPlaceFirst()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = TestBlueprints.Unit("aligner", alignBeforeTurn: true);
@@ -125,8 +124,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void ContinuousSteeringMovesWhileTurning()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = TestBlueprints.Unit("au", moveType: PassageMask.Air);
@@ -156,8 +155,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void TurnRateSurvivesInPlaceAlignment()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = TestBlueprints.Unit("turner", alignBeforeTurn: true);
@@ -196,8 +195,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void UnitArrivesWithVelocityZeroed()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -223,8 +222,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void ZeroAccelerationReachesMaxVelocityImmediately()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = TestBlueprints.Unit(
@@ -254,8 +253,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void DenseQueueDoesNotCircleForever()
 	{
-		var map = PathTestMaps.Build(16, 16, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(16, 16, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -295,8 +294,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void ComputePathRecomputesAfterOccupancyChange()
 	{
-		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -321,7 +320,7 @@ public sealed class MovementSystemTests : PathSystemTestBase
 			new TransformComponent { Position = blocked }));
 		game.Step();
 
-		Pathfinding.ComputePath(game.World, handle);
+		game.Pathfinding.ComputePath(handle);
 
 		var path = game.Pathfinding.Paths[handle];
 		Assert.NotEmpty(path.Waypoints);
@@ -333,8 +332,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	{
 		// 1-tile vertical cliff wall at x = 6; 2-tile corridor at x = 4..5
 		var map = PathTestMaps.Build(12, 12,
-			(x, _) => x == 6 || x == 3 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, _) => x == 6 || x == 3 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -382,8 +381,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	{
 		// Narrow 2-tile horizontal corridor at y = 4..5 bounded by cliffs at y = 3 and y = 6
 		var map = PathTestMaps.Build(16, 10,
-			(_, y) => y is 3 or 6 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(_, y) => y is 3 or 6 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -447,8 +446,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	{
 		// Wall at x = 6 with a single 32px gap at y = 4 (exact fit for radius = 16)
 		var map = PathTestMaps.Build(13, 9,
-			(x, y) => x == 6 && y != 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, y) => x == 6 && y != 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = FastUnit("u");
@@ -504,8 +503,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	public void HighSpeedUnitDoesNotTunnelThroughThinWall()
 	{
 		var map = PathTestMaps.Build(10, 5,
-			(x, _) => x == 5 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+			(x, _) => x == 5 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var def = TestBlueprints.Unit("speedster", maxVelocity: 400, acceleration: 0, rotationalVelocity: 100);
@@ -533,8 +532,8 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void CrowdPushedAgainstBuildingNeverPenetratesOccupancy()
 	{
-		var map = PathTestMaps.Build(12, 12, (_, _) => PathTestMaps.GroundKind);
-		using var game = new GameWorld(map);
+		var map = PathTestMaps.Build(12, 12, (_, _) => PathTestMaps.GroundKind, Content);
+		using var game = new GameWorld(map, Content);
 		RegisterSystems(game);
 
 		var buildingDef = TestBlueprints.Building("fort", maxHealth: 200, collision: new Footprint(0, 0, 0, 0));
@@ -578,9 +577,9 @@ public sealed class MovementSystemTests : PathSystemTestBase
 	[Fact]
 	public void SharedMovementSystemIsolatesStuckStateAcrossWorlds()
 	{
-		var map = PathTestMaps.Build(8, 8, (x, _) => x == 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind);
-		using var worldA = new GameWorld(map);
-		using var worldB = new GameWorld(map);
+		var map = PathTestMaps.Build(8, 8, (x, _) => x == 4 ? PathTestMaps.CliffKind : PathTestMaps.GroundKind, Content);
+		using var worldA = new GameWorld(map, Content);
+		using var worldB = new GameWorld(map, Content);
 		RegisterSystems(worldA);
 		worldB.Dispatcher.Register(new SpawnEntityApplier());
 		worldB.Dispatcher.Register(new DeleteEntityApplier());

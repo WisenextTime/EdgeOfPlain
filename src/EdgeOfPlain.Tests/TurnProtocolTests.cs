@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using EdgeOfPlain.Core.Net;
+using EdgeOfPlain.Net;
 using LiteNetLib.Utils;
 using Xunit;
 

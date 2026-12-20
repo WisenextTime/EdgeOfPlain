@@ -7,12 +7,41 @@
 		<Nullable>enable</Nullable>
 	</PropertyGroup>
 
+	<PropertyGroup>
+		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\EdgeOfPlain.Core\EdgeOfPlain.Core.csproj"/>
+		<ProjectReference Include="..\EdgeOfPlain.Content.Base\EdgeOfPlain.Content.Base.csproj"/>
+		<ProjectReference Include="..\EdgeOfPlain.Net\EdgeOfPlain.Net.csproj"/>
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="SFML.Net" Version="3.0.0"/>
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="$(ResDir)\Preload\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/Preload/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\Preload\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="$(ResDir)\Themes\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/Themes/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="$(ResDir)\UI\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/UI/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\UI\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="$(ResDir)\Textures\Ui\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/Textures/Ui/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\Textures\Ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</EmbeddedResource>
+		<UpToDateCheckInput Include="$(ResDir)\Preload\**\*" Exclude="$(ResDir)\**\*.import"/>
+		<UpToDateCheckInput Include="$(ResDir)\Themes\**\*" Exclude="$(ResDir)\**\*.import"/>
+		<UpToDateCheckInput Include="$(ResDir)\UI\**\*" Exclude="$(ResDir)\**\*.import"/>
+		<UpToDateCheckInput Include="$(ResDir)\Textures\Ui\**\*" Exclude="$(ResDir)\**\*.import"/>
 	</ItemGroup>
 
 	<ItemGroup>
