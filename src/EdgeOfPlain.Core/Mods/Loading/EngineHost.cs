@@ -60,7 +60,6 @@ public sealed class EngineSession : IDisposable
 	private readonly List<ModPackage> _packages;
 	private readonly List<ModAssemblyLoadContext> _contexts;
 	private readonly ModAssemblyRegistry _assemblyProviders;
-	private readonly IReadOnlyList<ModLoadIssue> _loadIssues;
 	private bool _disposed;
 
 	internal EngineSession(
@@ -86,7 +85,7 @@ public sealed class EngineSession : IDisposable
 		_packages = packages;
 		_contexts = contexts;
 		_assemblyProviders = assemblyProviders;
-		_loadIssues = loadIssues;
+		LoadIssues = loadIssues;
 	}
 
 	public FileMountTable Files { get; }
@@ -105,7 +104,7 @@ public sealed class EngineSession : IDisposable
 
 	public IReadOnlyList<ModPackage> Packages => _packages;
 
-	public IReadOnlyList<ModLoadIssue> LoadIssues => _loadIssues;
+	public IReadOnlyList<ModLoadIssue> LoadIssues { get; }
 
 	public string? ModChecksum => Content.ModChecksum;
 

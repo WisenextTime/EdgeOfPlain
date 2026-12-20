@@ -25,6 +25,7 @@ public sealed record BattleRoomOptions
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxPlayerNameLength, TurnProtocol.MaxStringCharacters);
 		if (TurnProtocol.FrameHeaderBytes + MaxPlayers * (2L * sizeof(int) + MaxPayloadBytes) > int.MaxValue)
 			throw new ArgumentOutOfRangeException(nameof(MaxPayloadBytes), "The combined frame is too large.");
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxSnapshotBytes, 256 * 1024 * 1024);
 	}
 
 	internal static bool IsValidPlayerName(string? name, int maxLength)

@@ -142,7 +142,7 @@ public sealed class WindowRunner
 		}
 		finally
 		{
-			game.Join();
+			game.Join(10000);
 			window.Close();
 		}
 

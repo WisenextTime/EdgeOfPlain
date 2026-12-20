@@ -320,7 +320,9 @@ public sealed class ClientNetNode : INetNode
 					var welcome = TurnProtocol.ReadWelcome(reader);
 					TurnProtocol.Require(BattleRoomOptions.IsValidPlayerName(_name, welcome.Options.MaxPlayerNameLength));
 					PlayerId = welcome.PlayerId;
-					Room.Options = welcome.Options;
+					var options = welcome.Options;
+					options.Validate();
+					Room.Options = options;
 					Status = ClientConnectionStatus.Connected;
 					break;
 				case TurnMessage.Roster when PlayerId is not null:
@@ -449,6 +451,6 @@ public sealed class ClientNetNode : INetNode
 
 	private void ThrowIfDisposed()
 	{
-		if (_isDisposed) throw new ObjectDisposedException(nameof(ClientNetNode));
+		ObjectDisposedException.ThrowIf(_isDisposed, this);
 	}
 }
