@@ -7,7 +7,7 @@
 	</PropertyGroup>
 
 	<PropertyGroup>
-		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
+		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res\core'))</ResDir>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -24,11 +24,11 @@
 		<InternalsVisibleTo Include="EdgeOfPlain.Client.Tests" />
 	</ItemGroup>
 	<ItemGroup>
-		<EmbeddedResource Include="$(ResDir)\Bundlers\*.ftl">
-			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/Bundlers/%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
-			<Link>Assets\Bundlers\%(Filename)%(Extension)</Link>
+		<EmbeddedResource Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import">
+			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
 		</EmbeddedResource>
-		<UpToDateCheckInput Include="$(ResDir)\Bundlers\*.ftl" />
+		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import" />
 	</ItemGroup>
 
 </Project>

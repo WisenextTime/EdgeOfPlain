@@ -9,8 +9,8 @@
 
 	<PropertyGroup>
 		<!-- resraw is generated content layered on top of the checked-in res tree. The merge happens in obj. -->
-		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res'))</ResDir>
-		<ResRawDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\resraw'))</ResRawDir>
+		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res\base'))</ResDir>
+		<ResRawDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\resraw\base'))</ResRawDir>
 		<MergeAtlasTool>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\tools\atlas\MergeAtlas.cs'))</MergeAtlasTool>
 		<MergedResDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)$(Configuration)/merged-res'))</MergedResDir>
 		<MergedResStamp>$(MergedResDir)\.stamp</MergedResStamp>
@@ -29,11 +29,11 @@
 	<ItemGroup>
 		<!-- Base gameplay assets live in the shared repo-level res/ folder; embedding keeps the
 		     logical names the runtime expects: EdgeOfPlain.Content.Base.Assets/<path>. -->
-		<EmbeddedResource Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import;$(ResDir)\Preload\**\*;$(ResDir)\Themes\**\*;$(ResDir)\UI\**\*;$(ResDir)\Textures\Ui\**\*">
+		<EmbeddedResource Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import">
 			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
 			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
 		</EmbeddedResource>
-		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import;$(ResDir)\Preload\**\*;$(ResDir)\Themes\**\*;$(ResDir)\UI\**\*;$(ResDir)\Textures\Ui\**\*" />
+		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import" />
 		<UpToDateCheckInput Include="$(ResRawDir)\**\*" />
 		<UpToDateCheckInput Include="$(MergeAtlasTool)" />
 	</ItemGroup>

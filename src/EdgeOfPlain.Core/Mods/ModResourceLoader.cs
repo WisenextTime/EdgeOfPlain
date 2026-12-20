@@ -53,23 +53,38 @@ public sealed class ModResourcePipeline
 		return _loaders.TryAdd(directory, loader);
 	}
 
-	internal void LoadAll(IReadOnlyList<Mod> mods)
+	internal void LoadAll(
+		IReadOnlyList<Mod> mods,
+		IEnumerable<string>? additionalNamespaces = null,
+		Version? hostVersion = null)
 	{
 		ArgumentNullException.ThrowIfNull(mods);
 
-		foreach (var mod in mods) LoadMod(mod);
+		var modIds = new HashSet<string>(mods.Select(mod => mod.ModInfo.Id), StringComparer.Ordinal);
+		if (additionalNamespaces is not null)
+		{
+			var version = hostVersion ?? Globals.GameVersion;
+			foreach (var ns in additionalNamespaces
+				         .Where(ns => !string.IsNullOrWhiteSpace(ns) && !modIds.Contains(ns))
+				         .OrderBy(ns => ns, StringComparer.Ordinal))
+			{
+				LoadNamespace(new ModInfo(ns, version));
+			}
+		}
+
+		foreach (var mod in mods) LoadNamespace(mod.ModInfo);
 
 		LogUtils.Logger<ModResourcePipeline>().LogInformation(
 			"Resource loading finished: {ModCount} mod(s) processed.", mods.Count);
 	}
 
-	private void LoadMod(Mod mod)
+	private void LoadNamespace(ModInfo modInfo)
 	{
 		foreach (var (directory, loader) in _loaders)
 		{
-			var root = FileMountTable.Assets / mod.ModInfo.Id / directory;
+			var root = FileMountTable.Assets / modInfo.Id / directory;
 
-			foreach (var resourceDirectory in EnumerateDirectories(mod, root))
+			foreach (var resourceDirectory in EnumerateDirectories(modInfo, root))
 			{
 				try
 				{
@@ -85,7 +100,7 @@ public sealed class ModResourcePipeline
 		}
 	}
 
-	private IEnumerable<ModResourceDirectory> EnumerateDirectories(Mod mod, UPath root)
+	private IEnumerable<ModResourceDirectory> EnumerateDirectories(ModInfo modInfo, UPath root)
 	{
 		var fileSystem = _files.Root;
 		if (!fileSystem.DirectoryExists(root)) return [];
@@ -95,7 +110,7 @@ public sealed class ModResourcePipeline
 			.OrderBy(group => group.Key, StringComparer.Ordinal)
 			.Select(group => new ModResourceDirectory(
 				new UPath(group.Key),
-				mod.ModInfo,
+				modInfo,
 				[.. group.OrderBy(file => file.FullName, StringComparer.Ordinal)]));
 	}
 

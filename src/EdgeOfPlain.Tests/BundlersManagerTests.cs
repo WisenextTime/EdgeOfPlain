@@ -214,13 +214,15 @@ public sealed class BundlersManagerTests
 	{
 		_loc.SetLanguage("en");
 		Assert.False(_loc.TryGetBundle("en", out _));
-		Assert.Equal("Edge of Plain", _loc.GetMessage("game-title"));
+		Assert.Equal("Trigger definitions are invalid:", _loc.GetMessage("error-trigger-invalid-definition"));
+		Assert.Equal("game-title", _loc.GetMessage("game-title"));
 		Assert.Equal("Mod \"a\" depends on \"b\", which was not loaded.",
 			_loc.GetMessage("error-mod-dependency-not-loaded",
 				("mod", "a"), ("dependency", "b")));
 
 		_loc.SetLanguage("zh-CN");
-		Assert.Equal("平原边缘", _loc.GetMessage("game-title"));
+		Assert.Equal("Trigger 定义无效:", _loc.GetMessage("error-trigger-invalid-definition"));
+		Assert.Equal("game-title", _loc.GetMessage("game-title"));
 		Assert.Equal("模组 \"a\" 依赖 \"b\"，但该依赖尚未加载。",
 			_loc.GetMessage("error-mod-dependency-not-loaded",
 				("mod", "a"), ("dependency", "b")));

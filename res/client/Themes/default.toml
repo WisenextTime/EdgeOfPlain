@@ -1,4 +1,4 @@
-basePath = "/assets/base/Textures/Ui/normal"
+basePath = "/assets/client/Textures/Ui/normal"
 
 # Textures
 buttonNormal = "#button"

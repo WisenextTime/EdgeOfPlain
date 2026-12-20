@@ -512,6 +512,12 @@ public static class MapFileService
 
             for (var depth = 0; depth < 10 && directory is not null; depth++, directory = directory.Parent)
             {
+                var baseCandidate = Path.Combine(directory.FullName, "res", "base");
+                if (Directory.Exists(Path.Combine(baseCandidate, "Contents", "Tilesets")))
+                {
+                    return baseCandidate;
+                }
+
                 var candidate = Path.Combine(directory.FullName, "res");
                 if (Directory.Exists(Path.Combine(candidate, "Contents", "Tilesets")))
                 {

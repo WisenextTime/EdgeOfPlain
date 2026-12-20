@@ -11,6 +11,7 @@ using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Mods.Loading;
 using Microsoft.Extensions.Logging;
 using SFML.System;
+using Zio;
 
 namespace EdgeOfPlain.Client;
 
@@ -39,7 +40,7 @@ public static class Program
 		using var fonts = new UiFonts();
 		using var ui = new UiSurface(new Vector2u((uint)window.Size.Width, (uint)window.Size.Height));
 		using var client = new ClientContext(window, fonts, window.Target, ui, window.Target, runner.Events);
-		client.Themes.LoadFrom(ClientAssets.UiOverlay);
+		client.Themes.LoadFrom(ClientAssets.Resources);
 
 		var initialScene = CreateStartupScene(client, safeMode, skippedMods);
 
@@ -69,7 +70,11 @@ public static class Program
 		progress("Loading…");
 		var session = EngineHost.Load(new EngineHostOptions
 		{
-			BaseAssets = ClientAssets.CreateBaseAssets(),
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
 			DataDirectory = DataDirectory,
 			ModDirectory = ModDirectory,
 			BuiltInMods = [new BaseMod()],
@@ -91,6 +96,7 @@ public static class Program
 			Progress = progress,
 		});
 		LogUtils.InitFileSystem(session.Files.Root);
+		client.Themes.LoadFrom(session.Files.Root, "default", "/assets/client/Themes/");
 		client.AttachSession(session);
 		LogUtils.Logger(typeof(Program)).LogInformation(
 			"Content loading finished: {Loaded} of {Packages} mod packages loaded.",

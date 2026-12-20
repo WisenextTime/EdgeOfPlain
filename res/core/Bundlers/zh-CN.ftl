@@ -1,24 +1,3 @@
-#globals
--game-title = 平原边缘
--game-studio = 大白菜工作室 (暂定)
-
-#game
-game-title = { -game-title }
-game-studio = { -game-studio }
-
-#ui
-single = 单人游戏
-multiplayer = 多人游戏
-options = 选项
-exit = 退出
-mods = 模组
-
-campaign = 战役模式
-skirmish = 自定义\n遭遇战
-battlefield = 世界战场
-
-tooltip-coming = 敬请期待
-
 #trigger errors
 error-trigger-label-named = 触发器 "{ $id }"
 error-trigger-label-unnamed = 第 { $index } 个触发器
@@ -37,8 +16,6 @@ error-trigger-duplicate = 重复的触发器 id "{ $id }"。
 error-trigger-mode-invalid = { $trigger } 的 mode 无效。
 error-trigger-mode-not-string = trigger 的 mode 必须是字符串（"repeatable" 或 "once"）。
 error-trigger-mode-unknown = 未知的 trigger mode "{ $value }"，应为 "repeatable" 或 "once"。
-error-trigger-comparison-not-string = trigger 的比较运算符必须是字符串。
-error-trigger-comparison-unknown = 未知的 trigger 比较运算符 "{ $value }"，应为 "=="、"!="、">"、">="、"<" 或 "<="。
 error-trigger-events-empty = { $trigger } 至少需要一个事件。
 error-trigger-every-tick-invalid = { $trigger } 的 everyTick tick 必须为正整数。
 error-trigger-enter-missing-region = { $trigger } 的 enter 缺少 region。
@@ -51,21 +28,6 @@ error-trigger-action-unsupported = { $trigger } 包含不支持的 action 类型
 error-trigger-action-compile-failed = { $trigger } 的 action 编译失败。
 error-trigger-call-cycle = callTrigger 形成循环调用：{ $chain }。
 warning-trigger-only-never-unreferenced = 触发器 "{ $id }" 只含 never 事件，且未被任何 callTrigger 引用。
-error-trigger-variable-compare-missing-variable = { $trigger } 的 variableCompare 缺少 variable。
-error-trigger-variable-compare-undefined-variable = { $trigger } 的 variableCompare 引用了未定义变量 "{ $variable }"。
-error-trigger-variable-compare-invalid-operator = { $trigger } 的 variableCompare 运算符无效。
-error-trigger-variable-compare-value-type-mismatch = { $trigger } 的 variableCompare 比较值类型与变量 "{ $variable }" 的类型不一致。
-error-trigger-variable-compare-bool-operator = { $trigger } 的 bool 变量 "{ $variable }" 只能使用 == 或 != 比较。
-error-trigger-spawn-unit-missing-entity = { $trigger } 的 spawnUnit 缺少 entity。
-error-trigger-spawn-unit-entity-not-registered = { $trigger } 的 spawnUnit 引用了未注册实体 "{ $entity }"。
-error-trigger-spawn-unit-missing-at = { $trigger } 的 spawnUnit 缺少 at。
-error-trigger-spawn-unit-undefined-region = { $trigger } 的 spawnUnit 引用了未定义区域 "{ $at }"。
-error-trigger-spawn-unit-region-not-point = { $trigger } 的 spawnUnit 区域 "{ $at }" 必须是 point 形状。
-error-trigger-set-variable-missing-variable = { $trigger } 的 setVariable 缺少 variable。
-error-trigger-set-variable-undefined-variable = { $trigger } 的 setVariable 引用了未定义变量 "{ $variable }"。
-error-trigger-set-variable-value-type-mismatch = { $trigger } 的 setVariable 值类型与变量 "{ $variable }" 的类型不一致。
-error-trigger-call-trigger-missing-trigger = { $trigger } 的 callTrigger 缺少 trigger。
-error-trigger-call-trigger-undefined-trigger = { $trigger } 的 callTrigger 引用了未定义触发器 "{ $target }"。
 
 #mod errors
 error-mod-dependency-not-loaded = 模组 "{ $mod }" 依赖 "{ $dependency }"，但该依赖尚未加载。

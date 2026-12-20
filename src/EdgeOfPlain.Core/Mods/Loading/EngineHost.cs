@@ -183,7 +183,7 @@ public static class EngineHost
 
 			BundlersLoader.Register(resources, files, content.Localization);
 			options.ConfigureResourcePipeline?.Invoke(resources, files, assets, content.Localization);
-			resources.LoadAll(loadedMods);
+			resources.LoadAll(loadedMods, options.AdditionalNamespaces?.Keys, options.GameVersion);
 			content.Localization.LoadAll();
 
 			if (options.SealContent)

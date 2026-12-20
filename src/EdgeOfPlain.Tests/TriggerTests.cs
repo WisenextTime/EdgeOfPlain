@@ -32,6 +32,8 @@ public sealed class TriggerTests : IDisposable
 	{
 		LocalizationStore.DefaultFallback.SetLanguage("zh-CN");
 		_content = TestBlueprints.CreateAndSeal();
+		BaseAssets.LoadLocalizationInto(_content.Localization);
+		_content.Localization.LoadAll();
 		_content.Localization.SetLanguage("zh-CN");
 		using var context = new ModContext(new BaseMod(), _content);
 		BaseMod.RegisterTriggerSchema(context);

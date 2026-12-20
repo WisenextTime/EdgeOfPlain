@@ -164,12 +164,12 @@ public sealed class LocalizationStore
 			: culture;
 	}
 
-	public string GetMessage(string id) => FormatMessage(id, null);
+	public string GetMessage(string id) => FormatMessage(Language, id, null);
 
 	public string GetMessage(string id, IDictionary<string, object?>? arguments)
 	{
 		var fluentArguments = arguments is null or { Count: 0 } ? null : ToArguments(arguments);
-		return FormatMessage(id, fluentArguments);
+		return FormatMessage(Language, id, fluentArguments);
 	}
 
 	public string GetMessage(string id, params (string Name, object? Value)[] arguments)
@@ -178,17 +178,27 @@ public sealed class LocalizationStore
 		ArgumentNullException.ThrowIfNull(arguments);
 
 		return arguments.Length == 0
-			? FormatMessage(id, null)
-			: FormatMessage(id, ToArguments(arguments));
+			? FormatMessage(Language, id, null)
+			: FormatMessage(Language, id, ToArguments(arguments));
 	}
 
-	private string FormatMessage(string id, IDictionary<string, IFluentType>? arguments)
+	public string GetMessage(CultureInfo? language, string id, params (string Name, object? Value)[] arguments)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(id);
+		ArgumentNullException.ThrowIfNull(arguments);
+
+		var targetLanguage = language is null or { Name.Length: 0 } ? Language : language;
+		return arguments.Length == 0
+			? FormatMessage(targetLanguage, id, null)
+			: FormatMessage(targetLanguage, id, ToArguments(arguments));
+	}
+
+	private string FormatMessage(CultureInfo language, string id, IDictionary<string, IFluentType>? arguments)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
 		string? message = null;
 		var hasLoadedBundle = false;
-		var language = Language;
 		lock (_gate)
 		{
 			if (_bundles.Count > 0)

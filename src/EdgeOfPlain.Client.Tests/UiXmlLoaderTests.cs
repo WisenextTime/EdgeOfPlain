@@ -47,7 +47,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 
 		_testTheme = new UiTheme
 		{
-			BasePath = "/assets/base/Textures/Ui/normal",
+			BasePath = "/assets/client/Textures/Ui/normal",
 			Panel = "#panel",
 			PanelNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
 			ButtonNormal = "#button",
@@ -101,7 +101,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 	{
 		Assert.Equal(UPath.Empty, _testTheme.ResolvePath(string.Empty));
 		Assert.Equal(UPath.Empty, _testTheme.ResolvePath("   "));
-		Assert.Equal(new UPath("/assets/base/Textures/Ui/normal#panel"), _testTheme.ResolvePath("#panel"));
+		Assert.Equal(new UPath("/assets/client/Textures/Ui/normal#panel"), _testTheme.ResolvePath("#panel"));
 		Assert.Equal(new UPath("/custom/tex"), _testTheme.ResolvePath("/custom/tex"));
 	}
 
@@ -180,7 +180,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 
 		var bg = Assert.IsType<Panel>(root.Find("bg"));
 		Assert.Equal(new RectangleF(0, 0, 1280, 720), bg.Bounds);
-		Assert.Equal(new UPath("/assets/base/Textures/Ui/normal#panel"), bg.Texture);
+		Assert.Equal(new UPath("/assets/client/Textures/Ui/normal#panel"), bg.Texture);
 
 		var shade = Assert.IsType<ColorRect>(root.Find("shade"));
 		Assert.Equal(new ColorF(0x11, 0x22, 0x33, 0x80), shade.Color);
@@ -226,7 +226,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 	[Fact]
 	public void EmbeddedMainMenuXmlLoadsCleanly()
 	{
-		var xml = ClientAssets.UiOverlay.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
+		var xml = ClientAssets.Resources.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
 		var root = _loader.LoadFromXml(xml);
 		root.Resize(new Vector2(1280f, 720f));
 
@@ -331,7 +331,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 		Assert.Equal("Singleplayer", widget.Caption);
 		Assert.Equal(ColorF.TianyiBlue, widget.Accent);
 		Assert.Equal(new Vector2(4f, 9f), widget.Extra);
-		Assert.Equal(new UPath("/assets/base/Textures/Ui/normal#button"), widget.Icon);
+		Assert.Equal(new UPath("/assets/client/Textures/Ui/normal#button"), widget.Icon);
 		Assert.Null(widget.Frame);
 		Assert.Equal(new CustomPair(12, 34), widget.Pair);
 	}
@@ -372,7 +372,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 	{
 		var window = new FakeGameWindow();
 		var bindings = new UiBindings().OnClick("exit", window.Close);
-		var xml = ClientAssets.UiOverlay.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
+		var xml = ClientAssets.Resources.ReadAllText(new UPath("/UI/mainMenu.ui.xml"));
 		var root = _loader.LoadFromXml(xml, bindings);
 		root.Resize(new Vector2(1280f, 720f));
 
@@ -449,7 +449,7 @@ public sealed class UiXmlLoaderTests : IDisposable
 		var button = Assert.IsType<ColoredButton>(root.Find("btn"));
 
 		Assert.Equal("Singleplayer", button.Tooltip);
-		Assert.Equal(new UPath("/assets/base/Textures/Ui/normal#tooltip"), root.TooltipOverlay.BackgroundTexture);
+		Assert.Equal(new UPath("/assets/client/Textures/Ui/normal#tooltip"), root.TooltipOverlay.BackgroundTexture);
 		Assert.Equal(_testTheme.TooltipNineSlice, root.TooltipOverlay.BackgroundNineSlice);
 	}
 }

@@ -26,6 +26,12 @@ public sealed class CoreAssetsTests
 	{
 		Assert.True(BaseAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
 		Assert.True(BaseAssets.Content.FileExists(new UPath("/Textures/Tiles/testTile.png")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Bundlers/en.ftl")));
+
+		var baseEn = BaseAssets.Content.ReadAllText(new UPath("/Bundlers/en.ftl"));
+		Assert.Contains("error-trigger-spawn-unit-missing-entity", baseEn);
+		Assert.DoesNotContain("error-mod-", baseEn);
+		Assert.DoesNotContain("multiplayer =", baseEn);
 	}
 
 	[Fact]

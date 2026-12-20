@@ -15,7 +15,7 @@ namespace EdgeOfPlain.Client.UI.Markup;
 
 public sealed class UiXmlLoader
 {
-	private const string BaseAssetPrefix = "/assets/base/";
+	private const string AssetsPrefix = "/assets/";
 
 	private static readonly ConcurrentDictionary<Type, Dictionary<string, PropertyInfo>> _propertyCache = new();
 
@@ -167,9 +167,9 @@ public sealed class UiXmlLoader
 	public static string? TryResolveDevFilePath(string assetPath)
 	{
 #if DEBUG
-		if (!assetPath.StartsWith(BaseAssetPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+		if (!assetPath.StartsWith(AssetsPrefix, StringComparison.OrdinalIgnoreCase)) return null;
 
-		var relative = assetPath[BaseAssetPrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
+		var relative = assetPath[AssetsPrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
 		var directory = new DirectoryInfo(AppContext.BaseDirectory);
 
 		while (directory is not null)

@@ -22,7 +22,8 @@ public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison
 	public override TriggerComparison Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(LocalizationStore.DefaultFallback.GetMessage("error-trigger-comparison-not-string"));
+			throw reader.CreateException(
+				BaseAssets.GetFallbackMessage(LocalizationStore.DefaultFallback.Language, "error-trigger-comparison-not-string"));
 
 		return reader.GetString() switch
 		{
@@ -33,7 +34,10 @@ public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison
 			"<" => TriggerComparison.Less,
 			"<=" => TriggerComparison.LessOrEqual,
 			var value => throw reader.CreateException(
-				LocalizationStore.DefaultFallback.GetMessage("error-trigger-comparison-unknown", ("value", value))),
+				BaseAssets.GetFallbackMessage(
+					LocalizationStore.DefaultFallback.Language,
+					"error-trigger-comparison-unknown",
+					("value", value))),
 		};
 	}
 
