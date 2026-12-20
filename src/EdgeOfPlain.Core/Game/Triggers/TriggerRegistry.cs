@@ -15,6 +15,7 @@ public sealed class TriggerRegistry
 	private readonly Dictionary<Type, ITriggerEventCompilerEntry> _eventCompilers = [];
 	private readonly Dictionary<Type, ITriggerConditionCompilerEntry> _conditionCompilers = [];
 	private readonly Dictionary<Type, ITriggerActionCompilerEntry> _actionCompilers = [];
+	private bool _sealed;
 
 	public TriggerRegistry(SchemaRegistry schema)
 	{
@@ -22,8 +23,22 @@ public sealed class TriggerRegistry
 		RegisterBuiltInMapSchema();
 	}
 
+	public bool IsSealed
+	{
+		get
+		{
+			lock (_gate) return _sealed;
+		}
+	}
+
+	public void Seal()
+	{
+		lock (_gate) _sealed = true;
+	}
+
 	public void RegisterBuiltInMapSchema()
 	{
+		lock (_gate) ThrowIfSealedLocked();
 		_schema.RegisterType<PointRegionShapeDef>();
 		_schema.RegisterType<RectRegionShapeDef>();
 		_schema.RegisterType<CircleRegionShapeDef>();
@@ -41,6 +56,7 @@ public sealed class TriggerRegistry
 		var definitionType = typeof(TDef);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (_eventCompilers.ContainsKey(definitionType))
 				throw new InvalidOperationException(
 					$"A compiler for trigger event '{definitionType.Name}' is already registered.");
@@ -56,6 +72,7 @@ public sealed class TriggerRegistry
 		var definitionType = typeof(TDef);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (_eventCompilers.ContainsKey(definitionType)) return false;
 
 			_schema.RegisterType(definitionType);
@@ -69,6 +86,7 @@ public sealed class TriggerRegistry
 		ArgumentNullException.ThrowIfNull(definitionType);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (!_eventCompilers.Remove(definitionType)) return false;
 			_schema.TryUnregisterType(definitionType);
 			return true;
@@ -81,6 +99,7 @@ public sealed class TriggerRegistry
 		var definitionType = typeof(TDef);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (_conditionCompilers.ContainsKey(definitionType))
 				throw new InvalidOperationException(
 					$"A compiler for trigger condition '{definitionType.Name}' is already registered.");
@@ -95,6 +114,7 @@ public sealed class TriggerRegistry
 		ArgumentNullException.ThrowIfNull(definitionType);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (!_conditionCompilers.Remove(definitionType)) return false;
 			_schema.TryUnregisterType(definitionType);
 			return true;
@@ -107,6 +127,7 @@ public sealed class TriggerRegistry
 		var definitionType = typeof(TDef);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (_actionCompilers.ContainsKey(definitionType))
 				throw new InvalidOperationException(
 					$"A compiler for trigger action '{definitionType.Name}' is already registered.");
@@ -121,6 +142,7 @@ public sealed class TriggerRegistry
 		ArgumentNullException.ThrowIfNull(definitionType);
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (!_actionCompilers.Remove(definitionType)) return false;
 			_schema.TryUnregisterType(definitionType);
 			return true;
@@ -195,6 +217,11 @@ public sealed class TriggerRegistry
 		}
 
 		return result.Program!;
+	}
+
+	private void ThrowIfSealedLocked()
+	{
+		if (_sealed) throw new InvalidOperationException("Trigger registry is already sealed.");
 	}
 
 	private static IEnumerable<string> GetMessages(IReadOnlyList<TriggerDiagnostic> diagnostics)

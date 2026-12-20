@@ -49,18 +49,53 @@ public sealed class TurnProtocolTests
 	}
 
 	[Theory]
-	[InlineData(0, 4096, 1024, 32)]
-	[InlineData(8, 1, 1024, 32)]
-	[InlineData(8, 4096, 0, 32)]
-	[InlineData(8, 4096, 1024, 0)]
-	[InlineData(8, 4096, 1024, ushort.MaxValue)]
-	[InlineData(int.MaxValue, int.MaxValue, 1024, 32)]
-	public void InvalidRulesAreRejectedBeforeOpeningConnections(int players, int payload, int map, int name)
+	[InlineData(0, 4096, 1024, 1024, 32)]
+	[InlineData(8, 1, 1024, 1024, 32)]
+	[InlineData(8, 4096, 0, 1024, 32)]
+	[InlineData(8, 4096, 1024, 0, 32)]
+	[InlineData(8, 4096, 1024, 1024, 0)]
+	[InlineData(8, 4096, 1024, 1024, ushort.MaxValue)]
+	[InlineData(int.MaxValue, int.MaxValue, 1024, 1024, 32)]
+	public void InvalidRulesAreRejectedBeforeOpeningConnections(int players, int payload, int map, int snapshot, int name)
 	{
 		var options = new BattleRoomOptions
 		{
-			MaxPlayers = players, MaxPayloadBytes = payload, MaxMapBytes = map, MaxPlayerNameLength = name,
+			MaxPlayers = players, MaxPayloadBytes = payload, MaxMapBytes = map, MaxSnapshotBytes = snapshot, MaxPlayerNameLength = name,
 		};
 		Assert.Throws<ArgumentOutOfRangeException>(() => new BattleRoom("checksum", options));
+	}
+
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(0)]
+	[InlineData(17)]
+	[InlineData(int.MaxValue)]
+	public void SnapshotReceptionRejectsInvalidAndOversizedLengthsBeforeAllocating(int declaredLength)
+	{
+		var writer = new NetDataWriter();
+		writer.Put(declaredLength);
+		writer.Put(new byte[32]);
+		var reader = new NetDataReader(writer.Data, 0, writer.Length);
+		Assert.Throws<InvalidDataException>(() => new Net.Synchronization.SnapshotReception(reader, maxSnapshotBytes: 16));
+	}
+
+	[Fact]
+	public void SnapshotReceptionAcceptsExactMaximumLength()
+	{
+		var writer = new NetDataWriter();
+		writer.Put(16);
+		writer.Put(new byte[32]);
+		var reader = new NetDataReader(writer.Data, 0, writer.Length);
+		var reception = new Net.Synchronization.SnapshotReception(reader, maxSnapshotBytes: 16);
+		Assert.NotNull(reception);
+	}
+
+	[Fact]
+	public void SnapshotTransmissionRejectsEmptyAndOversizedSnapshots()
+	{
+		Assert.Throws<InvalidDataException>(() => Net.Synchronization.SnapshotTransmission.Create(1, [], maxSnapshotBytes: 16));
+		Assert.Throws<InvalidDataException>(() => Net.Synchronization.SnapshotTransmission.Create(1, new byte[17], maxSnapshotBytes: 16));
+		var transmission = Net.Synchronization.SnapshotTransmission.Create(1, new byte[16], maxSnapshotBytes: 16);
+		Assert.NotNull(transmission);
 	}
 }

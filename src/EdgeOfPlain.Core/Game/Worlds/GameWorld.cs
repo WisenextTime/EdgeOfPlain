@@ -62,6 +62,7 @@ public class GameWorld : IDisposable
 	public GameMap Map { get; private set; }
 	public bool IsPaused { get; internal set; }
 	public long Tick { get; private set; }
+	public long LastSimulationId { get; private set; }
 	public TriggerRuntime Triggers { get; private set; }
 
 	public World World { get; private set; } = World.Create();
@@ -221,6 +222,26 @@ public class GameWorld : IDisposable
 
 	public bool TryGetId(EntityHandle handle, out UnitId id) => Units.TryGet(handle.Value, out id);
 
+	public long AllocateSimulationId() => ++LastSimulationId;
+
+	public bool TryGetStableId(Entity entity, out StableEntityId stableId)
+	{
+		if (Units.TryGet(entity, out var unitId))
+		{
+			stableId = StableEntityId.FromUnit(unitId);
+			return true;
+		}
+
+		if (World.IsAlive(entity) && entity.TryGet<SimulationIdComponent>(out var simulationId) && simulationId.Id > 0)
+		{
+			stableId = StableEntityId.FromSimulation(simulationId.Id);
+			return true;
+		}
+
+		stableId = StableEntityId.None;
+		return false;
+	}
+
 	public bool TryResolve(UnitId id, out EntityHandle handle)
 	{
 		if (Units.TryResolve(World, id, out var entity))
@@ -285,6 +306,7 @@ public class GameWorld : IDisposable
 		state._services = [];
 		Map = state.Map;
 		Tick = state.Tick;
+		LastSimulationId = state.LastSimulationId;
 		Triggers = state.Triggers;
 		Commands.Clear();
 		_frameSystems.Clear();
@@ -294,9 +316,15 @@ public class GameWorld : IDisposable
 	}
 
 	internal void RestoreSimulationState(long tick)
+		=> RestoreSimulationState(tick, LastSimulationId);
+
+	internal void RestoreSimulationState(long tick, long lastSimulationId)
 	{
 		if (tick < 0) throw new ArgumentOutOfRangeException(nameof(tick), tick, "Tick must be non-negative.");
+		if (lastSimulationId < 0)
+			throw new ArgumentOutOfRangeException(nameof(lastSimulationId), lastSimulationId, "Simulation id sequence must be non-negative.");
 		Tick = tick;
+		LastSimulationId = lastSimulationId;
 	}
 
 	internal void RestoreSimulationState(long tick, TriggerRuntimeState triggerState)

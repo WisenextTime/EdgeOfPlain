@@ -18,9 +18,31 @@ namespace EdgeOfPlain.MapEditor.Tests;
 
 public sealed class MapEditorTests : IDisposable
 {
-    private readonly EditorSession _session = EditorSession.Create();
+    private readonly string _tempRoot;
+    private readonly EditorSession _session;
 
-    public void Dispose() => _session.Dispose();
+    public MapEditorTests()
+    {
+        _tempRoot = Path.Combine(Path.GetTempPath(), "EdgeOfPlain.MapEditorTests", Guid.NewGuid().ToString("N"));
+        var dataDir = Path.Combine(_tempRoot, "data");
+        var modDir = Path.Combine(_tempRoot, "mods");
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(modDir);
+        _session = EditorSession.Create(dataDir, modDir, loadModPackages: false);
+    }
+
+    public void Dispose()
+    {
+        _session.Dispose();
+        try
+        {
+            if (Directory.Exists(_tempRoot)) Directory.Delete(_tempRoot, recursive: true);
+        }
+        catch
+        {
+            // Best effort cleanup for temp test directories.
+        }
+    }
 
     private static int CountTiles(MapDocument document, ushort gid)
     {

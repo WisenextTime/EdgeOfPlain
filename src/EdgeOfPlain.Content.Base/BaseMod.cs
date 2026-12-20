@@ -1,10 +1,12 @@
 using System;
 using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
 using EdgeOfPlain.Content.Base.Triggers.Conditions;
 using EdgeOfPlain.Content.Base.Turrets;
+using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
@@ -45,6 +47,7 @@ public class BaseMod : Mod
 	{
 		ArgumentNullException.ThrowIfNull(context);
 
+		context.Content.Schema.RegisterConverter(new TriggerComparisonConverter(context.Content.Localization));
 		context.AddTriggerCondition(new VariableCompareConditionCompiler());
 		context.AddTriggerAction(new SpawnUnitActionCompiler());
 		context.AddTriggerAction(new SetVariableActionCompiler());
@@ -67,6 +70,17 @@ public class BaseMod : Mod
 
 	private static void RegisterTraits(ModContext context)
 	{
+		context.RegisterComponent<VelocityComponent>();
+		context.RegisterComponent<BuildingComponent>();
+		context.RegisterComponent<TurretHostComponent>();
+		context.RegisterComponent<TurretMountComponent>();
+		context.RegisterComponent<TurretAimComponent>();
+		context.RegisterComponent<TurretWeaponComponent>();
+		context.RegisterComponent<ProjectileComponent>();
+		context.RegisterComponent<PierceComponent>();
+		context.RegisterComponent<AreaDamageComponent>();
+		context.RegisterComponent<BeamEffectComponent>();
+
 		var projectiles = context.Content.GetOrAddExtension(static () => new ProjectileCatalog());
 		context.AddTraitBinder(new MovementTraitBinder());
 		context.AddTraitBinder(new BuildingTraitBinder());

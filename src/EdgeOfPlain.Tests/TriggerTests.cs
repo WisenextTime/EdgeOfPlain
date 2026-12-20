@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core;
@@ -8,7 +7,6 @@ using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
 using EdgeOfPlain.Content.Base.Triggers.Conditions;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
@@ -23,25 +21,18 @@ using Xunit;
 namespace EdgeOfPlain.Tests;
 
 [Collection("ComponentManager")]
-public sealed class TriggerTests : IDisposable
+public sealed class TriggerTests
 {
-	private readonly CultureInfo _previousLanguage = LocalizationStore.DefaultFallback.Language;
 	private readonly GameContent _content;
 
 	public TriggerTests()
 	{
-		LocalizationStore.DefaultFallback.SetLanguage("zh-CN");
 		_content = TestBlueprints.CreateAndSeal();
 		BaseAssets.LoadLocalizationInto(_content.Localization);
 		_content.Localization.LoadAll();
 		_content.Localization.SetLanguage("zh-CN");
 		using var context = new ModContext(new BaseMod(), _content);
 		BaseMod.RegisterTriggerSchema(context);
-	}
-
-	public void Dispose()
-	{
-		LocalizationStore.DefaultFallback.SetLanguage(_previousLanguage);
 	}
 
 	private void AddUnit(string id = "triggerUnit")

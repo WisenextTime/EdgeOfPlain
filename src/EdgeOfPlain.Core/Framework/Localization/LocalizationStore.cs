@@ -19,6 +19,7 @@ public sealed class LocalizationStore
 	private static readonly Lazy<Dictionary<string, IReadBundle>> _sharedFallbackBundles = new(BuildFallbackBundles);
 
 	private readonly Lock _gate = new();
+	private readonly bool _isReadOnly;
 	private readonly Dictionary<string, List<string>> _resources = new(StringComparer.Ordinal);
 	private Dictionary<string, IReadBundle> _bundles = [];
 	private bool _loaded;
@@ -27,19 +28,25 @@ public sealed class LocalizationStore
 	{
 	}
 
-	public LocalizationStore(CultureInfo? language)
+	public LocalizationStore(CultureInfo? language) : this(language, isReadOnly: false)
+	{
+	}
+
+	internal LocalizationStore(CultureInfo? language, bool isReadOnly)
 	{
 		Language = language is null or { Name.Length: 0 }
 			? CultureInfo.GetCultureInfo(DefaultLanguage)
 			: language;
+		_isReadOnly = isReadOnly;
 	}
 
 	public CultureInfo Language { get; private set; }
 
-	public static LocalizationStore DefaultFallback { get; } = new(CultureInfo.GetCultureInfo(DefaultLanguage));
+	public static LocalizationStore DefaultFallback { get; } = new(CultureInfo.GetCultureInfo(DefaultLanguage), isReadOnly: true);
 
 	public void RegisterResource(string lang, string text)
 	{
+		ThrowIfReadOnly();
 		ArgumentException.ThrowIfNullOrWhiteSpace(lang);
 		ArgumentNullException.ThrowIfNull(text);
 
@@ -61,6 +68,7 @@ public sealed class LocalizationStore
 
 	public void LoadAll()
 	{
+		ThrowIfReadOnly();
 		lock (_gate)
 		{
 			if (_loaded) return;
@@ -153,15 +161,23 @@ public sealed class LocalizationStore
 
 	public void SetLanguage(string culture)
 	{
+		ThrowIfReadOnly();
 		ArgumentException.ThrowIfNullOrWhiteSpace(culture);
 		Language = TryResolveCulture(culture) ?? CultureInfo.GetCultureInfo(DefaultLanguage);
 	}
 
 	public void SetLanguage(CultureInfo? culture)
 	{
+		ThrowIfReadOnly();
 		Language = culture is null or { Name.Length: 0 }
 			? CultureInfo.GetCultureInfo(DefaultLanguage)
 			: culture;
+	}
+
+	private void ThrowIfReadOnly()
+	{
+		if (_isReadOnly)
+			throw new InvalidOperationException("The default fallback localization store is read-only.");
 	}
 
 	public string GetMessage(string id) => FormatMessage(Language, id, null);

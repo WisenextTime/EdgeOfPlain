@@ -11,10 +11,11 @@ public sealed class GameContextTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
+	private readonly FakeUiSurface _ui = new(new Vector2u(640, 480));
 	private readonly FakeGameWindow _window = new();
 	private readonly ClientContext _context;
 
-	public GameContextTests() => _context = new ClientContext(_window, _fonts, _target);
+	public GameContextTests() => _context = new ClientContext(_window, _fonts, _target, _ui);
 
 	public void Dispose()
 	{

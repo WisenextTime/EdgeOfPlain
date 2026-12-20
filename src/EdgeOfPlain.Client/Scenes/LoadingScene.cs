@@ -36,7 +36,7 @@ public sealed class LoadingScene(
 	private readonly Action<Action<string>> _load = load ?? throw new ArgumentNullException(nameof(load));
 	private readonly Func<IScene> _next = next ?? throw new ArgumentNullException(nameof(next));
 	private readonly UiFonts _fonts = client.Fonts;
-	private readonly UiSurface _ui = client.Ui;
+	private readonly IUiSurface _ui = client.Ui;
 
 	private SceneContext? _context;
 	private Text? _text;

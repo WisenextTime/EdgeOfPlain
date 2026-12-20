@@ -66,3 +66,4 @@ error-mod-load-resources-failed = Failed to load resources in "{ $path }": { $er
 error-mod-content-empty = The file does not describe any content.
 error-mod-load-content-failed = Failed to load "{ $file }": { $error }
 warning-mod-duplicate-assembly = Assembly "{ $assembly }" is shipped by both mod "{ $existing }" and mod "{ $mod }"; mods that do not declare a dependency will keep using the first one.
+error-mod-duplicate-id = Duplicate mod id "{ $mod }" was found.

@@ -17,9 +17,12 @@ namespace EdgeOfPlain.MapEditor.Services;
 /// </summary>
 public sealed class EditorSession : IDisposable
 {
-    private EditorSession(EngineSession engine, string dataDirectory, string modDirectory)
+    private readonly IDisposable _logScope;
+
+    private EditorSession(EngineSession engine, IDisposable logScope, string dataDirectory, string modDirectory)
     {
         Engine = engine;
+        _logScope = logScope;
         DataDirectory = dataDirectory;
         ModDirectory = modDirectory;
         LoadedModIds = engine.LoadedMods.Select(mod => mod.ModInfo.Id).ToArray();
@@ -50,8 +53,12 @@ public sealed class EditorSession : IDisposable
             profile = AppContext.BaseDirectory;
         }
 
-        var resolvedDataDirectory = dataDirectory ?? Path.Combine(profile, "EdgeOfPlain");
-        var resolvedModDirectory = modDirectory ?? ResolveModDirectory(AppContext.BaseDirectory);
+        var resolvedDataDirectory = dataDirectory
+            ?? Environment.GetEnvironmentVariable("EOP_EDITOR_DATA_DIR")
+            ?? Path.Combine(profile, "EdgeOfPlain");
+        var resolvedModDirectory = modDirectory
+            ?? Environment.GetEnvironmentVariable("EOP_EDITOR_MOD_DIR")
+            ?? ResolveModDirectory(AppContext.BaseDirectory);
 
         var engine = EngineHost.Load(new EngineHostOptions
         {
@@ -59,13 +66,14 @@ public sealed class EditorSession : IDisposable
             DataDirectory = resolvedDataDirectory,
             ModDirectory = resolvedModDirectory,
             BuiltInMods = [new BaseMod()],
+            SharedAssemblies = ["EdgeOfPlain.Content.Base"],
             LoadModPackages = loadModPackages,
             SkippedModIds = [],
             GameVersion = Globals.GameVersion,
         });
-        LogUtils.InitFileSystem(engine.Files.Root);
+        var logScope = LogUtils.InitFileSystem(engine.Files.Root);
 
-        return new EditorSession(engine, resolvedDataDirectory, resolvedModDirectory);
+        return new EditorSession(engine, logScope, resolvedDataDirectory, resolvedModDirectory);
     }
 
     public static bool TryCreate(out EditorSession? session, out Exception? failure)
@@ -108,5 +116,9 @@ public sealed class EditorSession : IDisposable
         return Path.Combine(baseDirectory, "Mods");
     }
 
-    public void Dispose() => Engine.Dispose();
+    public void Dispose()
+    {
+        _logScope.Dispose();
+        Engine.Dispose();
+    }
 }

@@ -5,7 +5,7 @@ using SFML.System;
 
 namespace EdgeOfPlain.Client.Rendering;
 
-public sealed class UiSurface : IRenderTarget, IDisposable
+public sealed class UiSurface : IUiSurface, IDisposable
 {
 	public const uint LogicalWidth = 1280;
 	public const uint LogicalHeight = 720;

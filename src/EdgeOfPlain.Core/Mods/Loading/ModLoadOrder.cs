@@ -180,8 +180,16 @@ internal static class ModLoadOrder
 		foreach (var item in items)
 		{
 			var id = getInfo(item).Id;
-			if (string.IsNullOrEmpty(id)) unidentified.Add(item);
-			else byId.TryAdd(id, item);
+			if (string.IsNullOrEmpty(id))
+			{
+				unidentified.Add(item);
+			}
+			else if (!byId.TryAdd(id, item))
+			{
+				var message = loc.GetMessage("error-mod-duplicate-id", ("mod", id));
+				LogUtils.Logger(typeof(ModLoadOrder)).LogError("{Error}", message);
+				throw new ModLoadException(id, ModLoadPhase.Discovery, null, message);
+			}
 		}
 
 		var pending = byId.Values.OrderBy(item => getInfo(item).Id, StringComparer.Ordinal).ToList();

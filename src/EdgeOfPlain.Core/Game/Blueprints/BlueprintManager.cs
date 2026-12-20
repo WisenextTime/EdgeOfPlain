@@ -29,6 +29,7 @@ public sealed class BlueprintManager
 	private sealed record GlobalTraitContribution(TraitDef Trait, string Owner);
 
 	private readonly ContentStore _contentStore;
+	private readonly ComponentCatalog? _components;
 	private readonly Dictionary<Type, PendingBinder> _pending = [];
 	private readonly Dictionary<Type, TraitBinderAdapter> _binders = [];
 	private readonly Dictionary<Type, GlobalComponentContribution> _pendingGlobalComponents = [];
@@ -38,9 +39,10 @@ public sealed class BlueprintManager
 	private readonly Dictionary<EntityDef, EntityBlueprint> _blueprints = new(ReferenceEqualityComparer.Instance);
 	private readonly Lock _blueprintGate = new();
 
-	public BlueprintManager(ContentStore contentStore)
+	public BlueprintManager(ContentStore contentStore, ComponentCatalog? components = null)
 	{
 		_contentStore = contentStore ?? throw new ArgumentNullException(nameof(contentStore));
+		_components = components;
 	}
 
 	public bool IsSealed { get; private set; }
@@ -199,7 +201,7 @@ public sealed class BlueprintManager
 				$"Global component '{componentType.Name}' is already registered by '{existing.Owner}'.");
 	}
 
-	private static EntityBlueprint Build(
+	private EntityBlueprint Build(
 		EntityDef definition,
 		IReadOnlyDictionary<Type, TraitBinderAdapter> binders,
 		IReadOnlyDictionary<Type, GlobalComponentContribution> globalComponents,
@@ -237,6 +239,7 @@ public sealed class BlueprintManager
 				throw new InvalidOperationException(
 					$"Entity '{definition.Id}' contributes component '{entry.Type.Name}' more than once.");
 
+			_components?.RegisterRuntimeType(entry.Type, entry.ComponentType);
 			types[i] = entry.ComponentType;
 			appliers[i] = entity => entry.Apply(definition, entity);
 		}

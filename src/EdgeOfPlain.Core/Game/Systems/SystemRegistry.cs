@@ -46,6 +46,7 @@ public sealed class SystemRegistry
 	internal bool TryUnregisterQueue(IQueueSystem queue)
 	{
 		ArgumentNullException.ThrowIfNull(queue);
+		ThrowIfSealed();
 		return _queues.Remove(queue);
 	}
 
@@ -75,6 +76,7 @@ public sealed class SystemRegistry
 	internal bool TryUnregisterFrameSystem(object key)
 	{
 		ArgumentNullException.ThrowIfNull(key);
+		ThrowIfSealed();
 		var index = _frameSystems.FindIndex(entry => ReferenceEquals(entry.Key, key));
 		if (index < 0) return false;
 
@@ -98,6 +100,7 @@ public sealed class SystemRegistry
 	internal bool TryUnregisterLifecycleListener(IEntityLifecycleListener listener)
 	{
 		ArgumentNullException.ThrowIfNull(listener);
+		ThrowIfSealed();
 		return _lifecycleListeners.Remove(listener);
 	}
 
@@ -116,6 +119,7 @@ public sealed class SystemRegistry
 	internal bool TryUnregisterSnapshotParticipant(IWorldSnapshotParticipant participant)
 	{
 		ArgumentNullException.ThrowIfNull(participant);
+		ThrowIfSealed();
 		return _snapshotParticipants.Remove(participant);
 	}
 

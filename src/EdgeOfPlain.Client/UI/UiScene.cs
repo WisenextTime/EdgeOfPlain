@@ -17,6 +17,7 @@ public abstract class UiScene(ClientContext client) : Scene
 	private Vector2 _lastUiSize;
 	private bool _handledInputThisFrame;
 	private UiDevHotReloader? _hotReloader;
+	private UiBindings _bindings = new();
 
 	protected ClientContext Client { get; } = client ?? throw new ArgumentNullException(nameof(client));
 
@@ -26,7 +27,7 @@ public abstract class UiScene(ClientContext client) : Scene
 
 	protected SpriteBatch? Sprites { get; private set; }
 
-	protected UiBindings Bindings { get; } = new();
+	protected UiBindings Bindings => _bindings;
 
 	protected virtual string? UiDocumentPath => null;
 
@@ -58,21 +59,23 @@ public abstract class UiScene(ClientContext client) : Scene
 
 	protected void ReloadUi()
 	{
-		Bindings.Clear();
-		ConfigureBindings(Bindings);
+		var nextBindings = new UiBindings();
+		ConfigureBindings(nextBindings);
 
 		if (UiDocumentPath is { } path)
 		{
-			Client.UiXml.LoadAssetInto(Ui, path, Bindings, measureBatch: Sprites);
+			// Keep previous tree and bindings intact if loading/parsing/binding fails.
+			Client.UiXml.LoadAssetInto(Ui, path, nextBindings, measureBatch: Sprites);
+			_bindings = nextBindings;
 		}
 		else
 		{
+			_bindings = nextBindings;
 			Ui.Clear();
 			Ui.Icons = Client.Session?.Content.Icons;
 			if (Client.Themes.TryGetDefault(out var theme)) Ui.TooltipOverlay.ApplyTheme(theme);
 			BuildUi(Ui);
 		}
-
 		_lastUiSize = Client.Ui.SizeF;
 		Ui.Resize(_lastUiSize);
 		OnUiLoaded(Ui);

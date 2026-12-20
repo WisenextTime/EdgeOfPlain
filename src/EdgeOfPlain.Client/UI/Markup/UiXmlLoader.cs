@@ -112,8 +112,7 @@ public sealed class UiXmlLoader
 			theme = registeredDefault;
 
 		var icons = _icons();
-		root.Clear();
-		root.Icons = icons;
+		var built = new List<UiElement>();
 
 		if (docRoot.Name.LocalName.Equals("Ui", StringComparison.OrdinalIgnoreCase))
 		{
@@ -125,17 +124,19 @@ public sealed class UiXmlLoader
 					throw Error(docRoot, $"Unknown attribute '{attribute.Name.LocalName}' on <{docRoot.Name.LocalName}>.");
 			}
 
-			if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
-
 			foreach (var child in docRoot.Elements())
-				root.Add(BuildElement(child, theme, bindings, icons, measureBatch));
+				built.Add(BuildElement(child, theme, bindings, icons, measureBatch));
 		}
 		else
 		{
-			if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
-
-			root.Add(BuildElement(docRoot, theme, bindings, icons, measureBatch));
+			built.Add(BuildElement(docRoot, theme, bindings, icons, measureBatch));
 		}
+
+		// Commit atomically only after parsing, theme resolution, and bindings all succeed.
+		root.Clear();
+		root.Icons = icons;
+		if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
+		foreach (var element in built) root.Add(element);
 	}
 
 	public void LoadAssetInto(
@@ -152,7 +153,7 @@ public sealed class UiXmlLoader
 		string xml;
 		if (devPath is not null)
 		{
-			xml = File.ReadAllText(devPath);
+			xml = ReadAllTextWithRetry(devPath);
 		}
 		else
 		{
@@ -181,6 +182,21 @@ public sealed class UiXmlLoader
 		}
 #endif
 		return null;
+	}
+
+	private static string ReadAllTextWithRetry(string path)
+	{
+		for (var attempt = 0; ; attempt++)
+		{
+			try
+			{
+				return File.ReadAllText(path);
+			}
+			catch (IOException) when (attempt < 2)
+			{
+				System.Threading.Thread.Sleep(15);
+			}
+		}
 	}
 
 	private UiElement BuildElement(

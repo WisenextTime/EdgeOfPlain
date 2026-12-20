@@ -121,6 +121,12 @@ public class ModContext : IDisposable
 		_registeredGlobalComponents.Add(typeof(T));
 	}
 
+	public Arch.Core.ComponentType RegisterComponent<T>() where T : unmanaged
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		return Content.Components.Register<T>();
+	}
+
 	public void AddGlobalTrait<TTrait>(TTrait trait) where TTrait : TraitDef
 	{
 		ObjectDisposedException.ThrowIf(IsDisposed, this);

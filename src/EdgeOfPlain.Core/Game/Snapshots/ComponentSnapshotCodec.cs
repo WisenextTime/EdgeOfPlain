@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -11,16 +10,15 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 internal abstract class ComponentSnapshotCodec
 {
-	private static readonly ConcurrentDictionary<Type, ComponentSnapshotCodec> _codecs = new();
-
 	public static string Signature(Type type) => $"{type.Assembly.GetName().Name}:{type.FullName}";
 
-	public static ComponentSnapshotCodec For(Type type) => _codecs.GetOrAdd(type, static value =>
+	public static ComponentSnapshotCodec Create(Type type)
 	{
-		if (HasProcessReferences(value, []))
-			throw new NotSupportedException($"Component '{value}' contains process-local references; use UnitId for entity links.");
-		return (ComponentSnapshotCodec)Activator.CreateInstance(typeof(Codec<>).MakeGenericType(value))!;
-	});
+		ArgumentNullException.ThrowIfNull(type);
+		if (HasProcessReferences(type, []))
+			throw new NotSupportedException($"Component '{type}' contains process-local references; use UnitId for entity links.");
+		return (ComponentSnapshotCodec)Activator.CreateInstance(typeof(Codec<>).MakeGenericType(type))!;
+	}
 
 	private static bool HasProcessReferences(Type type, HashSet<Type> visited)
 	{

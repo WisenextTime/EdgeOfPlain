@@ -11,7 +11,6 @@ public sealed class VariableDef
 	public string Id { get; set; } = string.Empty;
 
 	[TomlRequired]
-	[TomlConverter(typeof(TriggerValueConverter))]
 	public TriggerValue InitialValue { get; set; }
 }
 
@@ -51,15 +50,17 @@ public readonly record struct TriggerValue
 		: IntValue.ToString(CultureInfo.InvariantCulture);
 }
 
-public sealed class TriggerValueConverter : TomlConverter<TriggerValue>
+public sealed class TriggerValueConverter(LocalizationStore? localization = null) : TomlConverter<TriggerValue>
 {
+	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
+
 	public override TriggerValue Read(TomlReader reader)
 	{
 		return reader.TokenType switch
 		{
 			TomlTokenType.Boolean => TriggerValue.FromBool(reader.GetBoolean()),
 			TomlTokenType.Integer => TriggerValue.FromInt(reader.GetInt64()),
-			_ => throw reader.CreateException(LocalizationStore.DefaultFallback.GetMessage("error-trigger-variable-value-invalid")),
+			_ => throw reader.CreateException(_localization.GetMessage("error-trigger-variable-value-invalid")),
 		};
 	}
 

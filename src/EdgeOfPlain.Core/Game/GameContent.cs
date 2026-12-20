@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -7,6 +8,7 @@ using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Triggers;
 
@@ -21,10 +23,12 @@ public sealed class GameContent
 		SchemaRegistry? schema = null,
 		LocalizationStore? localization = null)
 	{
-		Schema = schema ?? new SchemaRegistry().RegisterDefaultConverters();
 		Localization = localization ?? new LocalizationStore();
+		Schema = schema ?? new SchemaRegistry(Localization).RegisterDefaultConverters();
 		Store = new ContentStore(Schema);
-		Blueprints = new BlueprintManager(Store);
+		Components = new ComponentCatalog();
+		RegisterCoreComponents(Components);
+		Blueprints = new BlueprintManager(Store, Components);
 		Commands = new CommandRegistry();
 		Systems = new SystemRegistry();
 		Triggers = new TriggerRegistry(Schema);
@@ -37,6 +41,8 @@ public sealed class GameContent
 
 	public ContentStore Store { get; }
 
+	public ComponentCatalog Components { get; }
+
 	public BlueprintManager Blueprints { get; }
 
 	public CommandRegistry Commands { get; }
@@ -47,9 +53,35 @@ public sealed class GameContent
 
 	public IconCatalog Icons { get; }
 
-	public string? ModChecksum { get; set; }
+	private string? _modChecksum;
+
+	public string? ModChecksum
+	{
+		get => _modChecksum;
+		set
+		{
+			if (IsSealed && _modChecksum is not null)
+				throw new InvalidOperationException("Mod checksum is already set on sealed content.");
+			_modChecksum = value;
+		}
+	}
 
 	public bool IsSealed { get; private set; }
+
+	public bool TryGetExtension<T>([NotNullWhen(true)] out T? extension) where T : class
+	{
+		lock (_extensionGate)
+		{
+			if (_extensions.TryGetValue(typeof(T), out var existing))
+			{
+				extension = (T)existing;
+				return true;
+			}
+		}
+
+		extension = null;
+		return false;
+	}
 
 	public T GetOrAddExtension<T>(Func<T> factory) where T : class
 	{
@@ -58,6 +90,10 @@ public sealed class GameContent
 		{
 			if (_extensions.TryGetValue(typeof(T), out var existing))
 				return (T)existing;
+
+			if (IsSealed)
+				throw new InvalidOperationException(
+					$"Game content is already sealed; cannot register new extension '{typeof(T).Name}'.");
 
 			var created = factory();
 			ArgumentNullException.ThrowIfNull(created);
@@ -69,15 +105,30 @@ public sealed class GameContent
 	public void Seal()
 	{
 		if (IsSealed) return;
-		Schema.Refresh();
 		Store.Seal();
 		Blueprints.Seal();
 		Commands.Seal();
 		Systems.Seal();
 		Icons.Seal();
+		Triggers.Seal();
+		Components.Seal();
+		Schema.Seal();
 		IsSealed = true;
 	}
 
+	private static void RegisterCoreComponents(ComponentCatalog components)
+	{
+		components.Register<HealthComponent>();
+		components.Register<TransformComponent>();
+		components.Register<OwnerComponent>();
+		components.Register<MoveTypeComponent>();
+		components.Register<CollisionComponent>();
+		components.Register<SimulationIdComponent>();
+	}
+
 	public static GameContent CreateDefault()
-		=> new(new SchemaRegistry().RegisterDefaultConverters(), new LocalizationStore());
+	{
+		var localization = new LocalizationStore();
+		return new(new SchemaRegistry(localization).RegisterDefaultConverters(), localization);
+	}
 }

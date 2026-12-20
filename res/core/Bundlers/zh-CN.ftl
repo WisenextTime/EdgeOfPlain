@@ -66,3 +66,4 @@ error-mod-load-resources-failed = 加载目录 "{ $path }" 中的资源失败：
 error-mod-content-empty = 该文件没有描述任何内容。
 error-mod-load-content-failed = 加载 "{ $file }" 失败：{ $error }
 warning-mod-duplicate-assembly = 程序集 "{ $assembly }" 同时由模组 "{ $existing }" 和模组 "{ $mod }" 提供；未声明依赖的模组将继续使用第一个。
+error-mod-duplicate-id = 发现重复的模组 ID "{ $mod }"。

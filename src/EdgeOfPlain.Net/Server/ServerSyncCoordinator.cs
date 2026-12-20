@@ -91,13 +91,27 @@ internal sealed class ServerSyncCoordinator
 			case TurnMessage.SnapshotBegin:
 				TurnProtocol.Require(Equals(peer, session.Administrator) && session is
 					{ Phase: SynchronizationPhase.Receiving, Incoming: null, Validation: null });
-				session.Incoming = new SnapshotReception(reader);
+				try
+				{
+					session.Incoming = new SnapshotReception(reader, _room.Options.MaxSnapshotBytes);
+				}
+				catch (Exception exception) when (TurnProtocol.IsPacketException(exception))
+				{
+					_closeRoom(ConnectionRejection.SynchronizationFailed, exception);
+				}
 				break;
 			case TurnMessage.SnapshotChunk:
 				TurnProtocol.Require(Equals(peer, session.Administrator) && session is
 					{ Phase: SynchronizationPhase.Receiving, Incoming: not null, Validation: null });
-				if (session.Incoming!.Append(reader))
-					session.Validation = session.Incoming.CompleteAsync(session.Cancellation.Token);
+				try
+				{
+					if (session.Incoming!.Append(reader))
+						session.Validation = session.Incoming.CompleteAsync(session.Cancellation.Token);
+				}
+				catch (Exception exception) when (TurnProtocol.IsPacketException(exception))
+				{
+					_closeRoom(ConnectionRejection.SynchronizationFailed, exception);
+				}
 				break;
 			case TurnMessage.SnapshotApplied:
 				TurnProtocol.RequireEnd(reader);
@@ -133,7 +147,7 @@ internal sealed class ServerSyncCoordinator
 				var bytes = task.GetAwaiter().GetResult();
 				session.Validation = null;
 				session.Incoming = null;
-				session.Outgoing = SnapshotTransmission.Create(session.Id, bytes);
+				session.Outgoing = SnapshotTransmission.Create(session.Id, bytes, _room.Options.MaxSnapshotBytes);
 				session.Phase = SynchronizationPhase.Applying;
 				_broadcast(session.Outgoing.Begin());
 			}

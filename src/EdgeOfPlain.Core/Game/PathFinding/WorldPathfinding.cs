@@ -44,10 +44,15 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		var writer = snapshotWriter.Writer;
 		writer.Write(Occupancy.Version);
 
-		writer.Write(_paths.Count);
+		var orderedPaths = new List<(int Index, EntityPath Path)>(_paths.Count);
 		foreach (var (handle, path) in _paths)
+			orderedPaths.Add((snapshotWriter.GetEntityIndex(handle), path));
+		orderedPaths.Sort(static (left, right) => left.Index.CompareTo(right.Index));
+
+		writer.Write(orderedPaths.Count);
+		foreach (var (entityIndex, path) in orderedPaths)
 		{
-			writer.Write(snapshotWriter.GetEntityIndex(handle));
+			writer.Write(entityIndex);
 			writer.Write(path.TargetTile);
 			writer.Write(path.Index);
 			writer.Write(path.RepathAttempts);
@@ -61,10 +66,15 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 			}
 		}
 
-		writer.Write(Occupancy.Buildings.Count);
+		var orderedBuildings = new List<(int Index, IReadOnlyCollection<long> Tiles)>(Occupancy.Buildings.Count);
 		foreach (var (handle, tiles) in Occupancy.Buildings)
+			orderedBuildings.Add((snapshotWriter.GetEntityIndex(handle), tiles));
+		orderedBuildings.Sort(static (left, right) => left.Index.CompareTo(right.Index));
+
+		writer.Write(orderedBuildings.Count);
+		foreach (var (entityIndex, tiles) in orderedBuildings)
 		{
-			writer.Write(snapshotWriter.GetEntityIndex(handle));
+			writer.Write(entityIndex);
 			writer.Write(tiles.Count);
 			foreach (var tile in tiles) writer.Write(tile);
 		}
@@ -364,8 +374,8 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		    position.X > mapWidth - r + _overlapTolerance || position.Y > mapHeight - r + _overlapTolerance)
 			return true;
 
-		var rSq = r * r;
-		var thresholdSq = FixedMath.Max(Fixed64.Zero, rSq - _overlapTolerance);
+		var threshold = FixedMath.Max(Fixed64.Zero, r - _overlapTolerance);
+		var thresholdSq = threshold * threshold;
 		var (minX, minY, maxX, maxY) = GetTileRange(position, r);
 
 		for (var y = minY; y <= maxY; y++)
@@ -667,8 +677,8 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 
 	private Vector2d Depenetrate(Vector2d position, Fixed64 r, PassageMask mask, bool enableCollision)
 	{
-		var rSq = r * r;
-		var thresholdSq = FixedMath.Max(Fixed64.Zero, rSq - _overlapTolerance);
+		var threshold = FixedMath.Max(Fixed64.Zero, r - _overlapTolerance);
+		var thresholdSq = threshold * threshold;
 		var current = ClampToMap(position, r);
 
 		for (var pass = 0; pass < MaxDepenetratePasses; pass++)

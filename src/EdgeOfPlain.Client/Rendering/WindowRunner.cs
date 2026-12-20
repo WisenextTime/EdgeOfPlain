@@ -39,6 +39,11 @@ public sealed class WindowRunner
 		ArgumentNullException.ThrowIfNull(window);
 		ArgumentNullException.ThrowIfNull(initialScene);
 
+		RunCore(window, initialScene, PumpsEventsInLoop);
+	}
+
+	private void RunCore(IGameWindow window, IScene initialScene, bool pumpEventsInLoop)
+	{
 		Loop = new GameLoop(TimeSourceFactory());
 		Scenes.Attach(window);
 		Scenes.Push(initialScene);
@@ -50,7 +55,7 @@ public sealed class WindowRunner
 			{
 				Input.BeginFrame();
 
-				if (PumpsEventsInLoop)
+				if (pumpEventsInLoop)
 				{
 					window.PollEvents();
 					Input.ApplyPending();
@@ -101,14 +106,18 @@ public sealed class WindowRunner
 		Exception? failure = null;
 		var completed = 0;
 
+		// Release the OpenGL context on the window owner thread before the game thread claims it.
+		// The owner thread remains the exclusive caller of WaitForEvents and native Close().
 		window.DeactivateContext();
 
 		var game = new Thread(() =>
 		{
+			var contextActivated = false;
 			try
 			{
 				window.ActivateContext();
-				Run(window, initialScene);
+				contextActivated = true;
+				RunCore(window, initialScene, pumpEventsInLoop: false);
 			}
 			catch (Exception e)
 			{
@@ -116,6 +125,7 @@ public sealed class WindowRunner
 			}
 			finally
 			{
+				if (contextActivated) window.DeactivateContext();
 				Volatile.Write(ref completed, 1);
 			}
 		})
@@ -124,8 +134,17 @@ public sealed class WindowRunner
 			Name = "game-loop",
 		};
 		game.Start();
-		while (window.IsOpen && Volatile.Read(ref completed) == 0) window.WaitForEvents(_eventPumpTimeout);
-		game.Join();
+
+		try
+		{
+			while (window.IsOpen && Volatile.Read(ref completed) == 0)
+				window.WaitForEvents(_eventPumpTimeout);
+		}
+		finally
+		{
+			game.Join();
+			window.Close();
+		}
 
 		if (failure is not null) throw new AggregateException("The game loop terminated with an error.", failure);
 	}

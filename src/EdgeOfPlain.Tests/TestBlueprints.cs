@@ -1,5 +1,7 @@
+using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Content.Base.Turrets;
+using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using FixedMathSharp;
@@ -11,16 +13,23 @@ internal static class TestBlueprints
 	public static GameContent CreateAndSeal()
 	{
 		var content = GameContent.CreateDefault();
-		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
-		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
-		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
-		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles), "test");
-		content.Blueprints.Seal();
+		StageAndSeal(content);
 		return content;
 	}
 
 	public static void StageAndSeal(GameContent content)
 	{
+		content.Components.Register<VelocityComponent>();
+		content.Components.Register<BuildingComponent>();
+		content.Components.Register<TurretHostComponent>();
+		content.Components.Register<TurretMountComponent>();
+		content.Components.Register<TurretAimComponent>();
+		content.Components.Register<TurretWeaponComponent>();
+		content.Components.Register<ProjectileComponent>();
+		content.Components.Register<PierceComponent>();
+		content.Components.Register<AreaDamageComponent>();
+		content.Components.Register<BeamEffectComponent>();
+
 		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
 		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
 		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");

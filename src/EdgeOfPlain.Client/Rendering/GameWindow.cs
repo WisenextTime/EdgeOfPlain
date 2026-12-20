@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Numerics;
+using System.Threading;
 using EdgeOfPlain.Core.Framework.Graphics;
 using SFML.Graphics;
 using SFML.System;
@@ -10,11 +11,19 @@ using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;
 
+/// <summary>
+/// Wraps an SFML <see cref="RenderWindow"/> with explicit thread ownership:
+/// the constructing owner thread exclusively calls <see cref="PollEvents"/>, <see cref="WaitForEvents"/>,
+/// and native <c>_window.Close()</c>, while the rendering thread owns the OpenGL context during
+/// <see cref="WindowRunner.RunWithEventPump"/>.
+/// </summary>
 public sealed class GameWindow : IGameWindow, IDisposable
 {
 	private readonly RenderWindow _window;
 	private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+	private readonly Lock _stateGate = new();
 	private volatile bool _closeRequested;
+	private Size _size;
 	private Rectangle _viewport;
 	private bool _viewportDirty;
 	private bool _viewportIsFull = true;
@@ -38,17 +47,17 @@ public sealed class GameWindow : IGameWindow, IDisposable
 			State.Windowed,
 			contextSettings);
 		_window.SetFramerateLimit(60);
-		_window.Closed += (_, _) => _window.Close();
+		_window.Closed += (_, _) => _closeRequested = true;
 
-		_window.Resized += (_, _) =>
+		_window.Resized += (_, e) =>
 		{
-			if (_viewportIsFull)
+			lock (_stateGate)
 			{
-				var size = _window.Size;
-				_viewport = new Rectangle(0, 0, (int)size.X, (int)size.Y);
+				_size = new Size((int)e.Size.X, (int)e.Size.Y);
+				if (_viewportIsFull)
+					_viewport = new Rectangle(0, 0, _size.Width, _size.Height);
+				_viewportDirty = true;
 			}
-
-			_viewportDirty = true;
 		};
 
 		_window.KeyPressed += (_, e) => KeyPressed?.Invoke(e.Code);
@@ -59,6 +68,7 @@ public sealed class GameWindow : IGameWindow, IDisposable
 		_window.MouseWheelScrolled += (_, e) => MouseWheelScrolled?.Invoke(e.Delta);
 		_window.LostFocus += (_, _) => FocusLost?.Invoke();
 
+		_size = new Size((int)width, (int)height);
 		_viewport = new Rectangle(0, 0, (int)width, (int)height);
 		ApplyView();
 	}
@@ -85,19 +95,24 @@ public sealed class GameWindow : IGameWindow, IDisposable
 	{
 		get
 		{
-			var size = _window.Size;
-			return new Size((int)size.X, (int)size.Y);
+			lock (_stateGate) return _size;
 		}
 	}
 
 	public Rectangle Viewport
 	{
-		get => _viewport;
+		get
+		{
+			lock (_stateGate) return _viewport;
+		}
 		set
 		{
-			_viewport = value;
-			var size = Size;
-			_viewportIsFull = value is { X: 0, Y: 0 } && value.Width == size.Width && value.Height == size.Height;
+			lock (_stateGate)
+			{
+				_viewport = value;
+				_viewportIsFull = value is { X: 0, Y: 0 } && value.Width == _size.Width && value.Height == _size.Height;
+				_viewportDirty = false;
+			}
 			ApplyView();
 		}
 	}
@@ -120,10 +135,10 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	public void PollEvents()
 	{
+		EnsureOwnerThread();
 		if (_closeRequested)
 		{
-			if (Environment.CurrentManagedThreadId == _ownerThreadId && _window.IsOpen)
-				_window.Close();
+			if (_window.IsOpen) _window.Close();
 			return;
 		}
 
@@ -132,12 +147,8 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	public void WaitForEvents(TimeSpan timeout)
 	{
-		if (_closeRequested)
-		{
-			if (Environment.CurrentManagedThreadId == _ownerThreadId && _window.IsOpen)
-				_window.Close();
-			return;
-		}
+		EnsureOwnerThread();
+		if (_closeRequested) return;
 
 		_window.WaitAndDispatchEvents(
 			timeout <= TimeSpan.Zero ? Time.Zero : Time.FromSeconds((float)timeout.TotalSeconds));
@@ -156,11 +167,14 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	public void Clear(ColorF color)
 	{
-		if (_viewportDirty)
+		bool applyView;
+		lock (_stateGate)
 		{
+			applyView = _viewportDirty;
 			_viewportDirty = false;
-			ApplyView();
 		}
+
+		if (applyView) ApplyView();
 
 		_window.Clear(new SfColor(color.R, color.G, color.B, color.A));
 	}
@@ -176,6 +190,12 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	public void Dispose() => _window.Dispose();
 
+	private void EnsureOwnerThread()
+	{
+		if (Environment.CurrentManagedThreadId != _ownerThreadId)
+			throw new InvalidOperationException("Window events must be pumped on the owner thread.");
+	}
+
 	private Camera2D PixelSpaceCamera()
 	{
 		var size = Size;
@@ -184,7 +204,14 @@ public sealed class GameWindow : IGameWindow, IDisposable
 
 	private void ApplyView()
 	{
-		var size = Size;
+		Size size;
+		Rectangle viewport;
+		lock (_stateGate)
+		{
+			size = _size;
+			viewport = _viewport;
+		}
+
 		if (size.Width <= 0 || size.Height <= 0) return;
 
 		var camera = Camera;
@@ -196,8 +223,8 @@ public sealed class GameWindow : IGameWindow, IDisposable
 		{
 			Rotation = Angle.FromRadians(camera.Rotation),
 			Viewport = new FloatRect(
-				new Vector2f((float)_viewport.X / size.Width, (float)_viewport.Y / size.Height),
-				new Vector2f((float)_viewport.Width / size.Width, (float)_viewport.Height / size.Height)),
+				new Vector2f((float)viewport.X / size.Width, (float)viewport.Y / size.Height),
+				new Vector2f((float)viewport.Width / size.Width, (float)viewport.Height / size.Height)),
 		});
 	}
 }

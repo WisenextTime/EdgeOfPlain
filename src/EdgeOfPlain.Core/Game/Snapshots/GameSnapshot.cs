@@ -17,7 +17,8 @@ namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
-	private const int FormatVersion = 1;
+	public const int DefaultMaxExpandedBytes = 64 * 1024 * 1024;
+	private const int FormatVersion = 2;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
 
@@ -49,11 +50,13 @@ public sealed class GameSnapshot
 	public static Task<GameSnapshot> DecodeAsync(
 		byte[] bytes,
 		GameContent content,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default,
+		int maxExpandedBytes = DefaultMaxExpandedBytes)
 	{
 		ArgumentNullException.ThrowIfNull(bytes);
 		ArgumentNullException.ThrowIfNull(content);
-		return Task.Run(() => Decode(bytes, content.Schema, cancellationToken), cancellationToken);
+		ArgumentOutOfRangeException.ThrowIfLessThan(maxExpandedBytes, 1);
+		return Task.Run(() => Decode(bytes, content.Schema, maxExpandedBytes, cancellationToken), cancellationToken);
 	}
 
 	public void Apply(GameCore core)
@@ -62,7 +65,6 @@ public sealed class GameSnapshot
 		if (!core.IsPaused) throw new InvalidOperationException("Pause the game before applying a snapshot.");
 		if (core.Resources.HasPendingChanges)
 			throw new InvalidOperationException("Apply queued resource changes before applying a snapshot.");
-		var types = ComponentRegistry.TypeToComponentType.Keys.ToDictionary(ComponentSnapshotCodec.Signature);
 		var prepared = new List<GameWorld>();
 		try
 		{
@@ -73,7 +75,8 @@ public sealed class GameSnapshot
 				prepared.Add(world);
 				var entities = new Entity[state.Entities.Length];
 				var units = new Dictionary<UnitId, Entity>();
-				for (var i = entities.Length - 1; i >= 0; i--)
+				var seenSimulationIds = new HashSet<long>();
+				for (var i = 0; i < entities.Length; i++)
 				{
 					var saved = state.Entities[i];
 					var components = new object[saved.Components.Length];
@@ -82,10 +85,17 @@ public sealed class GameSnapshot
 					for (var j = 0; j < components.Length; j++)
 					{
 						var component = saved.Components[j];
-						if (!types.TryGetValue(component.Type, out var type) || !seen.Add(type))
+						if (!core.Content.Components.TryGetBySignature(component.Type, out var type, out var componentType, out var codec) ||
+						    !seen.Add(type))
 							throw new InvalidDataException($"Unknown or duplicate component '{component.Type}'.");
-						components[j] = ComponentSnapshotCodec.For(type).Decode(component.Bytes);
-						signature[j] = ComponentRegistry.TypeToComponentType[type];
+						var decoded = codec.Decode(component.Bytes);
+						if (decoded is Components.SimulationIdComponent simId && simId.Id != 0)
+						{
+							if (simId.Id < 1 || simId.Id > state.LastSimulationId || !seenSimulationIds.Add(simId.Id))
+								throw new InvalidDataException("Invalid simulation identity.");
+						}
+						components[j] = decoded;
+						signature[j] = componentType;
 					}
 					var entity = world.World.Create(new Signature(signature));
 					entities[i] = entity;
@@ -98,7 +108,7 @@ public sealed class GameSnapshot
 					}
 				}
 				world.Units.Restore(units, state.LastUnitId);
-				world.RestoreSimulationState(state.Tick);
+				world.RestoreSimulationState(state.Tick, state.LastSimulationId);
 
 				var participants = CollectParticipants(world)
 					.ToDictionary(p => p.SectionId, StringComparer.Ordinal);
@@ -134,18 +144,39 @@ public sealed class GameSnapshot
 		var description = new QueryDescription();
 		var entities = new Entity[world.World.CountEntities(in description)];
 		world.World.GetEntities(in description, entities);
-		var indices = new Dictionary<EntityHandle, int>();
-		var saved = new EntityState[entities.Length];
+		var captured = new CapturedEntity[entities.Length];
 		for (var i = 0; i < entities.Length; i++)
 		{
-			indices.Add(new EntityHandle(entities[i]), i);
-			world.Units.TryGet(entities[i], out var id);
-			var components = world.World.GetAllComponents(entities[i])
-				.Select(component => component ?? throw new InvalidDataException("Null snapshot component."))
+			var entity = entities[i];
+			world.Units.TryGet(entity, out var id);
+			long simulationId = 0;
+			var components = world.World.GetAllComponents(entity)
 				.Select(component =>
-					new ComponentState(ComponentSnapshotCodec.Signature(component.GetType()),
-						ComponentSnapshotCodec.For(component.GetType()).Encode(component))).ToArray();
-			saved[i] = new EntityState(id.Value, components);
+				{
+					if (component is null) throw new InvalidDataException("Null snapshot component.");
+					if (component is Components.SimulationIdComponent sim)
+						simulationId = sim.Id;
+					return new ComponentState(ComponentSnapshotCodec.Signature(component.GetType()),
+						world.Content.Components.GetOrCreateCodecForCapture(component.GetType()).Encode(component));
+				})
+				.OrderBy(component => component.Type, StringComparer.Ordinal)
+				.ToArray();
+			var stableId = id.Value != UnitId.None
+				? StableEntityId.FromUnit(id)
+				: simulationId > 0
+					? StableEntityId.FromSimulation(simulationId)
+					: StableEntityId.None;
+			captured[i] = new CapturedEntity(entity, stableId, new EntityState(id.Value, components));
+		}
+
+		Array.Sort(captured, CompareCapturedEntities);
+
+		var indices = new Dictionary<EntityHandle, int>(captured.Length);
+		var saved = new EntityState[captured.Length];
+		for (var i = 0; i < captured.Length; i++)
+		{
+			indices.Add(new EntityHandle(captured[i].Entity), i);
+			saved[i] = captured[i].State;
 		}
 
 		var participants = CollectParticipants(world);
@@ -162,7 +193,37 @@ public sealed class GameSnapshot
 		}
 
 		return new WorldState(world.Key.Value, world.Map.Export(), world.Map.ChunkSize, world.Units.LastIssuedId,
-			world.Tick, saved, sections);
+			world.LastSimulationId, world.Tick, saved, sections);
+	}
+
+	private static int CompareCapturedEntities(CapturedEntity left, CapturedEntity right)
+	{
+		var leftKind = left.StableId.IsValid ? left.StableId.Kind : byte.MaxValue;
+		var rightKind = right.StableId.IsValid ? right.StableId.Kind : byte.MaxValue;
+		var kindCompare = leftKind.CompareTo(rightKind);
+		if (kindCompare != 0) return kindCompare;
+
+		if (left.StableId.IsValid)
+		{
+			var valueCompare = left.StableId.Value.CompareTo(right.StableId.Value);
+			if (valueCompare != 0) return valueCompare;
+		}
+
+		var leftComponents = left.State.Components;
+		var rightComponents = right.State.Components;
+		var countCompare = leftComponents.Length.CompareTo(rightComponents.Length);
+		if (countCompare != 0) return countCompare;
+
+		for (var i = 0; i < leftComponents.Length; i++)
+		{
+			var typeCompare = string.Compare(leftComponents[i].Type, rightComponents[i].Type, StringComparison.Ordinal);
+			if (typeCompare != 0) return typeCompare;
+
+			var bytesCompare = leftComponents[i].Bytes.AsSpan().SequenceCompareTo(rightComponents[i].Bytes);
+			if (bytesCompare != 0) return bytesCompare;
+		}
+
+		return 0;
 	}
 
 	private static List<IWorldSnapshotParticipant> CollectParticipants(GameWorld world)
@@ -206,6 +267,7 @@ public sealed class GameSnapshot
 			writer.Write(TomlSerializer.Serialize(world.Map, schema.Options));
 			writer.Write(world.ChunkSize);
 			writer.Write(world.LastUnitId);
+			writer.Write(world.LastSimulationId);
 			writer.Write(world.Tick);
 			writer.Write(world.Entities.Length);
 			foreach (var entity in world.Entities)
@@ -248,16 +310,20 @@ public sealed class GameSnapshot
 		return output.ToArray();
 	}
 
-	private static GameSnapshot Decode(byte[] bytes, SchemaRegistry schema, CancellationToken cancellationToken)
+	private static GameSnapshot Decode(byte[] bytes, SchemaRegistry schema, int maxExpandedBytes, CancellationToken cancellationToken)
 	{
 		using var input = new MemoryStream(bytes, false);
 		using var deflate = new DeflateStream(input, CompressionMode.Decompress);
 		using var expanded = new MemoryStream();
 		var buffer = new byte[81920];
 		int read;
+		long totalRead = 0;
 		while ((read = deflate.Read(buffer)) != 0)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
+			totalRead += read;
+			if (totalRead > maxExpandedBytes)
+				throw new InvalidDataException("Snapshot exceeds maximum expanded size.");
 			expanded.Write(buffer, 0, read);
 		}
 		expanded.Position = 0;
@@ -273,7 +339,8 @@ public sealed class GameSnapshot
 			var map = TomlSerializer.Deserialize<Map>(reader.ReadString(), schema.Options);
 			var chunkSize = reader.ReadInt32();
 			var lastUnitId = reader.ReadInt32();
-			if (chunkSize <= 0 || lastUnitId < 0) throw new InvalidDataException("Invalid world state.");
+			var lastSimulationId = reader.ReadInt64();
+			if (chunkSize <= 0 || lastUnitId < 0 || lastSimulationId < 0) throw new InvalidDataException("Invalid world state.");
 			var tick = reader.ReadInt64();
 			if (tick < 0) throw new InvalidDataException("Invalid world tick.");
 			var entities = new EntityState[ReadCount(reader, 2 * sizeof(int))];
@@ -301,7 +368,7 @@ public sealed class GameSnapshot
 				var data = reader.ReadBytes(ReadCount(reader, sizeof(byte)));
 				sections[j] = new SectionState(sectionId, data);
 			}
-			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, tick, entities, sections);
+			worlds[i] = new WorldState(key, map, chunkSize, lastUnitId, lastSimulationId, tick, entities, sections);
 		}
 		var players = new PlayerEntry[ReadCount(reader, 2 * sizeof(int))];
 		var previousPlayerId = int.MinValue;
@@ -333,8 +400,9 @@ public sealed class GameSnapshot
 
 	private sealed record ComponentState(string Type, byte[] Bytes);
 	private sealed record EntityState(int UnitId, ComponentState[] Components);
+	private readonly record struct CapturedEntity(Entity Entity, StableEntityId StableId, EntityState State);
 	private sealed record SectionState(string SectionId, byte[] Bytes);
 	private sealed record PlayerEntry(int PlayerId, byte[] Data);
-	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, long Tick,
+	private sealed record WorldState(int Key, Map Map, int ChunkSize, int LastUnitId, long LastSimulationId, long Tick,
 		EntityState[] Entities, SectionState[] Sections);
 }

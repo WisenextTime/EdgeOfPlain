@@ -13,7 +13,6 @@ public sealed class TriggerDef
 
 	public bool Enabled { get; set; } = true;
 
-	[TomlConverter(typeof(TriggerModeConverter))]
 	public TriggerMode Mode { get; set; } = TriggerMode.Repeatable;
 
 	public List<TriggerEventDef> Events { get; set; } = [];
@@ -65,19 +64,21 @@ public abstract class TriggerConditionDef;
 [TomlPolymorphic]
 public abstract class TriggerActionDef;
 
-public sealed class TriggerModeConverter : TomlConverter<TriggerMode>
+public sealed class TriggerModeConverter(LocalizationStore? localization = null) : TomlConverter<TriggerMode>
 {
+	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
+
 	public override TriggerMode Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(LocalizationStore.DefaultFallback.GetMessage("error-trigger-mode-not-string"));
+			throw reader.CreateException(_localization.GetMessage("error-trigger-mode-not-string"));
 
 		return reader.GetString() switch
 		{
 			"repeatable" => TriggerMode.Repeatable,
 			"once" => TriggerMode.Once,
 			var value => throw reader.CreateException(
-				LocalizationStore.DefaultFallback.GetMessage("error-trigger-mode-unknown", ("value", value))),
+				_localization.GetMessage("error-trigger-mode-unknown", ("value", value))),
 		};
 	}
 

@@ -9,6 +9,8 @@ public enum ModLoadPhase
 	Commit,
 }
 
+public sealed record ModLoadIssue(string? ModId, ModLoadPhase Phase, string? Path, string Message);
+
 public sealed class ModLoadException(
 	string? modId,
 	ModLoadPhase phase,

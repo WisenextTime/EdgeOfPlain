@@ -17,13 +17,15 @@ public enum TriggerComparison
 	LessOrEqual,
 }
 
-public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison>
+public sealed class TriggerComparisonConverter(LocalizationStore? localization = null) : TomlConverter<TriggerComparison>
 {
+	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
+
 	public override TriggerComparison Read(TomlReader reader)
 	{
 		if (reader.TokenType != TomlTokenType.String)
 			throw reader.CreateException(
-				BaseAssets.GetFallbackMessage(LocalizationStore.DefaultFallback.Language, "error-trigger-comparison-not-string"));
+				BaseAssets.GetFallbackMessage(_localization.Language, "error-trigger-comparison-not-string"));
 
 		return reader.GetString() switch
 		{
@@ -35,7 +37,7 @@ public sealed class TriggerComparisonConverter : TomlConverter<TriggerComparison
 			"<=" => TriggerComparison.LessOrEqual,
 			var value => throw reader.CreateException(
 				BaseAssets.GetFallbackMessage(
-					LocalizationStore.DefaultFallback.Language,
+					_localization.Language,
 					"error-trigger-comparison-unknown",
 					("value", value))),
 		};
@@ -63,11 +65,9 @@ public sealed class VariableCompareConditionDef : TriggerConditionDef
 	[MapReference(MapReferenceKind.Variable)]
 	public string Variable { get; set; } = string.Empty;
 
-	[TomlConverter(typeof(TriggerComparisonConverter))]
 	public TriggerComparison Operator { get; set; } = TriggerComparison.Equal;
 
 	[TomlRequired]
-	[TomlConverter(typeof(TriggerValueConverter))]
 	public TriggerValue Value { get; set; }
 }
 

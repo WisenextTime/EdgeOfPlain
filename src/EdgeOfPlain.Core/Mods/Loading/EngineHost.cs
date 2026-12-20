@@ -28,9 +28,13 @@ public sealed class EngineHostOptions
 
 	public IReadOnlyList<Mod> BuiltInMods { get; init; } = [];
 
+	public IReadOnlyCollection<string>? SharedAssemblies { get; init; }
+
 	public string? PrimaryModId { get; init; } = ModFileSystem.BaseNamespace;
 
 	public bool LoadModPackages { get; init; } = true;
+
+	public bool StrictModLoading { get; init; } = true;
 
 	public IReadOnlyCollection<string>? SkippedModIds { get; init; }
 
@@ -56,6 +60,7 @@ public sealed class EngineSession : IDisposable
 	private readonly List<ModPackage> _packages;
 	private readonly List<ModAssemblyLoadContext> _contexts;
 	private readonly ModAssemblyRegistry _assemblyProviders;
+	private readonly IReadOnlyList<ModLoadIssue> _loadIssues;
 	private bool _disposed;
 
 	internal EngineSession(
@@ -68,7 +73,8 @@ public sealed class EngineSession : IDisposable
 		IReadOnlyList<Mod> loadedMods,
 		List<ModPackage> packages,
 		List<ModAssemblyLoadContext> contexts,
-		ModAssemblyRegistry assemblyProviders)
+		ModAssemblyRegistry assemblyProviders,
+		IReadOnlyList<ModLoadIssue> loadIssues)
 	{
 		Files = files;
 		MountedAssets = mountedAssets;
@@ -80,6 +86,7 @@ public sealed class EngineSession : IDisposable
 		_packages = packages;
 		_contexts = contexts;
 		_assemblyProviders = assemblyProviders;
+		_loadIssues = loadIssues;
 	}
 
 	public FileMountTable Files { get; }
@@ -98,8 +105,17 @@ public sealed class EngineSession : IDisposable
 
 	public IReadOnlyList<ModPackage> Packages => _packages;
 
+	public IReadOnlyList<ModLoadIssue> LoadIssues => _loadIssues;
+
 	public string? ModChecksum => Content.ModChecksum;
 
+	/// <summary>
+	/// Releases session resources, mounted mod archives, and mod assembly load contexts.
+	/// Note: collectible mod contexts are reclaimed by the GC when they do not register custom ECS component
+	/// structs into Arch's process-global <c>ArrayRegistry</c>/<c>ComponentRegistry</c>. Once a mod registers
+	/// custom ECS components with Arch, Arch retains those types for the process lifetime, so disposal
+	/// guarantees logical session isolation and reference cleanup rather than memory reclamation of that ALC.
+	/// </summary>
 	public void Dispose()
 	{
 		if (_disposed) return;
@@ -138,6 +154,9 @@ public static class EngineHost
 		var assemblyProviders = new ModAssemblyRegistry();
 		var contextsById = new Dictionary<string, ModAssemblyLoadContext>(StringComparer.Ordinal);
 		var discovered = new List<(Mod Mod, ModPackage Package)>();
+		var loadIssues = new List<ModLoadIssue>();
+
+		var sharedAssemblies = BuildSharedAssemblies(options);
 
 		try
 		{
@@ -166,7 +185,7 @@ public static class EngineHost
 
 			if (options.LoadModPackages)
 				DiscoverPackages(options, files, content.Schema, content.Localization, registry, packages, contexts,
-					contextsById, assemblyProviders, discovered);
+					contextsById, assemblyProviders, discovered, loadIssues, sharedAssemblies);
 
 			options.Progress?.Invoke($"Loading all {packages.Count} modpacks…");
 
@@ -183,7 +202,8 @@ public static class EngineHost
 
 			BundlersLoader.Register(resources, files, content.Localization);
 			options.ConfigureResourcePipeline?.Invoke(resources, files, assets, content.Localization);
-			resources.LoadAll(loadedMods, options.AdditionalNamespaces?.Keys, options.GameVersion);
+			resources.LoadAll(loadedMods, options.AdditionalNamespaces?.Keys, options.GameVersion,
+				options.StrictModLoading, loadIssues);
 			content.Localization.LoadAll();
 
 			if (options.SealContent)
@@ -205,7 +225,7 @@ public static class EngineHost
 
 			return new EngineSession(
 				files, mountedAssets, assets, content, registry, resources,
-				loadedMods, packages, contexts, assemblyProviders);
+				loadedMods, packages, contexts, assemblyProviders, loadIssues.AsReadOnly());
 		}
 		catch
 		{
@@ -230,7 +250,9 @@ public static class EngineHost
 		List<ModAssemblyLoadContext> contexts,
 		Dictionary<string, ModAssemblyLoadContext> contextsById,
 		ModAssemblyRegistry assemblyProviders,
-		List<(Mod Mod, ModPackage Package)> discovered)
+		List<(Mod Mod, ModPackage Package)> discovered,
+		List<ModLoadIssue> loadIssues,
+		IReadOnlySet<string> sharedAssemblies)
 	{
 		if (!files.TryGetMounted(FileMountTable.Mods, out _))
 		{
@@ -257,64 +279,82 @@ public static class EngineHost
 			.ToArray();
 
 		var opened = new List<(ModPackage Package, ModInfo Info)>(archives.Length);
+		var transferred = new HashSet<ModPackage>(ReferenceEqualityComparer.Instance);
 		var cacheRoot = FileMountTable.Data / "Cache";
 
-		foreach (var archive in archives)
+		try
 		{
-			(ModPackage Package, ModInfo Info) entry;
-			try
+			foreach (var archive in archives)
 			{
-				entry = OpenPackage(fileSystem, archive, schema, localization);
-			}
-			catch (Exception e) when (e is not ModLoadException)
-			{
-				var message = localization.GetMessage("error-mod-open-package-failed",
-					("path", archive.FullName), ("error", e.Message));
-				LogUtils.Logger(typeof(EngineHost)).LogError("{Error}\n{Exception}", message, e.ToString());
-				throw new ModLoadException(null, ModLoadPhase.Discovery, archive.FullName, message, e);
+				(ModPackage Package, ModInfo Info) entry;
+				try
+				{
+					entry = OpenPackage(fileSystem, archive, schema, localization);
+				}
+				catch (Exception e) when (e is not ModLoadException)
+				{
+					var message = localization.GetMessage("error-mod-open-package-failed",
+						("path", archive.FullName), ("error", e.Message));
+					LogUtils.Logger(typeof(EngineHost)).LogError("{Error}\n{Exception}", message, e.ToString());
+					throw new ModLoadException(null, ModLoadPhase.Discovery, archive.FullName, message, e);
+				}
+
+				if (skipped.Contains(entry.Info.Id))
+				{
+					LogUtils.Logger(typeof(EngineHost)).LogInformation(
+						"Mod package '{PackageModId}' is skipped by the command line.", entry.Info.Id);
+					entry.Package.Dispose();
+					continue;
+				}
+
+				opened.Add(entry);
 			}
 
-			if (skipped.Contains(entry.Info.Id))
+			foreach (var entry in ModLoadOrder.OrderInfos(opened, static item => item.Info, localization))
 			{
-				LogUtils.Logger(typeof(EngineHost)).LogInformation(
-					"Mod package '{PackageModId}' is skipped by the command line.", entry.Info.Id);
-				entry.Package.Dispose();
-				continue;
+				var contextCount = contexts.Count;
+				try
+				{
+					var mods = CreateEntryPoints(
+						fileSystem, cacheRoot, entry.Package, entry.Info, localization,
+						contexts, contextsById, assemblyProviders, out var context,
+						options.StrictModLoading, loadIssues, sharedAssemblies);
+					RegisterMods(registry, discovered, entry.Package, mods, entry.Info);
+					if (context is not null) contextsById[context.ModId] = context;
+					packages.Add(entry.Package);
+					transferred.Add(entry.Package);
+
+					LogUtils.Logger(typeof(EngineHost)).LogInformation(
+						"Mod package '{FileName}' loaded as '{ModId}'.",
+						Path.GetFileName(entry.Package.ZipPath), entry.Info.Id);
+				}
+				catch (ModLoadException)
+				{
+					DiscardContexts(contexts, contextsById, assemblyProviders, contextCount);
+					throw;
+				}
+				catch (Exception e)
+				{
+					DiscardContexts(contexts, contextsById, assemblyProviders, contextCount);
+					var message = localization.GetMessage("error-mod-load-package-failed",
+						("file", Path.GetFileName(entry.Package.ZipPath)), ("mod", entry.Info.Id),
+						("error", e.Message));
+					LogUtils.Logger(typeof(EngineHost)).LogError("{Error}\n{Exception}", message, e.ToString());
+					throw new ModLoadException(entry.Info.Id, ModLoadPhase.Discovery, entry.Package.ZipPath, message, e);
+				}
 			}
 
-			opened.Add(entry);
+			LogUtils.Logger(typeof(EngineHost)).LogInformation(
+				"Discovered {Count} mod package(s).", packages.Count);
 		}
-
-		foreach (var entry in ModLoadOrder.OrderInfos(opened, static item => item.Info, localization))
+		finally
 		{
-			var contextCount = contexts.Count;
-			try
+			foreach (var entry in opened)
 			{
-				var mods = CreateEntryPoints(
-					fileSystem, cacheRoot, entry.Package, entry.Info, localization,
-					contexts, contextsById, assemblyProviders, out var context);
-				RegisterMods(registry, discovered, entry.Package, mods, entry.Info);
-				if (context is not null) contextsById[context.ModId] = context;
-				packages.Add(entry.Package);
-
-				LogUtils.Logger(typeof(EngineHost)).LogInformation(
-					"Mod package '{FileName}' loaded as '{ModId}'.",
-					Path.GetFileName(entry.Package.ZipPath), entry.Info.Id);
-			}
-			catch (Exception e) when (e is not ModLoadException)
-			{
-				DiscardContexts(contexts, contextsById, assemblyProviders, contextCount);
-				entry.Package.Dispose();
-				var message = localization.GetMessage("error-mod-load-package-failed",
-					("file", Path.GetFileName(entry.Package.ZipPath)), ("mod", entry.Info.Id),
-					("error", e.Message));
-				LogUtils.Logger(typeof(EngineHost)).LogError("{Error}\n{Exception}", message, e.ToString());
-				throw new ModLoadException(entry.Info.Id, ModLoadPhase.Discovery, entry.Package.ZipPath, message, e);
+				if (!transferred.Contains(entry.Package))
+					entry.Package.Dispose();
 			}
 		}
-
-		LogUtils.Logger(typeof(EngineHost)).LogInformation(
-			"Discovered {Count} mod package(s).", packages.Count);
 	}
 
 	private static (ModPackage Package, ModInfo Info) OpenPackage(
@@ -353,7 +393,10 @@ public static class EngineHost
 		List<ModAssemblyLoadContext> contexts,
 		Dictionary<string, ModAssemblyLoadContext> contextsById,
 		ModAssemblyRegistry assemblyProviders,
-		out ModAssemblyLoadContext? context)
+		out ModAssemblyLoadContext? context,
+		bool strict,
+		List<ModLoadIssue> loadIssues,
+		IReadOnlySet<string> sharedAssemblies)
 	{
 		context = null;
 
@@ -372,7 +415,7 @@ public static class EngineHost
 
 		var mods = ModEntryPoints.Create(
 			package.ModId, directory, providers, assemblyProviders, contexts,
-			out var hasManagedAssemblies, out context, localization);
+			out var hasManagedAssemblies, out context, localization, strict, loadIssues, sharedAssemblies);
 
 		if (hasManagedAssemblies && mods.Count == 0)
 			throw new InvalidDataException(
@@ -418,6 +461,26 @@ public static class EngineHost
 			.ToHashSet();
 
 		return [.. loadedMods.Where(mod => !assetOnly.Contains(mod))];
+	}
+
+	private static HashSet<string> BuildSharedAssemblies(EngineHostOptions options)
+	{
+		var shared = new HashSet<string>(ModAssemblyLoadContext.DefaultCoreSharedAssemblies, StringComparer.OrdinalIgnoreCase);
+		if (options.SharedAssemblies is not null)
+		{
+			foreach (var name in options.SharedAssemblies)
+			{
+				if (!string.IsNullOrWhiteSpace(name)) shared.Add(name);
+			}
+		}
+
+		foreach (var mod in options.BuiltInMods)
+		{
+			var name = mod.GetType().Assembly.GetName().Name;
+			if (!string.IsNullOrWhiteSpace(name)) shared.Add(name);
+		}
+
+		return shared;
 	}
 
 	private static void DiscardContexts(

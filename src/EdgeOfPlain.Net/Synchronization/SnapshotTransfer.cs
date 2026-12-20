@@ -36,8 +36,16 @@ internal sealed class SnapshotTransmission(long id, byte[] bytes, byte[] hash)
 {
 	private int _offset;
 
-	public static SnapshotTransmission Create(long id, byte[] bytes)
-		=> new(id, bytes, SHA256.HashData(bytes));
+	public static SnapshotTransmission Create(
+		long id,
+		byte[] bytes,
+		int maxSnapshotBytes = BattleRoomOptions.DefaultMaxSnapshotBytes)
+	{
+		ArgumentNullException.ThrowIfNull(bytes);
+		ArgumentOutOfRangeException.ThrowIfLessThan(maxSnapshotBytes, 1);
+		TurnProtocol.Require(bytes.Length > 0 && bytes.Length <= maxSnapshotBytes);
+		return new(id, bytes, SHA256.HashData(bytes));
+	}
 
 	public NetDataWriter Begin()
 	{
@@ -66,16 +74,20 @@ internal sealed class SnapshotReception
 {
 	private readonly byte[] _bytes;
 	private readonly byte[] _hash;
+	private readonly int _maxChunks;
 	private int _received;
+	private int _chunksReceived;
 
-	public SnapshotReception(NetDataReader reader)
+	public SnapshotReception(NetDataReader reader, int maxSnapshotBytes = BattleRoomOptions.DefaultMaxSnapshotBytes)
 	{
+		ArgumentOutOfRangeException.ThrowIfLessThan(maxSnapshotBytes, 1);
 		TurnProtocol.Require(reader.AvailableBytes == sizeof(int) + SHA256.HashSizeInBytes);
 		var length = reader.GetInt();
-		TurnProtocol.Require(length > 0);
+		TurnProtocol.Require(length > 0 && length <= maxSnapshotBytes);
 		_hash = new byte[SHA256.HashSizeInBytes];
 		reader.GetBytes(_hash, 0, _hash.Length);
 		_bytes = new byte[length];
+		_maxChunks = (int)(((long)length + SynchronizationProtocol.ChunkBytes - 1) / SynchronizationProtocol.ChunkBytes);
 	}
 
 	public bool Append(NetDataReader reader)
@@ -85,8 +97,10 @@ internal sealed class SnapshotReception
 		var chunk = TurnProtocol.ReadPayload(reader, SynchronizationProtocol.ChunkBytes);
 		TurnProtocol.RequireEnd(reader);
 		TurnProtocol.Require(offset == _received && chunk.Length > 0 && chunk.Length <= _bytes.Length - _received);
+		TurnProtocol.Require(_chunksReceived < _maxChunks);
 		chunk.CopyTo(_bytes, _received);
 		_received += chunk.Length;
+		_chunksReceived++;
 		return _received == _bytes.Length;
 	}
 

@@ -25,6 +25,7 @@ public sealed class TurretsTraitBinder : ITraitBinder<TurretsTrait>
 		EntityBlueprintBuilder.RegisterComponent<PierceComponent>();
 		EntityBlueprintBuilder.RegisterComponent<AreaDamageComponent>();
 		EntityBlueprintBuilder.RegisterComponent<BeamEffectComponent>();
+		EntityBlueprintBuilder.RegisterComponent<SimulationIdComponent>();
 	}
 
 	public TurretsTraitBinder(ProjectileCatalog projectiles)
@@ -81,6 +82,7 @@ public sealed class TurretsTraitBinder : ITraitBinder<TurretsTrait>
 			var worldRotation = AngleExtension.Normalize(parentTransform.Rotation + localRotation);
 
 			var turretEntity = world.Create(
+				new SimulationIdComponent(gameWorld.AllocateSimulationId()),
 				new TransformComponent
 				{
 					Position = worldPosition,

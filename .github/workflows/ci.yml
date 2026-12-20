@@ -64,4 +64,8 @@ jobs:
         run: dotnet test src/EdgeOfPlain.Client.Tests/EdgeOfPlain.Client.Tests.csproj --configuration Release --no-build --no-restore
 
       - name: Test (map editor)
+        env:
+          # Platform boundary: CI currently verifies on windows-latest where CSFML binaries
+          # and the Avalonia desktop smoke test can run without extra OS display packages.
+          EOP_RUN_UI_SMOKE: "1"
         run: dotnet test tools/mapEditor.Tests/EdgeOfPlain.MapEditor.Tests.csproj --configuration Release --no-build --no-restore

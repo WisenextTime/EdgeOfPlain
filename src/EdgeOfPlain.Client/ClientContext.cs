@@ -14,13 +14,14 @@ namespace EdgeOfPlain.Client;
 
 public sealed class ClientContext : IDisposable
 {
+	private IDisposable? _logScope;
 	private bool _disposed;
 
 	public ClientContext(
 		IGameWindow window,
 		UiFonts fonts,
 		IRenderTarget renderTarget,
-		UiSurface? ui = null,
+		IUiSurface ui,
 		IRenderTarget? screenTarget = null,
 		EventBus? events = null,
 		ClientAssetCatalog? assets = null,
@@ -31,7 +32,7 @@ public sealed class ClientContext : IDisposable
 		Fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
 		RenderTarget = renderTarget ?? throw new ArgumentNullException(nameof(renderTarget));
 		ScreenTarget = screenTarget ?? renderTarget;
-		Ui = ui!;
+		Ui = ui ?? throw new ArgumentNullException(nameof(ui));
 		WorldCamera = new Camera2DState(window.Camera);
 		Events = events ?? new EventBus();
 		Assets = assets ?? new ClientAssetCatalog();
@@ -52,7 +53,7 @@ public sealed class ClientContext : IDisposable
 
 	public IRenderTarget ScreenTarget { get; }
 
-	public UiSurface Ui { get; }
+	public IUiSurface Ui { get; }
 
 	public Camera2DState WorldCamera { get; }
 
@@ -71,9 +72,19 @@ public sealed class ClientContext : IDisposable
 	public EngineSession RequiredSession => Session
 		?? throw new InvalidOperationException("Engine session has not been attached to ClientContext yet.");
 
+	internal void AttachLogScope(IDisposable logScope)
+	{
+		ArgumentNullException.ThrowIfNull(logScope);
+		if (!ReferenceEquals(_logScope, logScope))
+			_logScope?.Dispose();
+		_logScope = logScope;
+	}
+
 	public void AttachSession(EngineSession session)
 	{
 		ArgumentNullException.ThrowIfNull(session);
+		if (Session is not null && !ReferenceEquals(Session, session))
+			Session.Dispose();
 		Session = session;
 		Assets.AttachReader(session.Assets);
 	}
@@ -84,6 +95,8 @@ public sealed class ClientContext : IDisposable
 	{
 		if (_disposed) return;
 		_disposed = true;
+		_logScope?.Dispose();
+		_logScope = null;
 		Assets.Dispose();
 		Session?.Dispose();
 		Session = null;

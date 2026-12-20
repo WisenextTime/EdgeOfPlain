@@ -11,14 +11,19 @@ using Microsoft.Extensions.Logging;
 
 namespace EdgeOfPlain.Core.Mods.Loading;
 
+/// <summary>
+/// Collectible <see cref="AssemblyLoadContext"/> for managed mod assemblies.
+/// Note: contexts are reclaimed by the GC when they do not register custom ECS component
+/// structs into Arch's process-global <c>ArrayRegistry</c>/<c>ComponentRegistry</c>. Once a mod
+/// registers custom ECS components with Arch, Arch retains those types for the process lifetime,
+/// so unloading guarantees logical session isolation rather than memory reclamation of that ALC.
+/// </summary>
 internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 {
-	private static readonly IReadOnlySet<string> _sharedAssemblies =
+	internal static readonly IReadOnlySet<string> DefaultCoreSharedAssemblies =
 		new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"EdgeOfPlain.Core",
-			"EdgeOfPlain.Content.Base",
-			"EdgeOfPlain.Net",
 			"FixedMathSharp",
 			"Zio",
 			"Tomlyn",
@@ -31,6 +36,8 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 	private static HashSet<string>? _resolving;
 
 	private readonly Lock _gate = new();
+	private readonly IReadOnlySet<string> _sharedAssemblies;
+	private readonly LocalizationStore _localization;
 	private readonly List<AssemblyDependencyResolver> _resolvers = [];
 	private readonly Dictionary<string, string> _ownAssemblies = new(StringComparer.OrdinalIgnoreCase);
 	private readonly List<ModAssemblyLoadContext> _providers = [];
@@ -41,12 +48,16 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 		string modId,
 		string directory,
 		IReadOnlyList<string> mainAssemblies,
-		ModAssemblyRegistry registry)
+		ModAssemblyRegistry registry,
+		IReadOnlySet<string>? sharedAssemblies = null,
+		LocalizationStore? localization = null)
 		: base(modId, true)
 	{
 		ModId = modId;
 		_directory = directory;
 		_registry = registry;
+		_sharedAssemblies = sharedAssemblies ?? DefaultCoreSharedAssemblies;
+		_localization = localization ?? LocalizationStore.DefaultFallback;
 
 		foreach (var assembly in mainAssemblies)
 		{
@@ -64,7 +75,7 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 
 	public IReadOnlyList<ModAssemblyLoadContext> Providers => _providers;
 
-	public static bool IsShared(string assemblyName) => _sharedAssemblies.Contains(assemblyName);
+	public bool IsShared(string assemblyName) => _sharedAssemblies.Contains(assemblyName);
 
 	public bool TryGetOwnPath(string assemblyName, out string path) => _ownAssemblies.TryGetValue(assemblyName, out path!);
 
@@ -143,7 +154,7 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 				if (File.Exists(path)) return LoadFromPath(path);
 
 				LogUtils.Logger(typeof(ModAssemblyLoadContext)).LogError(
-					"{Error}", LocalizationStore.DefaultFallback.GetMessage("error-mod-dependency-file-missing",
+					"{Error}", _localization.GetMessage("error-mod-dependency-file-missing",
 						("mod", ModId), ("path", path)));
 			}
 

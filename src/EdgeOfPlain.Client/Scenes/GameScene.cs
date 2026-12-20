@@ -22,6 +22,8 @@ public class GameScene : Scene
 	private SceneContext? _context;
 	private readonly MatchLoop _loop;
 	private MapRenderPipeline? _pipeline;
+	private bool _subscribed;
+	private bool _exited;
 
 	public GameScene(ClientContext client, MatchSession session, bool multiWorld = false)
 	{
@@ -36,17 +38,19 @@ public class GameScene : Scene
 	public override void Enter(SceneContext context)
 	{
 		_context = context;
+		_exited = false;
+		if (!_subscribed)
+		{
+			_session.Client.Synchronized += OnSynchronized;
+			_subscribed = true;
+		}
 	}
 
 	public override void Update(LogicTime time, IInputState input)
 	{
 		_loop.Poll();
 		_loop.Step(time);
-		if (_pipeline is null && _session.GameMap is { } map)
-		{
-			_pipeline = new MapRenderPipeline(map, _client);
-			_client.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
-		}
+		EnsurePipeline();
 	}
 
 	public override void Draw(RenderTime time)
@@ -55,6 +59,40 @@ public class GameScene : Scene
 		{
 			_pipeline.Begin(_client.WorldCamera.Current);
 			_pipeline.End();
+		}
+	}
+
+	public override void Exit()
+	{
+		if (_exited) return;
+		_exited = true;
+
+		if (_subscribed)
+		{
+			_session.Client.Synchronized -= OnSynchronized;
+			_subscribed = false;
+		}
+
+		_pipeline?.Dispose();
+		_pipeline = null;
+		_loop.Dispose();
+		_session.Dispose();
+		_context = null;
+	}
+
+	private void OnSynchronized()
+	{
+		_pipeline?.Dispose();
+		_pipeline = null;
+		EnsurePipeline();
+	}
+
+	private void EnsurePipeline()
+	{
+		if (_pipeline is null && _session.GameMap is { } map)
+		{
+			_pipeline = new MapRenderPipeline(map, _client);
+			_client.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
 		}
 	}
 }

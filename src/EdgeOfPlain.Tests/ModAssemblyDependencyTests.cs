@@ -179,4 +179,75 @@ public sealed class ModAssemblyDependencyTests
 
 		context.Unload();
 	}
+
+	[Fact]
+	public void CollectibleModAssemblyLoadContextIsCollectedAfterUnload()
+	{
+		using var directory = new TempDirectory();
+		var assemblyPath = Path.Combine(directory.Path, "CollectibleProbeMod.dll");
+		EmitEmptyAssembly(assemblyPath, "CollectibleProbeMod");
+
+		var weakRef = LoadAndUnloadProbe(directory.Path, assemblyPath);
+
+		for (var i = 0; i < 15 && weakRef.IsAlive; i++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+		}
+
+		Assert.False(weakRef.IsAlive);
+	}
+
+	[Fact]
+	public void CoreDefaultSharedAssembliesDoNotHardcodeHigherLayerAssemblies()
+	{
+		Assert.Contains("EdgeOfPlain.Core", ModAssemblyLoadContext.DefaultCoreSharedAssemblies);
+		Assert.DoesNotContain("EdgeOfPlain.Content.Base", ModAssemblyLoadContext.DefaultCoreSharedAssemblies);
+		Assert.DoesNotContain("EdgeOfPlain.Net", ModAssemblyLoadContext.DefaultCoreSharedAssemblies);
+
+		using var directory = new TempDirectory();
+		var registry = new ModAssemblyRegistry();
+		var customShared = new System.Collections.Generic.HashSet<string>(
+			ModAssemblyLoadContext.DefaultCoreSharedAssemblies, StringComparer.OrdinalIgnoreCase)
+		{
+			"EdgeOfPlain.Content.Base",
+		};
+		var defaultContext = new ModAssemblyLoadContext("default-shared", directory.Path, [], registry);
+		var customContext = new ModAssemblyLoadContext("custom-shared", directory.Path, [], registry, customShared);
+		try
+		{
+			Assert.False(defaultContext.IsShared("EdgeOfPlain.Content.Base"));
+			Assert.True(customContext.IsShared("EdgeOfPlain.Content.Base"));
+		}
+		finally
+		{
+			defaultContext.Unload();
+			customContext.Unload();
+		}
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	private static WeakReference LoadAndUnloadProbe(string directory, string assemblyPath)
+	{
+		var registry = new ModAssemblyRegistry();
+		var context = new ModAssemblyLoadContext("probe-unload", directory, [assemblyPath], registry);
+		registry.Add(context);
+		var assembly = context.LoadFromAssemblyPath(assemblyPath);
+		Assert.NotNull(assembly.GetType("CollectibleProbeMod.Marker"));
+		registry.Remove(context);
+		context.Unload();
+		return new WeakReference(context, trackResurrection: true);
+	}
+
+	private static void EmitEmptyAssembly(string path, string assemblyName)
+	{
+		var builder = new System.Reflection.Emit.PersistedAssemblyBuilder(
+			new AssemblyName(assemblyName),
+			typeof(object).Assembly);
+		var module = builder.DefineDynamicModule(assemblyName);
+		var type = module.DefineType($"{assemblyName}.Marker", TypeAttributes.Public | TypeAttributes.Class);
+		type.CreateType();
+		builder.Save(path);
+	}
 }

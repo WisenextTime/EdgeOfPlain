@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
@@ -97,5 +98,106 @@ public sealed class GameSnapshotTests
 		world.World.Create(new TransformComponent { Position = Vector2d.One });
 		var after = GameSnapshot.ComputeStateHash(core);
 		Assert.NotEqual(before, after);
+	}
+
+	[Fact]
+	public async Task SnapshotRestorePreservesDeterministicMovementAcrossHolesArchetypesAndOverlaps()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		content.Systems.RegisterFrameSystem(static _ => new MovementSystem());
+		var unitDef = TestBlueprints.Unit("mover", maxVelocity: 60, acceleration: 200, rotationalVelocity: 10, radius: 10);
+		var buildingDef = TestBlueprints.Building("bunker", radius: 16);
+
+		using var source = new GameCore(content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), content));
+
+		// Create an Arch slot hole by spawning and destroying an entity before our active entities.
+		var deleted = sourceWorld.SpawnEntity(unitDef, new TransformComponent { Position = new Vector2d((Fixed64)64, (Fixed64)64) });
+		sourceWorld.DestroyEntity(deleted);
+
+		var overlapPosition = new Vector2d((Fixed64)160, (Fixed64)160);
+		var firstMover = sourceWorld.SpawnEntity(unitDef, new TransformComponent { Position = overlapPosition });
+		var secondMover = sourceWorld.SpawnEntity(unitDef, new TransformComponent { Position = overlapPosition });
+		var thirdMover = sourceWorld.SpawnEntity(unitDef, new TransformComponent { Position = new Vector2d((Fixed64)192, (Fixed64)160) });
+		_ = sourceWorld.SpawnEntity(buildingDef, new TransformComponent { Position = new Vector2d((Fixed64)256, (Fixed64)256) });
+
+		// Ephemeral entity carrying SimulationIdComponent (no UnitId).
+		var simEntity = sourceWorld.World.Create(new SimulationIdComponent(sourceWorld.AllocateSimulationId()),
+			new TransformComponent { Position = new Vector2d((Fixed64)300, (Fixed64)300) });
+		var expectedSimId = sourceWorld.World.Get<SimulationIdComponent>(simEntity).Id;
+
+		var firstUnitId = sourceWorld.Units.Register(firstMover);
+		var secondUnitId = sourceWorld.Units.Register(secondMover);
+		var thirdUnitId = sourceWorld.Units.Register(thirdMover);
+
+		sourceWorld.Pathfinding.ComputePath(new EntityHandle(firstMover), (12, 5), fresh: true);
+		sourceWorld.Pathfinding.ComputePath(new EntityHandle(secondMover), (12, 5), fresh: true);
+		sourceWorld.Pathfinding.ComputePath(new EntityHandle(thirdMover), (12, 5), fresh: true);
+
+		source.Pause();
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, content, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(content);
+		target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), content));
+		target.Pause();
+		snapshot.Apply(target);
+
+		var targetWorld = target.GetWorld(WorldKey.Primary);
+		Assert.Equal(sourceWorld.LastSimulationId, targetWorld.LastSimulationId);
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+
+		source.Resume();
+		target.Resume();
+
+		for (var i = 0; i < 25; i++)
+		{
+			source.Step((Fixed64)0.1);
+			target.Step((Fixed64)0.1);
+		}
+
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+
+		foreach (var unitId in new[] { firstUnitId, secondUnitId, thirdUnitId })
+		{
+			Assert.True(sourceWorld.TryResolve(unitId, out var srcHandle));
+			Assert.True(targetWorld.TryResolve(unitId, out var dstHandle));
+			var srcTransform = sourceWorld.World.Get<TransformComponent>(srcHandle.Value);
+			var dstTransform = targetWorld.World.Get<TransformComponent>(dstHandle.Value);
+			Assert.Equal(srcTransform.Position, dstTransform.Position);
+			Assert.Equal(srcTransform.Rotation, dstTransform.Rotation);
+			var srcVel = sourceWorld.World.Get<VelocityComponent>(srcHandle.Value);
+			var dstVel = targetWorld.World.Get<VelocityComponent>(dstHandle.Value);
+			Assert.Equal(srcVel.Velocity, dstVel.Velocity);
+		}
+
+		// Verify the SimulationIdComponent survived with exact identity and sequence counter.
+		var nextSimId = targetWorld.AllocateSimulationId();
+		Assert.Equal(expectedSimId + 1, nextSimId);
+	}
+
+	[Fact]
+	public async Task SnapshotApplyCannotResolveComponentRegisteredOnlyInAnotherSession()
+	{
+		var sourceContent = GameContent.CreateDefault();
+		sourceContent.Components.Register<SyncValue>();
+		sourceContent.Seal();
+
+		using var source = new GameCore(sourceContent);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(2, 2), sourceContent));
+		sourceWorld.World.Create(new SyncValue { Value = 42 });
+		source.Pause();
+
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+
+		var targetContent = GameContent.CreateDefault();
+		targetContent.Seal();
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, targetContent, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(targetContent);
+		target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(2, 2), targetContent));
+		target.Pause();
+
+		Assert.Throws<System.IO.InvalidDataException>(() => snapshot.Apply(target));
 	}
 }

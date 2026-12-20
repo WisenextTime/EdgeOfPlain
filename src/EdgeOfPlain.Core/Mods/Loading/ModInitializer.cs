@@ -40,16 +40,23 @@ internal static class ModInitializer
 	{
 		var context = new ModContext(mod, content, assets);
 		var registerTypes = mod.RegisterTypes ?? [];
+		var registeredSchemaTypes = new List<Type>(registerTypes.Length);
 
 		try
 		{
-			foreach (var registerType in registerTypes) content.Schema.RegisterType(registerType);
+			foreach (var registerType in registerTypes)
+			{
+				content.Schema.RegisterType(registerType);
+				registeredSchemaTypes.Add(registerType);
+			}
 			mod.Preload();
 			mod.InitMod(context);
 		}
 		catch (Exception e)
 		{
 			context.Return();
+			for (var i = registeredSchemaTypes.Count - 1; i >= 0; i--)
+				content.Schema.TryUnregisterType(registeredSchemaTypes[i]);
 			var message = content.Localization.GetMessage("error-mod-initialize-failed",
 				("mod", mod.ModInfo.Id), ("error", e.Message));
 			LogUtils.Logger(typeof(ModInitializer))

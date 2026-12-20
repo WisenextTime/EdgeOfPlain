@@ -13,7 +13,6 @@ public sealed class SetVariableActionDef : TriggerActionDef
 	public string Variable { get; set; } = string.Empty;
 
 	[TomlRequired]
-	[TomlConverter(typeof(TriggerValueConverter))]
 	public TriggerValue Value { get; set; }
 }
 

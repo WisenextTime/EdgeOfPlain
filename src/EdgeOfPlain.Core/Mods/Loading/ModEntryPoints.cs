@@ -19,7 +19,10 @@ internal static class ModEntryPoints
 		List<ModAssemblyLoadContext> contexts,
 		out bool hasManagedAssemblies,
 		out ModAssemblyLoadContext? context,
-		LocalizationStore? localization = null)
+		LocalizationStore? localization = null,
+		bool strict = true,
+		List<ModLoadIssue>? issues = null,
+		IReadOnlySet<string>? sharedAssemblies = null)
 	{
 		var loc = localization ?? LocalizationStore.DefaultFallback;
 		hasManagedAssemblies = false;
@@ -30,7 +33,7 @@ internal static class ModEntryPoints
 
 		hasManagedAssemblies = true;
 
-		var created = new ModAssemblyLoadContext(modId, directory, assemblies, registry);
+		var created = new ModAssemblyLoadContext(modId, directory, assemblies, registry, sharedAssemblies, loc);
 		context = created;
 		contexts.Add(created);
 
@@ -41,7 +44,7 @@ internal static class ModEntryPoints
 		foreach (var assemblyPath in assemblies)
 		{
 			var name = ReadAssemblyName(assemblyPath);
-			if (name is not null && ModAssemblyLoadContext.IsShared(name))
+			if (name is not null && created.IsShared(name))
 			{
 				LogUtils.Logger(typeof(ModEntryPoints)).LogDebug(
 					"Mod '{ModId}': assembly '{AssemblyName}' is provided by the host and will not be loaded from the mod.",
@@ -66,13 +69,16 @@ internal static class ModEntryPoints
 			}
 			catch(Exception e)
 			{
-				LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-					"{Error}", loc.GetMessage("error-mod-assembly-load-failed",
-						("mod", modId), ("assembly", Path.GetFileName(assemblyPath)), ("error", e.Message)));
+				var message = loc.GetMessage("error-mod-assembly-load-failed",
+					("mod", modId), ("assembly", Path.GetFileName(assemblyPath)), ("error", e.Message));
+				LogUtils.Logger(typeof(ModEntryPoints)).LogError("{Error}", message);
+				if (strict)
+					throw new ModLoadException(modId, ModLoadPhase.Discovery, assemblyPath, message, e);
+				issues?.Add(new ModLoadIssue(modId, ModLoadPhase.Discovery, assemblyPath, message));
 				continue;
 			}
 
-			foreach (var type in GetTypes(assembly, modId, loc))
+			foreach (var type in GetTypes(assembly, modId, assemblyPath, loc, strict, issues))
 			{
 				if (type is not { IsAbstract: false, IsInterface: false }) continue;
 				if (!typeof(Mod).IsAssignableFrom(type)) continue;
@@ -83,9 +89,12 @@ internal static class ModEntryPoints
 				}
 				catch(Exception e)
 				{
-					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"{Error}", loc.GetMessage("error-mod-entrypoint-create-failed",
-							("mod", modId), ("type", type.FullName ?? type.Name), ("error", e.Message)));
+					var message = loc.GetMessage("error-mod-entrypoint-create-failed",
+						("mod", modId), ("type", type.FullName ?? type.Name), ("error", e.Message));
+					LogUtils.Logger(typeof(ModEntryPoints)).LogError("{Error}", message);
+					if (strict)
+						throw new ModLoadException(modId, ModLoadPhase.Discovery, assemblyPath, message, e);
+					issues?.Add(new ModLoadIssue(modId, ModLoadPhase.Discovery, assemblyPath, message));
 				}
 			}
 		}
@@ -189,7 +198,13 @@ internal static class ModEntryPoints
 		}
 	}
 
-	private static IEnumerable<Type> GetTypes(Assembly assembly, string modId, LocalizationStore loc)
+	private static IEnumerable<Type> GetTypes(
+		Assembly assembly,
+		string modId,
+		string assemblyPath,
+		LocalizationStore loc,
+		bool strict,
+		List<ModLoadIssue>? issues)
 	{
 		try
 		{
@@ -197,12 +212,22 @@ internal static class ModEntryPoints
 		}
 		catch(ReflectionTypeLoadException e)
 		{
+			string? firstMessage = null;
 			foreach (var loaderException in e.LoaderExceptions)
-				if (loaderException is not null)
-					LogUtils.Logger(typeof(ModEntryPoints)).LogError(
-						"{Error}", loc.GetMessage("error-mod-type-load-failed",
-							("mod", modId), ("assembly", assembly.GetName().Name ?? string.Empty),
-							("error", loaderException.Message)));
+			{
+				if (loaderException is null) continue;
+				var message = loc.GetMessage("error-mod-type-load-failed",
+					("mod", modId), ("assembly", assembly.GetName().Name ?? string.Empty),
+					("error", loaderException.Message));
+				firstMessage ??= message;
+				LogUtils.Logger(typeof(ModEntryPoints)).LogError("{Error}", message);
+				if (!strict)
+					issues?.Add(new ModLoadIssue(modId, ModLoadPhase.Discovery, assemblyPath, message));
+			}
+
+			if (strict)
+				throw new ModLoadException(modId, ModLoadPhase.Discovery, assemblyPath,
+					firstMessage ?? e.Message, e);
 
 			return e.Types.Where(type => type is not null)!;
 		}

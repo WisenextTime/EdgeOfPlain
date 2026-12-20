@@ -18,6 +18,7 @@ public sealed class UiTooltipTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
+	private readonly FakeUiSurface _ui = new(new Vector2u(640, 480));
 	private readonly FakeGameWindow _window = new();
 	private readonly ClientContext _client;
 	private readonly SpriteBatch _batch;
@@ -25,7 +26,7 @@ public sealed class UiTooltipTests : IDisposable
 
 	public UiTooltipTests()
 	{
-		_client = new ClientContext(_window, _fonts, _target);
+		_client = new ClientContext(_window, _fonts, _target, _ui);
 		_batch = new SpriteBatch(_target, _client.Assets, _fonts);
 		_recording = new RecordingSpriteBatch(_batch);
 	}

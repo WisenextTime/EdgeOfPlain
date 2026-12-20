@@ -88,19 +88,21 @@ internal static class TurnProtocol
 		writer.Put(options.MaxPlayers);
 		writer.Put(options.MaxPayloadBytes);
 		writer.Put(options.MaxMapBytes);
+		writer.Put(options.MaxSnapshotBytes);
 		writer.Put(options.MaxPlayerNameLength);
 		return writer;
 	}
 
 	public static (int PlayerId, BattleRoomOptions Options) ReadWelcome(NetDataReader reader)
 	{
-		Require(reader.AvailableBytes == 5 * sizeof(int));
+		Require(reader.AvailableBytes == 6 * sizeof(int));
 		var id = reader.GetInt();
 		var options = new BattleRoomOptions
 		{
 			MaxPlayers = reader.GetInt(),
 			MaxPayloadBytes = reader.GetInt(),
 			MaxMapBytes = reader.GetInt(),
+			MaxSnapshotBytes = reader.GetInt(),
 			MaxPlayerNameLength = reader.GetInt(),
 		};
 		options.Validate();

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace EdgeOfPlain.Client.UI.Markup;
 
@@ -21,7 +22,7 @@ internal sealed class UiDevHotReloader : IDisposable
 
 	private void Schedule(object _, FileSystemEventArgs __)
 	{
-		_reloadAfterTicks = Environment.TickCount64 + 80;
+		Volatile.Write(ref _reloadAfterTicks, Environment.TickCount64 + 80);
 		_reloadPending = true;
 	}
 #endif
@@ -52,7 +53,7 @@ internal sealed class UiDevHotReloader : IDisposable
 	public bool Poll()
 	{
 #if DEBUG
-		if (!_reloadPending || Environment.TickCount64 < _reloadAfterTicks) return false;
+		if (!_reloadPending || Environment.TickCount64 < Volatile.Read(ref _reloadAfterTicks)) return false;
 		_reloadPending = false;
 		return true;
 #else

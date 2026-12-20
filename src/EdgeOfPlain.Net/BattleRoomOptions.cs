@@ -6,11 +6,13 @@ public sealed record BattleRoomOptions
 {
 	public const int DefaultMaxPlayers = 8;
 	public const int DefaultMaxPayloadBytes = 4096;
+	public const int DefaultMaxSnapshotBytes = 16 * 1024 * 1024;
 	public static BattleRoomOptions Default { get; } = new();
 
 	public int MaxPlayers { get; init; } = DefaultMaxPlayers;
 	public int MaxPayloadBytes { get; init; } = DefaultMaxPayloadBytes;
 	public int MaxMapBytes { get; init; } = 4 * 1024 * 1024;
+	public int MaxSnapshotBytes { get; init; } = DefaultMaxSnapshotBytes;
 	public int MaxPlayerNameLength { get; init; } = 32;
 
 	internal void Validate()
@@ -18,6 +20,7 @@ public sealed record BattleRoomOptions
 		ArgumentOutOfRangeException.ThrowIfLessThan(MaxPlayers, 1);
 		ArgumentOutOfRangeException.ThrowIfLessThan(MaxPayloadBytes, sizeof(ushort));
 		ArgumentOutOfRangeException.ThrowIfLessThan(MaxMapBytes, 1);
+		ArgumentOutOfRangeException.ThrowIfLessThan(MaxSnapshotBytes, 1);
 		ArgumentOutOfRangeException.ThrowIfLessThan(MaxPlayerNameLength, 1);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxPlayerNameLength, TurnProtocol.MaxStringCharacters);
 		if (TurnProtocol.FrameHeaderBytes + MaxPlayers * (2L * sizeof(int) + MaxPayloadBytes) > int.MaxValue)

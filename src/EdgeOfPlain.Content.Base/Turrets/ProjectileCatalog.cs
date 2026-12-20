@@ -61,11 +61,12 @@ public sealed class ProjectileBlueprint
 
 		if (FlightDelivery is not null)
 		{
-			var types = new List<ComponentType>(5)
+			var types = new List<ComponentType>(6)
 			{
 				EntityBlueprintBuilder.RegisterComponent<TransformComponent>(),
 				EntityBlueprintBuilder.RegisterComponent<OwnerComponent>(),
 				EntityBlueprintBuilder.RegisterComponent<ProjectileComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<SimulationIdComponent>(),
 			};
 			if (Pierce is not null) types.Add(EntityBlueprintBuilder.RegisterComponent<PierceComponent>());
 			if (AreaDamage is not null) types.Add(EntityBlueprintBuilder.RegisterComponent<AreaDamageComponent>());
@@ -73,7 +74,9 @@ public sealed class ProjectileBlueprint
 		}
 		else
 		{
-			_beamSignature = new Signature(EntityBlueprintBuilder.RegisterComponent<BeamEffectComponent>());
+			_beamSignature = new Signature(
+				EntityBlueprintBuilder.RegisterComponent<BeamEffectComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<SimulationIdComponent>());
 		}
 	}
 
@@ -92,7 +95,8 @@ public sealed class ProjectileBlueprint
 		Fixed64 rotation,
 		int ownerPlayerId,
 		UnitId sourceUnitId,
-		ProjectileTarget target)
+		ProjectileTarget target,
+		long simulationId = 0)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		if (FlightDelivery is null)
@@ -100,6 +104,7 @@ public sealed class ProjectileBlueprint
 				$"Projectile '{Key}' uses instant delivery and cannot create a flight entity.");
 
 		var entity = world.Create(_flightSignature);
+		entity.Set(new SimulationIdComponent(simulationId));
 		entity.Set(new TransformComponent
 		{
 			Position = position,
@@ -145,7 +150,7 @@ public sealed class ProjectileBlueprint
 		return entity;
 	}
 
-	public Entity? CreateBeamEffect(World world, Vector2d start, Vector2d end)
+	public Entity? CreateBeamEffect(World world, Vector2d start, Vector2d end, long simulationId = 0)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		if (InstantDelivery is null)
@@ -155,6 +160,7 @@ public sealed class ProjectileBlueprint
 		if (InstantDelivery.BeamDuration <= Fixed64.Zero) return null;
 
 		var entity = world.Create(_beamSignature);
+		entity.Set(new SimulationIdComponent(simulationId));
 		entity.Set(new BeamEffectComponent
 		{
 			ProjectileId = Id,

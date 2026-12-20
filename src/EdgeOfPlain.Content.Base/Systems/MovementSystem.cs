@@ -33,6 +33,7 @@ public sealed class MovementSystem : IFrameSystem
 	private readonly List<EntityHandle> _arrived = [];
 	private readonly List<EntityHandle> _repath = [];
 	private readonly List<EntityHandle> _activeMovers = [];
+	private readonly List<(EntityHandle Handle, StableEntityId StableId, EntityPath Path)> _orderedPaths = [];
 	private readonly List<int> _neighborBuffer = [];
 	private readonly SpatialColliderGrid _grid = new();
 
@@ -43,11 +44,23 @@ public sealed class MovementSystem : IFrameSystem
 		var state = gameWorld.Pathfinding;
 		if (state.Count == 0) return;
 
-		_grid.Populate(gameWorld.World);
+		_grid.Populate(gameWorld);
 		_activeMovers.Clear();
+		_orderedPaths.Clear();
 
 		foreach (var (handle, path) in state.Paths)
 		{
+			var stableId = gameWorld.TryGetStableId(handle.Value, out var resolved)
+				? resolved
+				: StableEntityId.None;
+			_orderedPaths.Add((handle, stableId, path));
+		}
+
+		_orderedPaths.Sort(static (left, right) => left.StableId.CompareTo(right.StableId));
+
+		for (var pathIndex = 0; pathIndex < _orderedPaths.Count; pathIndex++)
+		{
+			var (handle, selfStableId, path) = _orderedPaths[pathIndex];
 			var entity = handle.Value;
 			if (!entity.IsAlive() || path.Index >= path.Waypoints.Count)
 			{
@@ -81,7 +94,7 @@ public sealed class MovementSystem : IFrameSystem
 
 			var desired = direction.MagnitudeSquared > Fixed64.Zero ? direction.Normalized : Vector2d.Zero;
 			var (avoidance, avoidanceStrength) = enableCollision
-				? SteerAroundObstacles(entity, transform.Position, desired, effectiveRadius, moveMask)
+				? SteerAroundObstacles(entity, selfStableId, transform.Position, desired, effectiveRadius, moveMask)
 				: (Vector2d.Zero, Fixed64.Zero);
 			var avoidanceActive = avoidance.MagnitudeSquared > (Fixed64)0.01;
 
@@ -223,6 +236,7 @@ public sealed class MovementSystem : IFrameSystem
 		_arrived.Clear();
 		_repath.Clear();
 		_activeMovers.Clear();
+		_orderedPaths.Clear();
 	}
 
 	private static Fixed64 MoveVelocity(Fixed64 current, Fixed64 target, Fixed64 acceleration, Fixed64 delta)
@@ -240,6 +254,7 @@ public sealed class MovementSystem : IFrameSystem
 
 	private (Vector2d Avoidance, Fixed64 Strength) SteerAroundObstacles(
 		Entity self,
+		StableEntityId selfStableId,
 		Vector2d position,
 		Vector2d desired,
 		int selfRadius,
@@ -256,7 +271,7 @@ public sealed class MovementSystem : IFrameSystem
 		for (var i = 0; i < _neighborBuffer.Count; i++)
 		{
 			ref readonly var other = ref _grid.GetEntry(_neighborBuffer[i]);
-			if (other.Entity.Id == self.Id) continue;
+			if (other.Entity == self) continue;
 			if (!SharesCollisionLayer(selfMask, other.MoveType)) continue;
 
 			var combinedRadius = (long)selfRadius + other.Radius;
@@ -272,7 +287,7 @@ public sealed class MovementSystem : IFrameSystem
 			{
 				var separationDirection = desired.MagnitudeSquared > Fixed64.Zero
 					? new Vector2d(-desired.Y, desired.X) : new Vector2d(Fixed64.Zero, Fixed64.One);
-				avoidance += (self.Id < other.Entity.Id ? separationDirection : -separationDirection) * (Fixed64)2;
+				avoidance += (selfStableId.CompareTo(other.StableId) < 0 ? separationDirection : -separationDirection) * (Fixed64)2;
 				strength = Fixed64.One;
 				continue;
 			}
@@ -358,7 +373,7 @@ public sealed class MovementSystem : IFrameSystem
 
 					if (distSq < (Fixed64)1)
 					{
-						var angle = self.Id < otherEntry.Entity.Id ? Fixed64.Zero : Fixed64.Pi;
+						var angle = selfEntry.StableId.CompareTo(otherEntry.StableId) < 0 ? Fixed64.Zero : Fixed64.Pi;
 						direction = new Vector2d(FixedMath.Cos(angle), FixedMath.Sin(angle));
 						dist = Fixed64.Zero;
 					}
@@ -417,6 +432,7 @@ public sealed class MovementSystem : IFrameSystem
 	private struct ColliderEntry
 	{
 		public Entity Entity;
+		public StableEntityId StableId;
 		public Vector2d Position;
 		public Vector2d Heading;
 		public Fixed64 Speed;
@@ -437,14 +453,14 @@ public sealed class MovementSystem : IFrameSystem
 
 		public int MaxRadius { get; private set; }
 
-		public void Populate(World world)
+		public void Populate(GameWorld gameWorld)
 		{
 			_entries.Clear();
 			_indexByEntity.Clear();
 			ClearBuckets();
 			MaxRadius = 0;
 
-			world.Query(in _colliderQuery,
+			gameWorld.World.Query(in _colliderQuery,
 				(Entity entity, ref TransformComponent transform, ref CollisionComponent collision) =>
 				{
 					if (!collision.EnableCollision) return;
@@ -459,11 +475,14 @@ public sealed class MovementSystem : IFrameSystem
 					var heading = hasVelocity
 						? new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation))
 						: Vector2d.Zero;
+					var stableId = gameWorld.TryGetStableId(entity, out var resolved)
+						? resolved
+						: StableEntityId.None;
 
-					var index = _entries.Count;
 					_entries.Add(new ColliderEntry
 					{
 						Entity = entity,
+						StableId = stableId,
 						Position = transform.Position,
 						Heading = heading,
 						Speed = hasVelocity ? velocity.Velocity : Fixed64.Zero,
@@ -471,9 +490,22 @@ public sealed class MovementSystem : IFrameSystem
 						MoveType = moveMask,
 						IsMovable = hasVelocity && !entity.Has<BuildingComponent>(),
 					});
-					_indexByEntity[entity] = index;
-					InsertIntoBucket(index, transform.Position);
 				});
+
+			_entries.Sort(static (left, right) =>
+			{
+				var idCompare = left.StableId.CompareTo(right.StableId);
+				if (idCompare != 0) return idCompare;
+				var xCompare = left.Position.X.CompareTo(right.Position.X);
+				if (xCompare != 0) return xCompare;
+				return left.Position.Y.CompareTo(right.Position.Y);
+			});
+
+			for (var i = 0; i < _entries.Count; i++)
+			{
+				_indexByEntity[_entries[i].Entity] = i;
+				InsertIntoBucket(i, _entries[i].Position);
+			}
 		}
 
 		public void RebuildBuckets()

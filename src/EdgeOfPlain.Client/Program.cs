@@ -68,39 +68,75 @@ public static class Program
 		Action<string> progress)
 	{
 		progress("Loading…");
-		var session = EngineHost.Load(new EngineHostOptions
+		LoadSession(
+			client,
+			new EngineHostOptions
+			{
+				BaseAssets = BaseAssets.Content,
+				AdditionalNamespaces = new Dictionary<string, IFileSystem>
+				{
+					[ClientAssets.Namespace] = ClientAssets.Resources,
+				},
+				DataDirectory = DataDirectory,
+				ModDirectory = ModDirectory,
+				BuiltInMods = [new BaseMod()],
+				SharedAssemblies = ["EdgeOfPlain.Content.Base", "EdgeOfPlain.Net"],
+				LoadModPackages = !safeMode,
+				SkippedModIds = skippedMods,
+				GameVersion = Globals.GameVersion,
+				ConfigureAssets = static (assets, _) =>
+				{
+					assets.TryRegister(ImageOperatorBuilder.Build);
+					assets.TryRegister(TextureOperatorBuilder.Build);
+					assets.TryRegister(ShaderOperatorBuilder.Build);
+					assets.TryRegister(FontOperatorBuilder.Build);
+				},
+				ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+				{
+					TextureLoader.Register(pipeline, files, assets, client.Assets);
+					client.Shaders.Register(pipeline);
+				},
+				Progress = progress,
+			},
+			session =>
+			{
+				var logScope = LogUtils.InitFileSystem(session.Files.Root);
+				try
+				{
+					client.Themes.LoadFrom(session.Files.Root, "default", "/assets/client/Themes/");
+					client.AttachLogScope(logScope);
+				}
+				catch
+				{
+					logScope.Dispose();
+					throw;
+				}
+			});
+	}
+
+	internal static void LoadSession(
+		ClientContext client,
+		EngineHostOptions options,
+		Action<EngineSession>? configureAfterLoad = null)
+	{
+		ArgumentNullException.ThrowIfNull(client);
+		ArgumentNullException.ThrowIfNull(options);
+
+		var session = EngineHost.Load(options);
+		var attached = false;
+		try
 		{
-			BaseAssets = BaseAssets.Content,
-			AdditionalNamespaces = new Dictionary<string, IFileSystem>
-			{
-				[ClientAssets.Namespace] = ClientAssets.Resources,
-			},
-			DataDirectory = DataDirectory,
-			ModDirectory = ModDirectory,
-			BuiltInMods = [new BaseMod()],
-			LoadModPackages = !safeMode,
-			SkippedModIds = skippedMods,
-			GameVersion = Globals.GameVersion,
-			ConfigureAssets = static (assets, _) =>
-			{
-				assets.TryRegister(ImageOperatorBuilder.Build);
-				assets.TryRegister(TextureOperatorBuilder.Build);
-				assets.TryRegister(ShaderOperatorBuilder.Build);
-				assets.TryRegister(FontOperatorBuilder.Build);
-			},
-			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
-			{
-				TextureLoader.Register(pipeline, files, assets, client.Assets);
-				client.Shaders.Register(pipeline);
-			},
-			Progress = progress,
-		});
-		LogUtils.InitFileSystem(session.Files.Root);
-		client.Themes.LoadFrom(session.Files.Root, "default", "/assets/client/Themes/");
-		client.AttachSession(session);
-		LogUtils.Logger(typeof(Program)).LogInformation(
-			"Content loading finished: {Loaded} of {Packages} mod packages loaded.",
-			session.LoadedMods.Count, session.Packages.Count);
+			configureAfterLoad?.Invoke(session);
+			client.AttachSession(session);
+			attached = true;
+			LogUtils.Logger(typeof(Program)).LogInformation(
+				"Content loading finished: {Loaded} of {Packages} mod packages loaded.",
+				session.LoadedMods.Count, session.Packages.Count);
+		}
+		finally
+		{
+			if (!attached) session.Dispose();
+		}
 	}
 
 	private static (bool SafeMode, string[] SkippedMods) ParseArguments(string[] args)

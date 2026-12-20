@@ -18,10 +18,11 @@ public sealed class UiPipelineTests : IDisposable
 {
 	private readonly UiFonts _fonts = new();
 	private readonly FakeRenderTarget _target = new() { Size = new Vector2u(640, 480) };
+	private readonly FakeUiSurface _ui = new(new Vector2u(640, 480));
 	private readonly FakeGameWindow _window = new();
 	private readonly ClientContext _client;
 
-	public UiPipelineTests() => _client = new ClientContext(_window, _fonts, _target);
+	public UiPipelineTests() => _client = new ClientContext(_window, _fonts, _target, _ui);
 
 	public void Dispose()
 	{
@@ -313,6 +314,69 @@ public sealed class UiPipelineTests : IDisposable
 		Assert.False(button.IsHovered);
 		Assert.Equal(PointerResult.Handled, root.LastPointerResult);
 		Assert.Equal(0, clicks);
+	}
+
+	[Theory]
+	[InlineData("<Ui><UnknownWidget/></Ui>")]
+	[InlineData("<Ui><Panel bogus=\"1\"/></Ui>")]
+	[InlineData("<Ui><ColoredButton text=\"Go\" fontSize=\"notAnInt\"/></Ui>")]
+	public void UiXmlLoaderPreservesExistingTreeWhenReloadFails(string invalidXml)
+	{
+		var root = new UiRoot();
+		var bindings = new UI.Markup.UiBindings();
+		var clicked = 0;
+		bindings.OnClick("ok", () => clicked++);
+
+		_client.UiXml.LoadInto(
+			root,
+			"<Ui><ColoredButton name=\"existing\" text=\"Stay\" onClick=\"ok\"/></Ui>",
+			bindings);
+
+		var original = Assert.Single(root.Children);
+		Assert.Equal("existing", original.Name);
+
+		var ex = Assert.Throws<FormatException>(() => _client.UiXml.LoadInto(root, invalidXml, bindings));
+		Assert.Contains("Line ", ex.Message);
+		Assert.Same(original, Assert.Single(root.Children));
+		Assert.Equal(0, clicked);
+	}
+
+	[Fact]
+	public void UiSceneReloadPreservesPreviousTreeAndBindingsOnFailure()
+	{
+		var scene = new AtomicReloadUiScene(_client);
+		scene.Enter(new EdgeOfPlain.Core.Framework.Scenes.SceneContext(_window, new EdgeOfPlain.Core.Framework.Scenes.SceneManager(new Core.Framework.Events.EventBus())));
+
+		var originalButton = scene.CurrentButton;
+		Assert.NotNull(originalButton);
+		var originalBindings = scene.CurrentBindings;
+
+		scene.NextXml = "<Ui><ColoredButton text=\"Bad\" fontSize=\"invalid\"/></Ui>";
+		Assert.Throws<FormatException>(scene.TriggerReload);
+
+		Assert.Same(originalButton, scene.CurrentButton);
+		Assert.Same(originalBindings, scene.CurrentBindings);
+		scene.Exit();
+	}
+
+	private sealed class AtomicReloadUiScene(ClientContext client) : UiScene(client)
+	{
+		public string NextXml { get; set; } = "<Ui><ColoredButton name=\"ok\" text=\"OK\" onClick=\"ping\"/></Ui>";
+		public UiElement? CurrentButton => Ui.Children.Count > 0 ? Ui.Children[0] : null;
+		public UI.Markup.UiBindings CurrentBindings => Bindings;
+
+		protected override void ConfigureBindings(UI.Markup.UiBindings bindings)
+			=> bindings.OnClick("ping", static () => { });
+
+		protected override void BuildUi(UiRoot ui)
+			=> Client.UiXml.LoadInto(ui, NextXml, Bindings);
+
+		public void TriggerReload()
+		{
+			var nextBindings = new UI.Markup.UiBindings();
+			ConfigureBindings(nextBindings);
+			Client.UiXml.LoadInto(Ui, NextXml, nextBindings);
+		}
 	}
 
 	private sealed class DefaultUiScene(ClientContext client) : UiScene(client);

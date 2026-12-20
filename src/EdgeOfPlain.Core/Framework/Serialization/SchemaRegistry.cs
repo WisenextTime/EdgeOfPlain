@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Game.Maps;
 using Tomlyn;
 using Tomlyn.Serialization;
 
@@ -15,6 +17,7 @@ namespace EdgeOfPlain.Core.Framework.Serialization;
 public sealed class SchemaRegistry
 {
 	private readonly Lock _gate = new();
+	private readonly LocalizationStore _localization;
 	private readonly List<TomlConverter> _converters = [];
 	private readonly List<Type> _types = [];
 	private readonly Dictionary<string, Type> _byName = new(StringComparer.Ordinal);
@@ -26,6 +29,14 @@ public sealed class SchemaRegistry
 	private FrozenDictionary<string, Type>? _byNameSnapshot;
 	private FrozenDictionary<Type, string>? _byTypeSnapshot;
 	private int _version;
+	private bool _sealed;
+
+	public SchemaRegistry(LocalizationStore? localization = null)
+	{
+		_localization = localization ?? LocalizationStore.DefaultFallback;
+	}
+
+	public LocalizationStore Localization => _localization;
 
 	public static TomlSerializerOptions DefaultOptions { get; } = CreateDefaultOptions();
 
@@ -33,6 +44,14 @@ public sealed class SchemaRegistry
 		=> new SchemaRegistry().RegisterDefaultConverters().Options;
 
 	public int Version => Volatile.Read(ref _version);
+
+	public bool IsSealed
+	{
+		get
+		{
+			lock (_gate) return _sealed;
+		}
+	}
 
 	public FrozenSet<Type> Types
 	{
@@ -72,6 +91,8 @@ public sealed class SchemaRegistry
 		RegisterConverter(new Vector2DConverter());
 		RegisterConverter(new NineSliceSerializer());
 		RegisterConverter(new ColorFSerializer());
+		RegisterConverter(new TriggerModeConverter(_localization));
+		RegisterConverter(new TriggerValueConverter(_localization));
 		return this;
 	}
 
@@ -81,6 +102,7 @@ public sealed class SchemaRegistry
 
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			var type = converter.GetType();
 			var index = _converters.FindIndex(existing => existing.GetType() == type);
 			if (index >= 0)
@@ -111,6 +133,7 @@ public sealed class SchemaRegistry
 
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (_byType.ContainsKey(type))
 				throw new InvalidOperationException($"Type '{type}' is already registered.");
 
@@ -153,6 +176,7 @@ public sealed class SchemaRegistry
 
 		lock (_gate)
 		{
+			ThrowIfSealedLocked();
 			if (!_byType.Remove(type, out var discriminator)) return false;
 
 			if (_byName.TryGetValue(discriminator, out var owner) && owner == type)
@@ -216,6 +240,21 @@ public sealed class SchemaRegistry
 	public void Refresh()
 	{
 		lock (_gate) InvalidateLocked();
+	}
+
+	public void Seal()
+	{
+		lock (_gate)
+		{
+			if (_sealed) return;
+			InvalidateLocked();
+			_sealed = true;
+		}
+	}
+
+	private void ThrowIfSealedLocked()
+	{
+		if (_sealed) throw new InvalidOperationException("Schema registry is already sealed.");
 	}
 
 	public static string DiscriminatorOf(Type type)

@@ -12,16 +12,61 @@ namespace EdgeOfPlain.Core.Framework.Logging;
 public static class LogUtils
 {
 	public static readonly UPath CacheFile = FileMountTable.Data / "logs" / "latest.log";
-	private static ILoggerFactory _factory = LoggerFactory.Create(builder => builder.AddConsole());
-	public static ILogger<T> Logger<T>() => _factory.CreateLogger<T>();
-	public static ILogger Logger(Type type) => _factory.CreateLogger(type);
+	private static readonly Lock _gate = new();
+	private static ILoggerFactory _defaultFactory = CreateConsoleFactory();
+	private static ILoggerFactory _factory = _defaultFactory;
 
-	public static void InitFileSystem(IFileSystem fileSystem)
+	public static ILogger<T> Logger<T>()
+	{
+		lock (_gate) return _factory.CreateLogger<T>();
+	}
+
+	public static ILogger Logger(Type type)
+	{
+		lock (_gate) return _factory.CreateLogger(type);
+	}
+
+	public static IDisposable InitFileSystem(IFileSystem fileSystem)
 	{
 		ArgumentNullException.ThrowIfNull(fileSystem);
-		_factory = LoggerFactory.Create(builder => builder
+
+		var fileProvider = new FileLoggerProvider(fileSystem, CacheFile);
+		var next = LoggerFactory.Create(builder => builder
 			.AddConsole()
-			.AddProvider(new FileLoggerProvider(fileSystem, CacheFile)));
+			.AddProvider(fileProvider));
+
+		ILoggerFactory? previousToDispose = null;
+		lock (_gate)
+		{
+			if (!ReferenceEquals(_factory, _defaultFactory))
+				previousToDispose = _factory;
+			_factory = next;
+		}
+
+		previousToDispose?.Dispose();
+		return new LoggerScope(next, fileProvider);
+	}
+
+	private static ILoggerFactory CreateConsoleFactory()
+		=> LoggerFactory.Create(static builder => builder.AddConsole());
+
+	private sealed class LoggerScope(ILoggerFactory owned, FileLoggerProvider fileProvider) : IDisposable
+	{
+		private int _disposed;
+
+		public void Dispose()
+		{
+			if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
+			lock (_gate)
+			{
+				if (ReferenceEquals(_factory, owned))
+					_factory = _defaultFactory;
+			}
+
+			fileProvider.Dispose();
+			owned.Dispose();
+		}
 	}
 }
 

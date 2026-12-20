@@ -130,7 +130,7 @@ internal sealed class ClientSyncController
 					break;
 				case TurnMessage.SnapshotBegin:
 					TurnProtocol.Require(_incomingSnapshot is null && _restore is null && !_snapshotApplied);
-					_incomingSnapshot = new SnapshotReception(reader);
+					_incomingSnapshot = new SnapshotReception(reader, _room.Options.MaxSnapshotBytes);
 					break;
 				case TurnMessage.SnapshotChunk:
 					TurnProtocol.Require(_incomingSnapshot is not null && _restore is null);
@@ -210,7 +210,7 @@ internal sealed class ClientSyncController
 	private async Task<SnapshotTransmission> CaptureForSendAsync(long id, CancellationToken cancellationToken)
 	{
 		var bytes = await GameSnapshot.CaptureAsync(_boundCore!, cancellationToken).ConfigureAwait(false);
-		return SnapshotTransmission.Create(id, bytes);
+		return SnapshotTransmission.Create(id, bytes, _room.Options.MaxSnapshotBytes);
 	}
 
 	private static async Task<GameSnapshot> PrepareSnapshotAsync(

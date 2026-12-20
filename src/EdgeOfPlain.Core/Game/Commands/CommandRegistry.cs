@@ -146,6 +146,7 @@ public sealed class CommandRegistry
 	internal bool TryUnregisterApplier(Type commandType)
 	{
 		ArgumentNullException.ThrowIfNull(commandType);
+		ThrowIfSealed();
 
 		if (!_applierByType.Remove(commandType, out var entry)) return false;
 
@@ -157,6 +158,7 @@ public sealed class CommandRegistry
 	internal bool TryUnregisterCoreApplier(Type commandType)
 	{
 		ArgumentNullException.ThrowIfNull(commandType);
+		ThrowIfSealed();
 
 		if (!_coreApplierByType.Remove(commandType, out var entry)) return false;
 

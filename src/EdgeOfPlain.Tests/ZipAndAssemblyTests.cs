@@ -157,7 +157,7 @@ public sealed class AssemblyResourceFileSystemTests
 		Assert.True(baseAssets.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
 		Assert.True(baseAssets.FileExists(new UPath("/Textures/Tiles/testTile.png")));
 
-		using var coreAssets = new AssemblyResourceFileSystem(typeof(Core.CoreBootstrap).Assembly);
+		using var coreAssets = new AssemblyResourceFileSystem(typeof(Core.Globals).Assembly);
 		Assert.True(coreAssets.FileExists(new UPath("/Bundlers/en.ftl")));
 		Assert.False(coreAssets.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
 		Assert.False(coreAssets.FileExists(new UPath("/Textures/Tiles/testTile.png")));

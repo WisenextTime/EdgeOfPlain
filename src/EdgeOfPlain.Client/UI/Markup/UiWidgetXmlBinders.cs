@@ -4,6 +4,8 @@ using EdgeOfPlain.Client.UI.Layouts;
 using EdgeOfPlain.Client.UI.Widgets;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Framework.Logging;
+using Microsoft.Extensions.Logging;
 using EdgeOfPlain.Core.Framework.Localization;
 using Zio;
 
@@ -153,7 +155,9 @@ public static class UiWidgetXmlBinders
 				button.Text.LineSpacing = UiXmlParsers.ParseFloat(value, name);
 				return true;
 			case "onclick":
-				context.Bindings?.TryBindClick(value, button);
+				if (context.Bindings is not null && !context.Bindings.TryBindClick(value, button))
+					LogUtils.Logger(typeof(UiWidgetXmlBinders)).LogWarning(
+						"Unbound click handler '{Handler}' on button '{ButtonName}'.", value, button.Name);
 				return true;
 			default:
 				return false;

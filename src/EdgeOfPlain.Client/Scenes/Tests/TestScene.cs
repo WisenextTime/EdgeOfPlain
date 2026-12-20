@@ -30,11 +30,28 @@ public class TestScene(ClientContext client) : Scene
 			throw new InvalidOperationException($"本地对局失败：{_session.Client.RejectionReason}");
 
 		if (!_session.IsAdministrator) return;
-		var game = new GameScene(_client, _session);
-		var map = _client.RequiredSession.Assets.Load<Map>("/assets/base/Map/testMap.toml");
-		_session.AddAi("AI");
-		_session.StartMatch(map);
-		LogUtils.Logger<TestScene>().LogInformation("Game started.");
-		_context?.Scenes.Replace(game);
+		var session = _session;
+		_session = null;
+		try
+		{
+			var game = new GameScene(_client, session);
+			var map = _client.RequiredSession.Assets.Load<Map>("/assets/base/Map/testMap.toml");
+			session.AddAi("AI");
+			session.StartMatch(map);
+			LogUtils.Logger<TestScene>().LogInformation("Game started.");
+			_context?.Scenes.Replace(game);
+		}
+		catch
+		{
+			session.Dispose();
+			throw;
+		}
+	}
+
+	public override void Exit()
+	{
+		_session?.Dispose();
+		_session = null;
+		_context = null;
 	}
 }
