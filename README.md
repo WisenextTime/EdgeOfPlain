@@ -8,7 +8,7 @@ English | [简体中文](docs/README-CN.md)
 
 Edge of Plain is a pixel-art real-time strategy game in the classic RTS mold: base building, resource gathering, and the macro game matter more than unit micro. It is being built for multiple platforms, and mods can be authored with native [.NET](https://dotnet.microsoft.com).
 
-For more technical details, see the development documentation (WIP).
+For more technical details, see the [development documentation](docs/en/development/intro.md).
 
 ### When will I be able to play it?
 
