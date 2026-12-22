@@ -56,11 +56,11 @@ public sealed class ServerNetNode : INetNode
 	private bool _isDisposed;
 
 	public ServerNetNode(GameContent content, int port, int maxPlayers = BattleRoomOptions.DefaultMaxPlayers,
-		string? checksum = null, NetworkOptions? networkOptions = null)
-		: this(content, port, new BattleRoomOptions { MaxPlayers = maxPlayers }, checksum, networkOptions) { }
+		string? checksum = null, NetworkOptions? networkOptions = null, bool local = false)
+		: this(content, port, new BattleRoomOptions { MaxPlayers = maxPlayers }, checksum, networkOptions, local) { }
 
 	public ServerNetNode(GameContent content, int port, BattleRoomOptions roomOptions, string? checksum = null,
-		NetworkOptions? networkOptions = null)
+		NetworkOptions? networkOptions = null, bool local = false)
 	{
 		_content = content ?? throw new ArgumentNullException(nameof(content));
 		ArgumentOutOfRangeException.ThrowIfLessThan(port, IPEndPoint.MinPort);
@@ -105,7 +105,8 @@ public sealed class ServerNetNode : INetNode
 		_manager = _options.CreateManager(_listener);
 		try
 		{
-			if (!_manager.Start(port)) throw new InvalidOperationException($"Cannot listen on UDP port {port}.");
+			if (!(local ? _manager.Start(IPAddress.Loopback, IPAddress.IPv6Loopback, port) : _manager.Start(port)))
+				throw new InvalidOperationException($"Cannot listen on UDP port {port}.");
 		}
 		catch
 		{

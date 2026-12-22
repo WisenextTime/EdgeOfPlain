@@ -53,16 +53,14 @@ public sealed class GameContent
 
 	public IconCatalog Icons { get; }
 
-	private string? _modChecksum;
-
 	public string? ModChecksum
 	{
-		get => _modChecksum;
+		get;
 		set
 		{
-			if (IsSealed && _modChecksum is not null)
+			if (IsSealed && field is not null)
 				throw new InvalidOperationException("Mod checksum is already set on sealed content.");
-			_modChecksum = value;
+			field = value;
 		}
 	}
 

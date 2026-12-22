@@ -4,7 +4,7 @@ namespace EdgeOfPlain.Net;
 
 public sealed record BattleRoomOptions
 {
-	public const int DefaultMaxPlayers = 8;
+	public const int DefaultMaxPlayers = 16;
 	public const int DefaultMaxPayloadBytes = 4096;
 	public const int DefaultMaxSnapshotBytes = 16 * 1024 * 1024;
 	public static BattleRoomOptions Default { get; } = new();

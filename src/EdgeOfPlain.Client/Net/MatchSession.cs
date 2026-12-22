@@ -15,25 +15,23 @@ namespace EdgeOfPlain.Client.Net;
 
 public sealed class MatchSession : IDisposable
 {
-	private const int DefaultPort = 27015;
-
-	private readonly GameContent _content;
 	private readonly Dictionary<int, IAiClient> _aiClients = [];
 	private readonly MemoryMapCache _mapCache = new();
 	private bool _disposed;
 
 	private MatchSession(GameContent content, ServerNetNode? server, ClientNetNode client)
 	{
-		_content = content;
+		Content = content;
 		Server = server;
 		Client = client;
 		client.MapCache = _mapCache;
 	}
 
-	public static MatchSession Host(GameContent content, string playerName, int port = DefaultPort, int maxPlayers = 8)
+	public static MatchSession Host(GameContent content, string playerName, int port = SessionContext.DefaultPort,
+		int maxPlayers = 16, bool local = false)
 	{
 		ArgumentNullException.ThrowIfNull(content);
-		var server = new ServerNetNode(content, port, maxPlayers);
+		var server = new ServerNetNode(content, port, maxPlayers, local: local);
 		try
 		{
 			var client = new ClientNetNode(content, IPAddress.Loopback.ToString(), server.LocalPort, playerName: playerName);
@@ -46,17 +44,17 @@ public sealed class MatchSession : IDisposable
 		}
 	}
 
-	public static MatchSession Join(GameContent content, string playerName, string host, int port = DefaultPort)
+	public static MatchSession Join(GameContent content, string playerName, string host, int port)
 	{
 		ArgumentNullException.ThrowIfNull(content);
-		return new(content, null, new ClientNetNode(content, host, port, playerName: playerName));
+		return new MatchSession(content, null, new ClientNetNode(content, host, port, playerName: playerName));
 	}
 
 	public ClientNetNode Client { get; }
 
 	public ServerNetNode? Server { get; }
 
-	public GameContent Content => _content;
+	public GameContent Content { get; }
 
 	public GameCore? Core { get; private set; }
 
@@ -84,8 +82,8 @@ public sealed class MatchSession : IDisposable
 
 		if (Core is null && Client.PendingMap is { } map)
 		{
-			GameMap ??= GameMap.Build(map, _content);
-			Core = new GameCore(_content);
+			GameMap ??= GameMap.Build(map, Content);
+			Core = new GameCore(Content);
 			MapKey = Client.PendingMapKey ?? WorldKey.Primary;
 			var world = Core.CreateWorld(MapKey.Value, GameMap);
 			Client.BindGameCore(Core, GameLoop.DefaultFixedStep);

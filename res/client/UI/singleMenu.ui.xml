@@ -6,13 +6,14 @@
 		<HStack align="Center,Center">
 			<TextureButton name="campaign" text="@campaign"
 						   size="160,160" fontSize="24" textColor="White"
-						   onClick="campaign" />
+						   enabled="false"
+						   tooltip="@tooltip-coming"/>
 			<TextureButton name="skirmish" text="@skirmish"
 						   size="160,160" fontSize="24" textColor="White"
 						   onClick="skirmish" />
 			<TextureButton name="battlefield" text="@battlefield"
 						   size="160,160" fontSize="24" textColor="White"
-						   onClick="battlefield" enabled="false"
+						   enabled="false"
 						   tooltip="@tooltip-coming"/>
 		</HStack>
 	</ColorRect> 

@@ -16,14 +16,14 @@ using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes.Tests;
 
-public sealed class TestMultiplayerScene : Scene
+public sealed class TestMultiplayerScene(ClientContext client) : Scene
 {
 	private const int UiLayer = 1000;
 	private const int NameFocus = 0;
 	private const int AddressFocus = 1;
 	private static readonly ColorF _background = new(16, 17, 21, 255);
 
-	private readonly ClientContext _client;
+	private readonly ClientContext _client = client ?? throw new ArgumentNullException(nameof(client));
 	private SceneContext? _context;
 	private SpriteBatch? _sprites;
 	private UiRoot? _ui;
@@ -34,11 +34,6 @@ public sealed class TestMultiplayerScene : Scene
 	private int _nextAiIndex = 1;
 	private string _status = "输入名字，创建或加入房间。";
 	private Vector2 _viewport;
-
-	public TestMultiplayerScene(ClientContext client)
-	{
-		_client = client ?? throw new ArgumentNullException(nameof(client));
-	}
 
 	public TestMultiplayerScene(ClientContext client, string notice) : this(client)
 	{
