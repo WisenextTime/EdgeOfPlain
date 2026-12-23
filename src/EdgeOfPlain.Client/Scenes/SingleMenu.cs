@@ -1,4 +1,6 @@
+using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Markup;
 
 namespace EdgeOfPlain.Client.Scenes;
 
@@ -11,5 +13,15 @@ public class SingleMenu(ClientContext client) : UiScene(client)
 		if (!pointer.Pressed) return false;
 		Context?.Scenes.Pop();
 		return true;
+	}
+
+	protected override void ConfigureBindings(UiBindings bindings)
+	{
+		bindings.OnClick("skirmish", OnSkirmishClick);
+	}
+	
+	private void OnSkirmishClick()
+	{
+		Context?.Scenes.Replace(new SkirmishRoom(client, new SessionContext(SessionType.Single, "Player")));
 	}
 }
