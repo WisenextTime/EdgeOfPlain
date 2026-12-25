@@ -56,6 +56,13 @@ public static class UiWidgetXmlBinders
 		loader.RegisterWidget("HStack", static (_, _) => new LinearLayout(LayoutDirection.Horizontal));
 		loader.RegisterWidget("TextureButton", static (theme, _) => theme is null ? new TextureButton() : new TextureButton(theme));
 		loader.RegisterWidget("ColoredButton", static (theme, _) => theme is null ? new ColoredButton() : new ColoredButton(theme));
+		loader.RegisterWidget("Image", static (_, _) => new Image());
+		loader.RegisterWidget("TextureRect", static (_, _) => new Image());
+		loader.RegisterWidget("MapPreview", static (theme, _) => theme is null ? new MapPreview() : new MapPreview(theme));
+		loader.RegisterWidget("Switch", static (theme, _) => theme is null ? new Switch() : new Switch(theme));
+		loader.RegisterWidget("Checkbox", static (theme, _) => theme is null ? new Checkbox() : new Checkbox(theme));
+		loader.RegisterWidget("ScrollView", static (theme, _) => theme is null ? new ScrollView() : new ScrollView(theme));
+		loader.RegisterWidget("Dropdown", static (theme, _) => theme is null ? new Dropdown() : new Dropdown(theme));
 
 		loader.RegisterAttributeBinder<Label>(ApplyLabelAttribute, static (label, text, ctx) =>
 		{
@@ -73,6 +80,10 @@ public static class UiWidgetXmlBinders
 			return true;
 		});
 		loader.RegisterAttributeBinder<TextureButton>(ApplyTextureButtonAttribute);
+		loader.RegisterAttributeBinder<UiToggleBase>(ApplyToggleAttribute);
+		loader.RegisterAttributeBinder<Dropdown>(ApplyDropdownAttribute);
+		loader.RegisterAttributeBinder<ScrollView>(ApplyScrollViewAttribute);
+		loader.RegisterAttributeBinder<Image>(ApplyImageAttribute);
 		loader.RegisterAttributeBinder<LinearLayout>(ApplyLinearLayoutAttribute);
 
 		loader.RegisterValueConverter<string>(static (raw, ctx) => ctx.ResolveText(raw));
@@ -175,6 +186,90 @@ public static class UiWidgetXmlBinders
 		}
 
 		return false;
+	}
+
+	private static bool ApplyToggleAttribute(UiToggleBase toggle, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "checked":
+				toggle.SetCheckedSilent(UiXmlParsers.ParseBool(value, name));
+				return true;
+			case "ontoggle":
+				if (context.Bindings is not null && !context.Bindings.TryBindToggle(value, toggle))
+					LogUtils.Logger(typeof(UiWidgetXmlBinders)).LogWarning(
+						"Unbound toggle handler '{Handler}' on toggle '{ToggleName}'.", value, toggle.Name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static bool ApplyDropdownAttribute(Dropdown dropdown, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "items":
+			case "options":
+				var parts = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+				var resolved = new string[parts.Length];
+				for (var i = 0; i < parts.Length; i++)
+					resolved[i] = context.ResolveText(parts[i]);
+				dropdown.SetItems(resolved);
+				return true;
+			case "selectedindex":
+				dropdown.SetInitialSelectedIndex(UiXmlParsers.ParseInt(value, name));
+				return true;
+			case "placeholder":
+				dropdown.PlaceholderText = context.ResolveText(value);
+				return true;
+			case "fontsize":
+			case "textsize":
+				dropdown.TextSize = UiXmlParsers.ParseInt(value, name);
+				return true;
+			case "textcolor":
+			case "color":
+				dropdown.TextColor = UiXmlParsers.ParseColor(value, name);
+				return true;
+			case "textalign":
+			case "textalignment":
+				dropdown.TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
+				return true;
+			case "onselect":
+				if (context.Bindings is not null && !context.Bindings.TryBindSelect(value, dropdown))
+					LogUtils.Logger(typeof(UiWidgetXmlBinders)).LogWarning(
+						"Unbound select handler '{Handler}' on dropdown '{DropdownName}'.", value, dropdown.Name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static bool ApplyScrollViewAttribute(ScrollView scrollView, string name, string value, UiXmlContext context)
+	{
+		if (!name.Equals("padding", StringComparison.OrdinalIgnoreCase)) return false;
+
+		var (left, top, right, bottom) = UiXmlParsers.ParsePadding(value, name);
+		scrollView.SetPadding(left, top, right, bottom);
+		return true;
+	}
+
+	private static bool ApplyImageAttribute(Image image, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "texture":
+				image.Texture = context.ResolveTexture(value);
+				return true;
+			case "tint":
+				image.Tint = UiXmlParsers.ParseColor(value, name);
+				return true;
+			case "nineslice":
+				image.NineSlice = UiXmlParsers.ParseNineSlice(value, name);
+				return true;
+			default:
+				return false;
+		}
 	}
 
 	private static bool ApplyLinearLayoutAttribute(LinearLayout layout, string name, string value, UiXmlContext context)

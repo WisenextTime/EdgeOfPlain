@@ -1,20 +1,370 @@
 <Ui theme="default">
-	<ColorRect
-			stretch="0"
-			color = "#000000CC"
-			pointerblockmode = "Unhandled">
-		<HStack align="Center,Center">
-			<TextureButton name="campaign" text="@campaign"
-						   size="160,160" fontSize="24" textColor="White"
-						   enabled="false"
-						   tooltip="@tooltip-coming"/>
-			<TextureButton name="skirmish" text="@skirmish"
-						   size="160,160" fontSize="24" textColor="White"
-						   onClick="skirmish" />
-			<TextureButton name="battlefield" text="@battlefield"
-						   size="160,160" fontSize="24" textColor="White"
-						   enabled="false"
-						   tooltip="@tooltip-coming"/>
-		</HStack>
+	<ColorRect stretch="0" color="#0E131A" pointerBlockMode="Consume">
+		<!-- Top Header Bar -->
+		<Panel name="headerPanel"
+		       anchorMin="0,0"
+		       anchorMax="1,0"
+		       offsetMin="16,12"
+		       offsetMax="-16,76">
+			<HStack name="headerLeft"
+			        anchorMin="0,0"
+			        anchorMax="0.66,1"
+			        offsetMin="14,10"
+			        offsetMax="-8,-10"
+			        spacing="14"
+			        crossAlign="Center">
+				<TextureButton name="backButton"
+				               text="@room-back"
+				               size="96,40"
+				               fontSize="18"
+				               textColor="White"
+				               onClick="back" />
+				<Label name="roomTitle"
+				       text="@room-title"
+				       size="190,40"
+				       fontSize="28"
+				       color="White"
+				       textAlign="Left" />
+				<Label name="roomSubtitle"
+				       text="@room-subtitle-single"
+				       size="220,28"
+				       fontSize="16"
+				       color="#8FA4BC"
+				       textAlign="Left" />
+			</HStack>
+
+			<HStack name="headerRight"
+			        fitContent="true"
+			        spacing="10"
+			        align="Right,Center"
+			        margin="14,0"
+			        crossAlign="Center">
+				<Panel name="playerCountBadge"
+				       texture="#inputBox"
+				       nineSlice="0,0,64,64,16,16,16,16,0"
+				       size="132,36">
+					<Label name="playerCountLabel"
+					       text=""
+					       stretch="6,0"
+					       fontSize="16"
+					       color="White"
+					       textAlign="Center" />
+				</Panel>
+				<Panel name="modStatusBadge"
+				       texture="#inputBox"
+				       nineSlice="0,0,64,64,16,16,16,16,0"
+				       size="204,36">
+					<Label name="modStatusLabel"
+					       text=""
+					       stretch="6,0"
+					       fontSize="16"
+					       color="#3CD3FF"
+					       textAlign="Center" />
+				</Panel>
+			</HStack>
+		</Panel>
+
+		<!-- Main Left Panel: Players & Teams -->
+		<Panel name="rosterPanel"
+		       anchorMin="0,0"
+		       anchorMax="0.62,1"
+		       offsetMin="16,86"
+		       offsetMax="-6,-82">
+			<Label name="rosterHeader"
+			       text="@room-players-header"
+			       anchorMin="0,0"
+			       anchorMax="1,0"
+			       offsetMin="18,12"
+			       offsetMax="-18,38"
+			       fontSize="20"
+			       color="White"
+			       textAlign="Left" />
+
+			<Panel name="rosterColumns"
+			       texture="#inputBox"
+			       nineSlice="0,0,64,64,16,16,16,16,0"
+			       anchorMin="0,0"
+			       anchorMax="1,0"
+			       offsetMin="16,44"
+			       offsetMax="-16,80">
+				<Label name="colPlayer"
+				       text="@room-col-player"
+				       anchorMin="0,0"
+				       anchorMax="0.38,1"
+				       offsetMin="12,0"
+				       offsetMax="-4,0"
+				       fontSize="16"
+				       color="#8FA4BC"
+				       textAlign="Left" />
+				<Label name="colType"
+				       text="@room-col-type"
+				       anchorMin="0.38,0"
+				       anchorMax="0.52,1"
+				       offsetMin="4,0"
+				       offsetMax="-4,0"
+				       fontSize="16"
+				       color="#8FA4BC"
+				       textAlign="Center" />
+				<Label name="colTeam"
+				       text="@room-col-team"
+				       anchorMin="0.52,0"
+				       anchorMax="0.78,1"
+				       offsetMin="4,0"
+				       offsetMax="-4,0"
+				       fontSize="16"
+				       color="#8FA4BC"
+				       textAlign="Center" />
+				<Label name="colRole"
+				       text="@room-col-role"
+				       anchorMin="0.78,0"
+				       anchorMax="1,1"
+				       offsetMin="4,0"
+				       offsetMax="-12,0"
+				       fontSize="16"
+				       color="#8FA4BC"
+				       textAlign="Center" />
+			</Panel>
+
+			<ScrollView name="playerScrollView"
+			            texture="#inputBox"
+			            nineSlice="0,0,64,64,16,16,16,16,0"
+			            anchorMin="0,0"
+			            anchorMax="1,1"
+			            offsetMin="16,86"
+			            offsetMax="-16,-64"
+			            padding="8,8,8,8"
+			            scrollStep="46">
+				<VStack name="playerList"
+				        spacing="6"
+				        crossAlign="Stretch" />
+			</ScrollView>
+
+			<HStack name="rosterActions"
+			        fitContent="true"
+			        spacing="10"
+			        align="Left,Bottom"
+			        margin="16,12"
+			        crossAlign="Center">
+				<TextureButton name="addAiButton"
+				               text="@room-add-ai"
+				               size="140,40"
+				               fontSize="18"
+				               textColor="White"
+				               onClick="addAi" />
+				<TextureButton name="shuffleTeamsButton"
+				               text="@room-shuffle-teams"
+				               size="140,40"
+				               fontSize="18"
+				               textColor="White"
+				               onClick="shuffleTeams" />
+			</HStack>
+		</Panel>
+
+		<!-- Main Right Column -->
+		<UiElement name="rightColumn"
+		           anchorMin="0.62,0"
+		           anchorMax="1,1"
+		           offsetMin="6,86"
+		           offsetMax="-16,-82">
+			<!-- Top Right Panel: Map Selection -->
+			<Panel name="mapPanel"
+			       anchorMin="0,0"
+			       anchorMax="1,0.56"
+			       offsetMin="0,0"
+			       offsetMax="0,-6">
+				<Label name="mapHeader"
+				       text="@room-map-header"
+				       anchorMin="0,0"
+				       anchorMax="1,0"
+				       offsetMin="18,12"
+				       offsetMax="-18,38"
+				       fontSize="20"
+				       color="White"
+				       textAlign="Left" />
+
+				<UiElement name="mapSelectorBar"
+				           anchorMin="0,0"
+				           anchorMax="1,0"
+				           offsetMin="16,42"
+				           offsetMax="-16,78">
+					<TextureButton name="prevMapButton"
+					               text="&lt;"
+					               size="36,36"
+					               align="Left,Center"
+					               fontSize="18"
+					               textColor="White"
+					               onClick="prevMap" />
+					<Panel name="mapNameBox"
+					       texture="#inputBox"
+					       nineSlice="0,0,64,64,16,16,16,16,0"
+					       anchorMin="0,0"
+					       anchorMax="1,1"
+					       offsetMin="44,0"
+					       offsetMax="-44,0">
+						<Label name="mapNameLabel"
+						       text=""
+						       stretch="6,0"
+						       fontSize="18"
+						       color="White"
+						       textAlign="Center" />
+					</Panel>
+					<TextureButton name="nextMapButton"
+					               text="&gt;"
+					               size="36,36"
+					               align="Right,Center"
+					               fontSize="18"
+					               textColor="White"
+					               onClick="nextMap" />
+				</UiElement>
+
+				<MapPreview name="mapPreview"
+				            anchorMin="0,0"
+				            anchorMax="1,1"
+				            offsetMin="20,86"
+				            offsetMax="-20,-34"
+				            showSelectionFrame="true" />
+
+				<Label name="mapMetaLabel"
+				       text=""
+				       anchorMin="0,1"
+				       anchorMax="1,1"
+				       offsetMin="16,-28"
+				       offsetMax="-16,-8"
+				       fontSize="14"
+				       color="#8FA4BC"
+				       textAlign="Center" />
+			</Panel>
+
+			<!-- Bottom Right Panel: Match Rules -->
+			<Panel name="rulesPanel"
+			       anchorMin="0,0.56"
+			       anchorMax="1,1"
+			       offsetMin="0,6"
+			       offsetMax="0,0">
+				<Label name="rulesHeader"
+				       text="@room-rules-header"
+				       anchorMin="0,0"
+				       anchorMax="1,0"
+				       offsetMin="18,12"
+				       offsetMax="-18,38"
+				       fontSize="20"
+				       color="White"
+				       textAlign="Left" />
+
+				<VStack name="rulesList"
+				        anchorMin="0,0"
+				        anchorMax="1,1"
+				        offsetMin="18,44"
+				        offsetMax="-18,-12"
+				        spacing="8"
+				        crossAlign="Stretch">
+					<UiElement name="ruleMaxPlayersRow" size="0,30">
+						<Label text="@room-rule-max-players"
+						       anchorMin="0,0"
+						       anchorMax="0.58,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Label name="maxPlayersValue"
+						       text="16"
+						       anchorMin="0.58,0"
+						       anchorMax="1,1"
+						       fontSize="16"
+						       color="White"
+						       textAlign="Right" />
+					</UiElement>
+
+					<UiElement name="ruleModeRow" size="0,30">
+						<Label text="@room-rule-mode"
+						       anchorMin="0,0"
+						       anchorMax="0.5,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Label name="modeValue"
+						       text="@room-mode-single"
+						       anchorMin="0.5,0"
+						       anchorMax="1,1"
+						       fontSize="16"
+						       color="White"
+						       textAlign="Right" />
+					</UiElement>
+
+					<UiElement name="ruleLockTeamsRow" size="0,30">
+						<Label text="@room-rule-lock-teams"
+						       anchorMin="0,0"
+						       anchorMax="0.72,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Switch name="lockTeamsSwitch"
+						        align="Right,Center"
+						        checked="false"
+						        onToggle="toggleLockTeams"
+						        tooltip="@room-rule-lock-teams-tooltip" />
+					</UiElement>
+
+					<UiElement name="ruleAutoBalanceRow" size="0,30">
+						<Label text="@room-rule-auto-balance"
+						       anchorMin="0,0"
+						       anchorMax="0.72,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Switch name="autoBalanceSwitch"
+						        align="Right,Center"
+						        checked="true"
+						        onToggle="toggleAutoBalance"
+						        tooltip="@room-rule-auto-balance-tooltip" />
+					</UiElement>
+				</VStack>
+			</Panel>
+		</UiElement>
+
+		<!-- Bottom Action Bar -->
+		<Panel name="footerPanel"
+		       anchorMin="0,1"
+		       anchorMax="1,1"
+		       offsetMin="16,-72"
+		       offsetMax="-16,-12">
+			<Panel name="statusBox"
+			       texture="#inputBox"
+			       nineSlice="0,0,64,64,16,16,16,16,0"
+			       anchorMin="0,0"
+			       anchorMax="1,1"
+			       offsetMin="14,10"
+			       offsetMax="-356,-10">
+				<Label name="statusLabel"
+				       text="@room-status-ready"
+				       stretch="10,0"
+				       fontSize="16"
+				       color="#B6C8DA"
+				       textAlign="Left" />
+			</Panel>
+
+			<HStack name="footerActions"
+			        fitContent="true"
+			        spacing="12"
+			        align="Right,Center"
+			        margin="14,0"
+			        crossAlign="Center">
+				<TextureButton name="leaveButton"
+				               text="@room-leave"
+				               size="136,40"
+				               fontSize="18"
+				               textColor="White"
+				               onClick="leave" />
+				<TextureButton name="startButton"
+				               text="@room-start"
+				               size="184,40"
+				               normalTexture="#buttonHover"
+				               hoverTexture="#buttonHover"
+				               pressedTexture="#buttonPressed"
+				               disableTexture="#buttonDisable"
+				               fontSize="20"
+				               textColor="White"
+				               onClick="start" />
+			</HStack>
+		</Panel>
 	</ColorRect>
 </Ui>

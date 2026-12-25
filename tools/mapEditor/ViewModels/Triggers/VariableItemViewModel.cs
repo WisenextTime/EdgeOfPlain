@@ -54,7 +54,7 @@ public sealed class VariableItemViewModel(TriggerLayerViewModel layer, VariableD
 
     public bool BoolValue
     {
-        get => Def.InitialValue.Type == TriggerVariableType.Bool && Def.InitialValue.BoolValue;
+        get => Def.InitialValue is { Type: TriggerVariableType.Bool, BoolValue: true };
         set
         {
             if (Def.InitialValue.Type != TriggerVariableType.Bool)

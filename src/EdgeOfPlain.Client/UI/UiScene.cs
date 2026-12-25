@@ -109,7 +109,8 @@ public abstract class UiScene(ClientContext client) : Scene
 			pointerPosition,
 			input.IsMouseButtonDown(MouseButton.Left),
 			input.WasMouseButtonPressed(MouseButton.Left),
-			input.WasMouseButtonReleased(MouseButton.Left));
+			input.WasMouseButtonReleased(MouseButton.Left),
+			input.ScrollDelta);
 
 		Ui.UpdatePointer(pointer);
 

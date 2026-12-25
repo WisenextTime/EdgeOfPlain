@@ -120,7 +120,7 @@ public sealed partial class ConditionItemViewModel : TriggerEditorItemViewModel
 
     public bool BoolValue
     {
-        get => Compare is { } compare && compare.Value.Type == TriggerVariableType.Bool && compare.Value.BoolValue;
+        get => Compare is { Value: { Type: TriggerVariableType.Bool, BoolValue: true } };
         set
         {
             if (Compare is not { } compare) return;
@@ -132,7 +132,7 @@ public sealed partial class ConditionItemViewModel : TriggerEditorItemViewModel
 
     public decimal? IntValue
     {
-        get => Compare is { } compare && compare.Value.Type == TriggerVariableType.Integer ? compare.Value.IntValue : 0m;
+        get => Compare is { Value.Type: TriggerVariableType.Integer } compare ? compare.Value.IntValue : 0m;
         set
         {
             if (Compare is not { } compare || value is null)
@@ -261,7 +261,7 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
 
     public bool BoolValue
     {
-        get => Def is SetVariableActionDef { Value.Type: TriggerVariableType.Bool } action && action.Value.BoolValue;
+        get => Def is SetVariableActionDef { Value: { Type: TriggerVariableType.Bool, BoolValue: true } };
         set
         {
             if (Def is not SetVariableActionDef action)

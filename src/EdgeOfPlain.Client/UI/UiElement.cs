@@ -7,7 +7,12 @@ using Zio;
 
 namespace EdgeOfPlain.Client.UI;
 
-public readonly record struct PointerInput(Vector2 Position, bool IsDown, bool Pressed, bool Released);
+public readonly record struct PointerInput(
+	Vector2 Position,
+	bool IsDown,
+	bool Pressed,
+	bool Released,
+	float ScrollDelta = 0f);
 
 public enum PointerBlockMode
 {
@@ -542,6 +547,8 @@ public class UiElement
 
 	protected virtual bool OnPointer(in PointerInput pointer) => false;
 
+	protected virtual bool OnScroll(in PointerInput pointer) => false;
+
 	protected virtual PointerResult HandlePointer(in PointerInput pointer)
 	{
 		if (OnPointer(pointer)) return PointerResult.Handled;
@@ -590,6 +597,15 @@ public class UiElement
 		return PointerBlockMode != PointerBlockMode.None;
 	}
 
+	internal UiRoot? FindRoot()
+	{
+		for (var current = this; current is not null; current = current.Parent)
+			if (current is UiRoot root) return root;
+		return null;
+	}
+
+	internal void ClearHover() => ResetHover();
+
 	private void ResetHover()
 	{
 		IsHovered = false;
@@ -597,14 +613,44 @@ public class UiElement
 		foreach (var child in _children) child.ResetHover();
 	}
 
+	internal bool DispatchScroll(in PointerInput pointer)
+	{
+		if (!Visible) return false;
+
+		if (ClipChildren && !Contains(pointer.Position)) return false;
+
+		for (var index = _children.Count - 1; index >= 0; index--)
+		{
+			if (_children[index].DispatchScroll(pointer)) return true;
+		}
+
+		return Enabled && Contains(pointer.Position) && OnScroll(pointer);
+	}
+
+	private bool HasCapturingDescendant()
+	{
+		for (var index = _children.Count - 1; index >= 0; index--)
+		{
+			var child = _children[index];
+			if (!child.Visible) continue;
+			if (child.CapturesPointer || child.HasCapturingDescendant()) return true;
+		}
+
+		return false;
+	}
+
 	private PointerResult Dispatch(in PointerInput pointer)
 	{
 		if (!Visible) return PointerResult.Pass;
 
-		for (var index = _children.Count - 1; index >= 0; index--)
+		var dispatchChildren = !ClipChildren || Contains(pointer.Position) || HasCapturingDescendant();
+		if (dispatchChildren)
 		{
-			var childResult = _children[index].Dispatch(pointer);
-			if (childResult != PointerResult.Pass) return childResult;
+			for (var index = _children.Count - 1; index >= 0; index--)
+			{
+				var childResult = _children[index].Dispatch(pointer);
+				if (childResult != PointerResult.Pass) return childResult;
+			}
 		}
 
 		var contains = Contains(pointer.Position);

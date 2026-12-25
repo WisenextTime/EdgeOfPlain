@@ -45,8 +45,8 @@ public sealed class SpriteBatchClipTests : IDisposable
 		batch.End();
 
 		Assert.Equal(2, target.Scissors.Count);
-		Assert.Equal(Rect(0f, 0f, 1280f, 720f), target.Scissors[0]);
-		Assert.Equal(Rect(100f, 100f, 200f, 100f), target.Scissors[1]);
+		Assert.Equal(Rect(0f, 0f, 1f, 1f), target.Scissors[0]);
+		Assert.Equal(Rect(100f / 1280f, 100f / 720f, 200f / 1280f, 100f / 720f), target.Scissors[1]);
 	}
 
 	[Fact]
@@ -73,11 +73,11 @@ public sealed class SpriteBatchClipTests : IDisposable
 		batch.End();
 
 		Assert.Equal(5, target.Scissors.Count);
-		Assert.Equal(Rect(0f, 0f, 1280f, 720f), target.Scissors[0]);
-		Assert.Equal(Rect(10f, 20f, 100f, 80f), target.Scissors[1]);
-		Assert.Equal(Rect(50f, 40f, 60f, 60f), target.Scissors[2]);
-		Assert.Equal(Rect(10f, 20f, 100f, 80f), target.Scissors[3]);
-		Assert.Equal(Rect(0f, 0f, 1280f, 720f), target.Scissors[4]);
+		Assert.Equal(Rect(0f, 0f, 1f, 1f), target.Scissors[0]);
+		Assert.Equal(Rect(10f / 1280f, 20f / 720f, 100f / 1280f, 80f / 720f), target.Scissors[1]);
+		Assert.Equal(Rect(50f / 1280f, 40f / 720f, 60f / 1280f, 60f / 720f), target.Scissors[2]);
+		Assert.Equal(Rect(10f / 1280f, 20f / 720f, 100f / 1280f, 80f / 720f), target.Scissors[3]);
+		Assert.Equal(Rect(0f, 0f, 1f, 1f), target.Scissors[4]);
 	}
 
 	private static FloatRect Rect(float left, float top, float width, float height)

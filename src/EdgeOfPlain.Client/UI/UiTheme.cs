@@ -25,7 +25,6 @@ public class UiTheme
 	public ColorF ColoredButtonDisableBorderColor { get; set; } = ColorF.White;
 
 	public string Panel { get; set; } = string.Empty;
-	public string PanelBox { get; set; } = string.Empty;
 	public NineSlice PanelNineSlice { get; set; }
 	public string InputBox { get; set; } = string.Empty;
 	public string InputBoxFocus { get; set; } = string.Empty;

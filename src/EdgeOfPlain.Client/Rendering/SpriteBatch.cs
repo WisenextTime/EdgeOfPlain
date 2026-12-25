@@ -420,18 +420,20 @@ public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets,
 		_clipEmpty = false;
 
 		var view = _target.GetView();
-		view.Scissor = new FloatRect(new Vector2f(0f, 0f), new Vector2f(_pixels.X, _pixels.Y));
+		view.Scissor = new FloatRect(new Vector2f(0f, 0f), new Vector2f(1f, 1f));
 		_target.SetView(view);
 	}
 
 	private void ApplyScissor(RectangleF rect)
 	{
-		_clipEmpty = rect.Width <= 0f || rect.Height <= 0f;
+		_clipEmpty = rect.Width <= 0f || rect.Height <= 0f || _pixels.X <= 0f || _pixels.Y <= 0f;
 
 		var view = _target.GetView();
 		view.Scissor = _clipEmpty
 			? new FloatRect(new Vector2f(0f, 0f), new Vector2f(0f, 0f))
-			: new FloatRect(new Vector2f(rect.Left, rect.Top), new Vector2f(rect.Width, rect.Height));
+			: new FloatRect(
+				new Vector2f(rect.Left / _pixels.X, rect.Top / _pixels.Y),
+				new Vector2f(rect.Width / _pixels.X, rect.Height / _pixels.Y));
 
 		_target.SetView(view);
 	}

@@ -22,6 +22,6 @@ public class SingleMenu(ClientContext client) : UiScene(client)
 	
 	private void OnSkirmishClick()
 	{
-		Context?.Scenes.Replace(new SkirmishRoom(client, new SessionContext(SessionType.Single, "Player")));
+		Context?.Scenes.Replace(new SkirmishRoom(Client, new SessionContext(SessionType.Single, "Player")));
 	}
 }

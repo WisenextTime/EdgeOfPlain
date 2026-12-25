@@ -14,7 +14,7 @@ public sealed class ColoredButton() : UiButtonBase
 		Border = theme.ColoredButtonBorderColor;
 		DisabledBorder = theme.ColoredButtonDisableBorderColor;
 		BackgroundTexture = theme.ResolvePath(theme.ColoredButtonBackground);
-		if (!BackgroundTexture.IsNull && !BackgroundTexture.IsEmpty)
+		if (BackgroundTexture is { IsNull: false, IsEmpty: false })
 			BackgroundNineSlice = theme.ColoredButtonNineSlice;
 	}
 

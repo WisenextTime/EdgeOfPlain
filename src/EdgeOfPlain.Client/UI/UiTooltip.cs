@@ -169,7 +169,7 @@ public sealed class UiTooltip
 		var x = MathF.Round(AnchorPosition.X + CursorOffset.X);
 		var y = MathF.Round(AnchorPosition.Y + CursorOffset.Y);
 
-		if (viewport.X > 0f && viewport.Y > 0f)
+		if (viewport is { X: > 0f, Y: > 0f })
 		{
 			if (x + boxWidth > viewport.X)
 			{
