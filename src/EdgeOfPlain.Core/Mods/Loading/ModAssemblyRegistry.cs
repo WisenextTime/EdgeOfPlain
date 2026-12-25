@@ -57,7 +57,7 @@ internal sealed class ModAssemblyRegistry
 		}
 	}
 
-	public bool TryGetOwner(string assemblyName, ModAssemblyLoadContext requester, out ModAssemblyLoadContext provider)
+	public bool TryGetOwner(string assemblyName, ModAssemblyLoadContext? requester, out ModAssemblyLoadContext provider)
 	{
 		lock(_gate)
 		{

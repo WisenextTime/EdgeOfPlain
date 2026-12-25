@@ -19,6 +19,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\EdgeOfPlain.Core\EdgeOfPlain.Core.csproj" />
+		<ProjectReference Include="..\EdgeOfPlain.Client.Api\EdgeOfPlain.Client.Api.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

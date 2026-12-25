@@ -16,14 +16,16 @@ public sealed class ModPackage : IDisposable
 	public const string ManifestName = "mod.toml";
 	public const string AssetDirectoryName = "Asset";
 	public const string OverriderDirectoryName = "Overrider";
+	public const string ClientDirectoryName = "Client";
 
 	private static readonly UPath _manifestPath = new("/" + ManifestName);
 	private static readonly UPath _assetPath = new("/" + AssetDirectoryName);
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
+	private static readonly UPath _clientPath = new("/" + ClientDirectoryName);
 	private static readonly UPath _contentPath = new("/" + ModResourcePipeline.TomlContentDirectory);
 
 	private static readonly string[] _checksumExemptDirectories =
-		["Bundlers", "Textures", "Shaders"];
+		["Bundlers", "Textures", "Shaders", "Themes", "UI"];
 
 	private readonly ZipFileSystem _zip;
 
@@ -36,6 +38,7 @@ public sealed class ModPackage : IDisposable
 		Assets = assets;
 		HasAssets = hasAssets;
 		HasAssemblies = ContainsAssemblies(zip);
+		HasClientAssemblies = ContainsClientAssemblies(zip);
 		HasContents = assets.DirectoryExists(_contentPath)
 			|| overriders.Values.Any(overrider => overrider.DirectoryExists(_contentPath));
 		HasChecksumRelevantDirectories = ContainsChecksumRelevantDirectories(assets);
@@ -55,6 +58,8 @@ public sealed class ModPackage : IDisposable
 	public bool HasAssets { get; }
 
 	public bool HasAssemblies { get; }
+
+	public bool HasClientAssemblies { get; }
 
 	public bool HasContents { get; }
 
@@ -132,9 +137,21 @@ public sealed class ModPackage : IDisposable
 		return false;
 	}
 
+	public static bool IsClientAssemblyPath(UPath path)
+	{
+		var fullName = path.FullName;
+		return fullName.StartsWith("/" + ClientDirectoryName + "/", StringComparison.OrdinalIgnoreCase);
+	}
+
 	private static bool ContainsAssemblies(IFileSystem zip)
 		=> zip.EnumerateFiles(UPath.Root, "*", SearchOption.AllDirectories)
-			.Any(path => string.Equals(path.GetExtensionWithDot(), ".dll", StringComparison.OrdinalIgnoreCase));
+			.Any(path => !IsClientAssemblyPath(path) &&
+			             string.Equals(path.GetExtensionWithDot(), ".dll", StringComparison.OrdinalIgnoreCase));
+
+	private static bool ContainsClientAssemblies(IFileSystem zip)
+		=> zip.DirectoryExists(_clientPath) &&
+		   zip.EnumerateFiles(_clientPath, "*", SearchOption.AllDirectories)
+			   .Any(path => string.Equals(path.GetExtensionWithDot(), ".dll", StringComparison.OrdinalIgnoreCase));
 
 	private static ModInfo Normalize(ModInfo info)
 	{

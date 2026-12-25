@@ -23,23 +23,23 @@ public sealed class DropdownTests
 		public override ModInfo ModInfo { get; } = new("base", new Version(1, 0, 0));
 	}
 
-	private static UiTheme CreateTheme() => new()
+	private static UiTheme CreateTheme() => new UiTheme
 	{
 		BasePath = "/assets/client/Textures/Ui/normal",
-		Panel = "#panelBox",
-		PanelNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-		ButtonNormal = "#button",
-		ButtonHover = "#buttonHover",
-		ButtonPressed = "#buttonPressed",
-		ButtonDisable = "#buttonDisable",
-		ButtonNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-		ArrowDown = "#arrowDown",
-		ArrowUp = "#arrowUp",
-		ScrollBackground = "#scrollBackground",
-		ScrollBoxNineSlice = new NineSlice(new Rectangle(0, 0, 16, 32), 4, 4, 4, 4),
-		ScrollKnob = "#scrollKnob",
-		ScrollKnobNineSlice = new NineSlice(new Rectangle(0, 0, 16, 32), 4, 10, 4, 10),
-	};
+	}
+		.SetTexture(UiThemeKeys.Textures.Panel, "#panelBox")
+		.SetNineSlice(UiThemeKeys.NineSlices.Panel, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+		.SetTexture(UiThemeKeys.Textures.ButtonNormal, "#button")
+		.SetTexture(UiThemeKeys.Textures.ButtonHover, "#buttonHover")
+		.SetTexture(UiThemeKeys.Textures.ButtonPressed, "#buttonPressed")
+		.SetTexture(UiThemeKeys.Textures.ButtonDisable, "#buttonDisable")
+		.SetNineSlice(UiThemeKeys.NineSlices.Button, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+		.SetTexture(UiThemeKeys.Textures.ArrowDown, "#arrowDown")
+		.SetTexture(UiThemeKeys.Textures.ArrowUp, "#arrowUp")
+		.SetTexture(UiThemeKeys.Textures.ScrollBackground, "#scrollBackground")
+		.SetNineSlice(UiThemeKeys.NineSlices.ScrollBox, new NineSlice(new Rectangle(0, 0, 16, 32), 4, 4, 4, 4))
+		.SetTexture(UiThemeKeys.Textures.ScrollKnob, "#scrollKnob")
+		.SetNineSlice(UiThemeKeys.NineSlices.ScrollKnob, new NineSlice(new Rectangle(0, 0, 16, 32), 4, 10, 4, 10));
 
 	private static void Click(UiRoot root, Vector2 point)
 	{

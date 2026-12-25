@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Logging;
@@ -60,6 +61,7 @@ public sealed class EngineSession : IDisposable
 	private readonly List<ModPackage> _packages;
 	private readonly List<ModAssemblyLoadContext> _contexts;
 	private readonly ModAssemblyRegistry _assemblyProviders;
+	private readonly Dictionary<string, string> _extractedDirectories;
 	private bool _disposed;
 
 	internal EngineSession(
@@ -73,7 +75,8 @@ public sealed class EngineSession : IDisposable
 		List<ModPackage> packages,
 		List<ModAssemblyLoadContext> contexts,
 		ModAssemblyRegistry assemblyProviders,
-		IReadOnlyList<ModLoadIssue> loadIssues)
+		IReadOnlyList<ModLoadIssue> loadIssues,
+		Dictionary<string, string> extractedDirectories)
 	{
 		Files = files;
 		MountedAssets = mountedAssets;
@@ -85,6 +88,7 @@ public sealed class EngineSession : IDisposable
 		_packages = packages;
 		_contexts = contexts;
 		_assemblyProviders = assemblyProviders;
+		_extractedDirectories = extractedDirectories;
 		LoadIssues = loadIssues;
 	}
 
@@ -106,7 +110,37 @@ public sealed class EngineSession : IDisposable
 
 	public IReadOnlyList<ModLoadIssue> LoadIssues { get; }
 
+	public IReadOnlyDictionary<string, string> ExtractedModDirectories => _extractedDirectories;
+
 	public string? ModChecksum => Content.ModChecksum;
+
+	public Assembly? TryResolveModAssembly(string modId, AssemblyName assemblyName)
+	{
+		if (_disposed || string.IsNullOrWhiteSpace(assemblyName.Name)) return null;
+
+		if (_assemblyProviders.TryGetContext(modId, out var ownCtx) &&
+		    ownCtx.Resolve(assemblyName) is { } ownAssembly)
+			return ownAssembly;
+
+		var package = _packages.FirstOrDefault(p => string.Equals(p.ModId, modId, StringComparison.OrdinalIgnoreCase));
+		if (package?.Info?.Dependence is { } dependencies)
+		{
+			foreach (var dep in dependencies)
+			{
+				if (string.IsNullOrWhiteSpace(dep.Id)) continue;
+				if (_assemblyProviders.TryGetContext(dep.Id, out var depCtx) &&
+				    depCtx.Ships(assemblyName.Name) &&
+				    depCtx.TryLoadOwn(assemblyName) is { } depAssembly)
+					return depAssembly;
+			}
+		}
+
+		if (_assemblyProviders.TryGetOwner(assemblyName.Name, null, out var owner) &&
+		    owner.TryLoadOwn(assemblyName) is { } ownerAssembly)
+			return ownerAssembly;
+
+		return null;
+	}
 
 	/// <summary>
 	/// Releases session resources, mounted mod archives, and mod assembly load contexts.
@@ -154,6 +188,7 @@ public static class EngineHost
 		var contextsById = new Dictionary<string, ModAssemblyLoadContext>(StringComparer.Ordinal);
 		var discovered = new List<(Mod Mod, ModPackage Package)>();
 		var loadIssues = new List<ModLoadIssue>();
+		var extractedDirectories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 		var sharedAssemblies = BuildSharedAssemblies(options);
 
@@ -184,7 +219,7 @@ public static class EngineHost
 
 			if (options.LoadModPackages)
 				DiscoverPackages(options, files, content.Schema, content.Localization, registry, packages, contexts,
-					contextsById, assemblyProviders, discovered, loadIssues, sharedAssemblies);
+					contextsById, assemblyProviders, discovered, loadIssues, extractedDirectories, sharedAssemblies);
 
 			options.Progress?.Invoke($"Loading all {packages.Count} modpacks…");
 
@@ -224,7 +259,7 @@ public static class EngineHost
 
 			return new EngineSession(
 				files, mountedAssets, assets, content, registry, resources,
-				loadedMods, packages, contexts, assemblyProviders, loadIssues.AsReadOnly());
+				loadedMods, packages, contexts, assemblyProviders, loadIssues.AsReadOnly(), extractedDirectories);
 		}
 		catch
 		{
@@ -251,6 +286,7 @@ public static class EngineHost
 		ModAssemblyRegistry assemblyProviders,
 		List<(Mod Mod, ModPackage Package)> discovered,
 		List<ModLoadIssue> loadIssues,
+		Dictionary<string, string> extractedDirectories,
 		IReadOnlySet<string> sharedAssemblies)
 	{
 		if (!files.TryGetMounted(FileMountTable.Mods, out _))
@@ -317,7 +353,7 @@ public static class EngineHost
 					var mods = CreateEntryPoints(
 						fileSystem, cacheRoot, entry.Package, entry.Info, localization,
 						contexts, contextsById, assemblyProviders, out var context,
-						options.StrictModLoading, loadIssues, sharedAssemblies);
+						options.StrictModLoading, loadIssues, extractedDirectories, sharedAssemblies);
 					RegisterMods(registry, discovered, entry.Package, mods, entry.Info);
 					if (context is not null) contextsById[context.ModId] = context;
 					packages.Add(entry.Package);
@@ -395,12 +431,14 @@ public static class EngineHost
 		out ModAssemblyLoadContext? context,
 		bool strict,
 		List<ModLoadIssue> loadIssues,
+		Dictionary<string, string> extractedDirectories,
 		IReadOnlySet<string> sharedAssemblies)
 	{
 		context = null;
 
 		var directory = ModExtractor.Extract(package, fileSystem, cacheRoot, localization);
 		if (directory is null) return [new Mod()];
+		extractedDirectories[package.ModId] = directory;
 
 		var providers = new List<ModAssemblyLoadContext>();
 		if (info.Dependence is { } dependence)

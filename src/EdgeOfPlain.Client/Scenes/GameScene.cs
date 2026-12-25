@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Hud;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Worlds;
+using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes;
 
@@ -21,18 +25,41 @@ public class GameScene : Scene
 
 	private SceneContext? _context;
 	private readonly MatchLoop _loop;
+	private readonly MatchSessionHudView _matchView;
 	private MapRenderPipeline? _pipeline;
 	private bool _subscribed;
 	private bool _exited;
 
-	public GameScene(ClientContext client, MatchSession session, bool multiWorld = false)
+	private readonly UiRoot _hudRoot = new();
+	private readonly List<IGameHudOverlay> _activeOverlays = [];
+	private SpriteBatch? _hudSprites;
+	private IGameHud? _activeHud;
+	private GameHudContext? _hudContext;
+	private string? _explicitHudKey;
+	private string? _resolvedHudKey;
+	private Vector2 _lastUiSize;
+	private bool _handledHudInputThisFrame;
+
+	public GameScene(ClientContext client, MatchSession session, bool multiWorld = false, string? hudKey = null)
 	{
 		if (multiWorld) throw new NotImplementedException("The multiworld has not been implemented.");
 		_client = client ?? throw new ArgumentNullException(nameof(client));
 		_session = session ?? throw new ArgumentNullException(nameof(session));
 		_isMultiWorld = multiWorld;
+		_explicitHudKey = hudKey;
 		_loop = new MatchLoop(_session);
+		_matchView = new MatchSessionHudView(_session, _loop);
 		if (_isMultiWorld) _currentWorld = WorldKey.Primary;
+	}
+
+	public string? HudKey => _resolvedHudKey;
+
+	public UiRoot HudRoot => _hudRoot;
+
+	public void SetHudKey(string? hudKey)
+	{
+		_explicitHudKey = hudKey;
+		if (_context is not null) RebuildHud();
 	}
 
 	public override void Enter(SceneContext context)
@@ -44,6 +71,9 @@ public class GameScene : Scene
 			_session.Client.Synchronized += OnSynchronized;
 			_subscribed = true;
 		}
+
+		_hudSprites = new SpriteBatch(_client.Ui, _client.Assets, _client.Fonts);
+		RebuildHud();
 	}
 
 	public override void Update(LogicTime time, IInputState input)
@@ -51,6 +81,46 @@ public class GameScene : Scene
 		_loop.Poll();
 		_loop.Step(time);
 		EnsurePipeline();
+
+		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase))
+			RebuildHud();
+
+		if (_hudContext is not null)
+		{
+			_activeHud?.Update(_hudContext, time);
+			foreach (var overlay in _activeOverlays)
+				overlay.Update(_hudContext, time);
+		}
+	}
+
+	public override bool HandleInput(IInputState input)
+	{
+		_handledHudInputThisFrame = true;
+
+		if (_hudContext is not null)
+		{
+			for (var i = _activeOverlays.Count - 1; i >= 0; i--)
+			{
+				if (_activeOverlays[i].HandleInput(_hudContext, input))
+					return true;
+			}
+
+			if (_activeHud?.HandleInput(_hudContext, input) == true)
+				return true;
+		}
+
+		var pointerPosition = _client.Ui.WindowToUi(input.MousePosition);
+		var pointer = new PointerInput(
+			pointerPosition,
+			input.IsMouseButtonDown(MouseButton.Left),
+			input.WasMouseButtonPressed(MouseButton.Left),
+			input.WasMouseButtonReleased(MouseButton.Left),
+			input.ScrollDelta);
+
+		_hudRoot.UpdatePointer(pointer);
+
+		return _hudRoot.LastPointerResult == PointerResult.Handled;
 	}
 
 	public override void Draw(RenderTime time)
@@ -60,6 +130,34 @@ public class GameScene : Scene
 			_pipeline.Begin(_client.WorldCamera.Current);
 			_pipeline.End();
 		}
+
+		if (_handledHudInputThisFrame)
+		{
+			_hudRoot.UpdateTooltip((float)time.FrameDelta);
+			_handledHudInputThisFrame = false;
+		}
+		else
+		{
+			_hudRoot.ResetTooltip();
+		}
+
+		if (_hudSprites is null) return;
+
+		var ui = _client.Ui;
+		var windowSize = _client.Window.Size;
+		ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height));
+
+		if (ui.SizeF != _lastUiSize)
+		{
+			_lastUiSize = ui.SizeF;
+			_hudRoot.Resize(_lastUiSize);
+		}
+
+		ui.ClearTransparent();
+		_hudSprites.Begin();
+		_hudRoot.Draw(_hudSprites);
+		_hudSprites.End();
+		ui.Compose(_client.ScreenTarget);
 	}
 
 	public override void Exit()
@@ -73,6 +171,13 @@ public class GameScene : Scene
 			_subscribed = false;
 		}
 
+		DisposeHud();
+
+		_hudSprites?.Dispose();
+		_hudSprites = null;
+		_hudRoot.ResetTooltip();
+		_handledHudInputThisFrame = false;
+
 		_pipeline?.Dispose();
 		_pipeline = null;
 		_loop.Dispose();
@@ -85,6 +190,78 @@ public class GameScene : Scene
 		_pipeline?.Dispose();
 		_pipeline = null;
 		EnsurePipeline();
+
+		if (_hudContext is not null)
+		{
+			_activeHud?.OnWorldSynchronized(_hudContext);
+			foreach (var overlay in _activeOverlays)
+				overlay.OnWorldSynchronized(_hudContext);
+		}
+	}
+
+	private void RebuildHud()
+	{
+		DisposeHud();
+
+		_resolvedHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+
+		var hudLayer = new UiElement { Name = "hudLayer" };
+		hudLayer.SetStretch(Vector2.Zero);
+		var overlayLayer = new UiElement { Name = "hudOverlayLayer" };
+		overlayLayer.SetStretch(Vector2.Zero);
+		_hudRoot.Add(hudLayer, overlayLayer);
+
+		_client.Themes.TryGetDefault(out var defaultTheme);
+		_hudRoot.Icons = _client.Session?.Content.Icons;
+		if (defaultTheme is not null) _hudRoot.TooltipOverlay.ApplyTheme(defaultTheme);
+
+		var hudContext = new GameHudContext(
+			_client,
+			_matchView,
+			_context,
+			_hudRoot,
+			hudLayer,
+			_hudSprites,
+			_resolvedHudKey,
+			defaultTheme);
+		_hudContext = hudContext;
+
+		if (_client.Huds.TryResolveHud(_resolvedHudKey, out var factory))
+		{
+			_activeHud = factory(hudContext);
+			_activeHud.Build(hudContext);
+		}
+
+		foreach (var entry in _client.Huds.GetOverlays())
+		{
+			var overlay = entry.Factory(hudContext);
+			if (!overlay.IsActive(hudContext))
+			{
+				overlay.Dispose();
+				continue;
+			}
+
+			var container = new UiElement { Name = $"overlay:{entry.Id}" };
+			container.SetStretch(Vector2.Zero);
+			overlayLayer.Add(container);
+			overlay.Build(hudContext, container);
+			_activeOverlays.Add(overlay);
+		}
+
+		_lastUiSize = _client.Ui.SizeF;
+		_hudRoot.Resize(_lastUiSize);
+	}
+
+	private void DisposeHud()
+	{
+		for (var i = _activeOverlays.Count - 1; i >= 0; i--)
+			_activeOverlays[i].Dispose();
+		_activeOverlays.Clear();
+
+		_activeHud?.Dispose();
+		_activeHud = null;
+		_hudContext = null;
+		_hudRoot.Clear();
 	}
 
 	private void EnsurePipeline()

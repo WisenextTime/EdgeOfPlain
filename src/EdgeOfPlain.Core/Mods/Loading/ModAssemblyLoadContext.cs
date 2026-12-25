@@ -24,6 +24,7 @@ internal sealed class ModAssemblyLoadContext : AssemblyLoadContext
 		new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"EdgeOfPlain.Core",
+			"EdgeOfPlain.Client.Api",
 			"FixedMathSharp",
 			"Zio",
 			"Tomlyn",

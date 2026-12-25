@@ -7,15 +7,17 @@ public sealed class ColoredButton() : UiButtonBase
 {
 	public ColoredButton(UiTheme theme) : this()
 	{
-		Fill = theme.ColoredButtonNormalColor;
-		HoverFill = theme.ColoredButtonHoverColor;
-		PressedFill = theme.ColoredButtonPressedColor;
-		DisabledFill = theme.ColoredButtonDisableColor;
-		Border = theme.ColoredButtonBorderColor;
-		DisabledBorder = theme.ColoredButtonDisableBorderColor;
-		BackgroundTexture = theme.ResolvePath(theme.ColoredButtonBackground);
-		if (BackgroundTexture is { IsNull: false, IsEmpty: false })
-			BackgroundNineSlice = theme.ColoredButtonNineSlice;
+		Fill = theme.GetColor(UiThemeKeys.Colors.ColoredButtonNormal, ColorF.White);
+		HoverFill = theme.GetColor(UiThemeKeys.Colors.ColoredButtonHover, ColorF.White);
+		PressedFill = theme.GetColor(UiThemeKeys.Colors.ColoredButtonPressed, ColorF.White);
+		DisabledFill = theme.GetColor(UiThemeKeys.Colors.ColoredButtonDisable, ColorF.White);
+		Border = theme.GetColor(UiThemeKeys.Colors.ColoredButtonBorder, ColorF.White);
+		DisabledBorder = theme.GetColor(UiThemeKeys.Colors.ColoredButtonDisableBorder, ColorF.White);
+		if (theme.TryGetSprite(UiThemeKeys.Textures.ColoredButtonBackground, UiThemeKeys.NineSlices.ColoredButton, out var texture, out var slice))
+		{
+			BackgroundTexture = texture;
+			BackgroundNineSlice = slice;
+		}
 	}
 
 	public ColorF Fill { get; set; } = new(58, 64, 76, 235);

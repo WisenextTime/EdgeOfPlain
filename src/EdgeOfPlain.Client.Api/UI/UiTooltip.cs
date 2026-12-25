@@ -90,9 +90,16 @@ public sealed class UiTooltip
 	{
 		ArgumentNullException.ThrowIfNull(theme);
 
-		var texture = theme.ResolvePath(theme.Tooltip);
-		BackgroundTexture = texture;
-		BackgroundNineSlice = texture is { IsNull: false, IsEmpty: false } ? theme.TooltipNineSlice : null;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.Tooltip, UiThemeKeys.NineSlices.Tooltip, out var texture, out var slice))
+		{
+			BackgroundTexture = texture;
+			BackgroundNineSlice = slice;
+		}
+		else
+		{
+			BackgroundTexture = UPath.Empty;
+			BackgroundNineSlice = null;
+		}
 	}
 
 	public void Reset()

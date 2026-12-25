@@ -47,6 +47,7 @@ public static class ModChecksum
 		if (!system.DirectoryExists(root)) return;
 
 		foreach (var path in system.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+			         .Where(path => !ModPackage.IsClientAssemblyPath(path))
 			         .OrderBy(path => path.FullName, StringComparer.Ordinal))
 		{
 			AddString(hash, path.FullName);

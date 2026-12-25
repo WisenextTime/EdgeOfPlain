@@ -27,35 +27,35 @@ public sealed class UiWidgetsTests
 		public override ModInfo ModInfo { get; } = new("base", new Version(1, 0, 0));
 	}
 
-	private static UiTheme CreateTheme() => new()
+	private static UiTheme CreateTheme() => new UiTheme
 	{
 		BasePath = "/assets/client/Textures/Ui/normal",
-		Panel = "#panelBox",
-		PanelNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-		ButtonNormal = "#button",
-		ButtonHover = "#buttonHover",
-		ButtonPressed = "#buttonPressed",
-		ButtonDisable = "#buttonDisable",
-		ButtonNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-		Checkbox = "#checkbox",
-		CheckboxHover = "#checkboxHover",
-		CheckboxPressed = "#checkboxPressed",
-		CheckboxDisabled = "#checkboxDisabled",
-		CheckboxPressedHover = "#checkboxPressedHover",
-		CheckboxPressedDisable = "#checkboxPressedDisable",
-		Switch = "#switch",
-		SwitchHover = "#switchHover",
-		SwitchPressed = "#switchPressed",
-		SwitchDisabled = "#switchDisabled",
-		SwitchPressedHover = "#switchPressedHover",
-		SwitchPressedDisable = "#switchPressedDisable",
-		ScrollBackground = "#scrollBackground",
-		ScrollBoxNineSlice = new NineSlice(new Rectangle(0, 0, 16, 32), 4, 4, 4, 4),
-		ScrollKnob = "#scrollKnob",
-		ScrollKnobNineSlice = new NineSlice(new Rectangle(0, 0, 16, 32), 4, 10, 4, 10),
-		Selection = "#selection",
-		SelectionNineSlice = new NineSlice(new Rectangle(0, 0, 32, 31), 10, 10, 10, 10),
-	};
+	}
+		.SetTexture(UiThemeKeys.Textures.Panel, "#panelBox")
+		.SetNineSlice(UiThemeKeys.NineSlices.Panel, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+		.SetTexture(UiThemeKeys.Textures.ButtonNormal, "#button")
+		.SetTexture(UiThemeKeys.Textures.ButtonHover, "#buttonHover")
+		.SetTexture(UiThemeKeys.Textures.ButtonPressed, "#buttonPressed")
+		.SetTexture(UiThemeKeys.Textures.ButtonDisable, "#buttonDisable")
+		.SetNineSlice(UiThemeKeys.NineSlices.Button, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+		.SetTexture(UiThemeKeys.Textures.Checkbox, "#checkbox")
+		.SetTexture(UiThemeKeys.Textures.CheckboxHover, "#checkboxHover")
+		.SetTexture(UiThemeKeys.Textures.CheckboxPressed, "#checkboxPressed")
+		.SetTexture(UiThemeKeys.Textures.CheckboxDisabled, "#checkboxDisabled")
+		.SetTexture(UiThemeKeys.Textures.CheckboxPressedHover, "#checkboxPressedHover")
+		.SetTexture(UiThemeKeys.Textures.CheckboxPressedDisable, "#checkboxPressedDisable")
+		.SetTexture(UiThemeKeys.Textures.Switch, "#switch")
+		.SetTexture(UiThemeKeys.Textures.SwitchHover, "#switchHover")
+		.SetTexture(UiThemeKeys.Textures.SwitchPressed, "#switchPressed")
+		.SetTexture(UiThemeKeys.Textures.SwitchDisabled, "#switchDisabled")
+		.SetTexture(UiThemeKeys.Textures.SwitchPressedHover, "#switchPressedHover")
+		.SetTexture(UiThemeKeys.Textures.SwitchPressedDisable, "#switchPressedDisable")
+		.SetTexture(UiThemeKeys.Textures.ScrollBackground, "#scrollBackground")
+		.SetNineSlice(UiThemeKeys.NineSlices.ScrollBox, new NineSlice(new Rectangle(0, 0, 16, 32), 4, 4, 4, 4))
+		.SetTexture(UiThemeKeys.Textures.ScrollKnob, "#scrollKnob")
+		.SetNineSlice(UiThemeKeys.NineSlices.ScrollKnob, new NineSlice(new Rectangle(0, 0, 16, 32), 4, 10, 4, 10))
+		.SetTexture(UiThemeKeys.Textures.Selection, "#selection")
+		.SetNineSlice(UiThemeKeys.NineSlices.Selection, new NineSlice(new Rectangle(0, 0, 32, 31), 10, 10, 10, 10));
 
 	private static UPath? ResolveToggleTexture(UiToggleBase toggle)
 		=> (UPath?)typeof(UiToggleBase)

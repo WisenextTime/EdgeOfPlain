@@ -1,8 +1,10 @@
 using System;
+using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Client.UI;
+using EdgeOfPlain.Client.UI.Hud;
 using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -12,7 +14,7 @@ using SFML.Graphics;
 
 namespace EdgeOfPlain.Client;
 
-public sealed class ClientContext : IDisposable
+public sealed class ClientContext : IClientHost, IDisposable
 {
 	private IDisposable? _logScope;
 	private bool _disposed;
@@ -26,7 +28,8 @@ public sealed class ClientContext : IDisposable
 		EventBus? events = null,
 		ClientAssetCatalog? assets = null,
 		UiThemeRegistry? themes = null,
-		ShaderLoader? shaders = null)
+		ShaderLoader? shaders = null,
+		GameHudRegistry? huds = null)
 	{
 		Window = window ?? throw new ArgumentNullException(nameof(window));
 		Fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
@@ -38,6 +41,7 @@ public sealed class ClientContext : IDisposable
 		Assets = assets ?? new ClientAssetCatalog();
 		Themes = themes ?? new UiThemeRegistry();
 		Shaders = shaders ?? new ShaderLoader();
+		Huds = huds ?? new GameHudRegistry();
 		UiXml = new UiXmlLoader(
 			Themes,
 			() => Session?.Assets,
@@ -65,9 +69,13 @@ public sealed class ClientContext : IDisposable
 
 	public ShaderLoader Shaders { get; }
 
+	public GameHudRegistry Huds { get; }
+
 	public UiXmlLoader UiXml { get; }
 
 	public EngineSession? Session { get; private set; }
+
+	public ClientModSession? ClientMods { get; private set; }
 
 	public EngineSession RequiredSession => Session
 		?? throw new InvalidOperationException("Engine session has not been attached to ClientContext yet.");
@@ -80,12 +88,15 @@ public sealed class ClientContext : IDisposable
 		_logScope = logScope;
 	}
 
-	public void AttachSession(EngineSession session)
+	public void AttachSession(EngineSession session, ClientModSession? clientMods = null)
 	{
 		ArgumentNullException.ThrowIfNull(session);
+		if (ClientMods is not null && !ReferenceEquals(ClientMods, clientMods))
+			ClientMods.Dispose();
 		if (Session is not null && !ReferenceEquals(Session, session))
 			Session.Dispose();
 		Session = session;
+		ClientMods = clientMods;
 		Assets.AttachReader(session.Assets);
 	}
 
@@ -95,6 +106,8 @@ public sealed class ClientContext : IDisposable
 	{
 		if (_disposed) return;
 		_disposed = true;
+		ClientMods?.Dispose();
+		ClientMods = null;
 		_logScope?.Dispose();
 		_logScope = null;
 		Assets.Dispose();

@@ -7,11 +7,11 @@ public sealed class TextureButton() : UiButtonBase
 {
 	public TextureButton(UiTheme theme) : this()
 	{
-		NormalTexture = theme.ResolvePath(theme.ButtonNormal);
-		HoverTexture = theme.ResolvePath(theme.ButtonHover);
-		PressedTexture = theme.ResolvePath(theme.ButtonPressed);
-		DisableTexture = theme.ResolvePath(theme.ButtonDisable);
-		Background = theme.ButtonNineSlice;
+		NormalTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonNormal);
+		HoverTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonHover);
+		PressedTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonPressed);
+		DisableTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonDisable);
+		Background = theme.GetNineSlice(UiThemeKeys.NineSlices.Button);
 	}
 	public UPath NormalTexture { get; set; }
 

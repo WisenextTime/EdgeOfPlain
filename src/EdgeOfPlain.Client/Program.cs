@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
@@ -80,7 +81,7 @@ public static class Program
 				DataDirectory = DataDirectory,
 				ModDirectory = ModDirectory,
 				BuiltInMods = [new BaseMod()],
-				SharedAssemblies = ["EdgeOfPlain.Content.Base", "EdgeOfPlain.Net"],
+				SharedAssemblies = ["EdgeOfPlain.Client.Api", "EdgeOfPlain.Content.Base", "EdgeOfPlain.Net"],
 				LoadModPackages = !safeMode,
 				SkippedModIds = skippedMods,
 				GameVersion = Globals.GameVersion,
@@ -94,6 +95,7 @@ public static class Program
 				ConfigureResourcePipeline = (pipeline, files, assets, _) =>
 				{
 					TextureLoader.Register(pipeline, files, assets, client.Assets);
+					ThemeLoader.Register(pipeline, client.Themes, assets);
 					client.Shaders.Register(pipeline);
 				},
 				Progress = progress,
@@ -103,7 +105,7 @@ public static class Program
 				var logScope = LogUtils.InitFileSystem(session.Files.Root);
 				try
 				{
-					client.Themes.LoadFrom(session.Files.Root, "default", "/assets/client/Themes/");
+					client.Themes.ResolveInheritance();
 					client.AttachLogScope(logScope);
 				}
 				catch
@@ -123,19 +125,25 @@ public static class Program
 		ArgumentNullException.ThrowIfNull(options);
 
 		var session = EngineHost.Load(options);
+		ClientModSession? clientMods = null;
 		var attached = false;
 		try
 		{
 			configureAfterLoad?.Invoke(session);
-			client.AttachSession(session);
+			clientMods = ClientModHost.Load(client, session, builtInMods: [new BaseClientMod()], strict: options.StrictModLoading);
+			client.AttachSession(session, clientMods);
 			attached = true;
 			LogUtils.Logger(typeof(Program)).LogInformation(
-				"Content loading finished: {Loaded} of {Packages} mod packages loaded.",
-				session.LoadedMods.Count, session.Packages.Count);
+				"Content loading finished: {Loaded} of {Packages} mod packages loaded; {ClientMods} client mod(s) initialized.",
+				session.LoadedMods.Count, session.Packages.Count, clientMods.LoadedMods.Count);
 		}
 		finally
 		{
-			if (!attached) session.Dispose();
+			if (!attached)
+			{
+				clientMods?.Dispose();
+				session.Dispose();
+			}
 		}
 	}
 

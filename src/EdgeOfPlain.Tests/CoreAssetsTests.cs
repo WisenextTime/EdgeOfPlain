@@ -15,10 +15,10 @@ public sealed class CoreAssetsTests
 	{
 		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Misc")));
 		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Preload")));
-		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Themes")));
-		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/UI")));
-		Assert.False(BaseAssets.Content.DirectoryExists(new UPath("/Textures/Ui")));
 		Assert.False(BaseAssets.Content.FileExists(new UPath("/Preload/Fonts/zpix.ttf")));
+		Assert.False(BaseAssets.Content.FileExists(new UPath("/Themes/default.toml")));
+		Assert.False(BaseAssets.Content.FileExists(new UPath("/UI/mainMenu.ui.xml")));
+		Assert.False(BaseAssets.Content.FileExists(new UPath("/Textures/Ui/normal.png")));
 	}
 
 	[Fact]
@@ -26,6 +26,10 @@ public sealed class CoreAssetsTests
 	{
 		Assert.True(BaseAssets.Content.FileExists(new UPath("/Contents/Tilesets/testTile.toml")));
 		Assert.True(BaseAssets.Content.FileExists(new UPath("/Textures/Tiles/testTile.png")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Themes/example.toml")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Textures/Ui/example.png")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/Textures/Ui/example.atlas")));
+		Assert.True(BaseAssets.Content.FileExists(new UPath("/UI/exampleHud.ui.xml")));
 		Assert.True(BaseAssets.Content.FileExists(new UPath("/Bundlers/en.ftl")));
 
 		var baseEn = BaseAssets.Content.ReadAllText(new UPath("/Bundlers/en.ftl"));

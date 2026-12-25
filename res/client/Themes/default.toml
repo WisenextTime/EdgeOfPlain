@@ -1,6 +1,6 @@
 basePath = "/assets/client/Textures/Ui/normal"
 
-# Textures
+[textures]
 buttonNormal = "#button"
 buttonHover = "#buttonHover"
 buttonPressed = "#buttonPressed"
@@ -39,18 +39,24 @@ arrowDown = "#arrowDown"
 arrowLeft = "#arrowLeft"
 arrowRight = "#arrowRight"
 
-# Colors
+[colors]
+coloredButtonNormal = "#FFFFFFFF"
+coloredButtonHover = "#FFFFFFFF"
+coloredButtonPressed = "#FFFFFFFF"
+coloredButtonDisable = "#FFFFFFFF"
+coloredButtonBorder = "#FFFFFFFF"
+coloredButtonDisableBorder = "#FFFFFFFF"
 
-# Nine slices (source x, y, width, height, left, top, right, bottom, mode)
-buttonNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-coloredButtonNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-panelNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-inputBoxNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-tooltipNineSlice = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-scrollBoxNineSlice = [0, 0, 16, 32, 4.0, 4.0, 4.0, 4.0, 0]
-scrollKnobNineSlice = [0, 0, 16, 32, 4.0, 10.0, 4.0, 10.0, 0]
-sliderNineSlice = [0, 0, 32, 10, 4.0, 4.0, 4.0, 4.0, 0]
-sliderKnobNineSlice = [0, 0, 16, 22, 4.0, 4.0, 4.0, 4.0, 0]
-progressNineSlice = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
-progressFillNineSlice = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
-selectionNineSlice = [0, 0, 32, 31, 10.0, 10.0, 10.0, 10.0, 0]
+[nineSlices]
+button = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+coloredButton = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+panel = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+inputBox = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+tooltip = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+scrollBox = [0, 0, 16, 32, 4.0, 4.0, 4.0, 4.0, 0]
+scrollKnob = [0, 0, 16, 32, 4.0, 10.0, 4.0, 10.0, 0]
+slider = [0, 0, 32, 10, 4.0, 4.0, 4.0, 4.0, 0]
+sliderKnob = [0, 0, 16, 22, 4.0, 4.0, 4.0, 4.0, 0]
+progress = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
+progressFill = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
+selection = [0, 0, 32, 31, 10.0, 10.0, 10.0, 10.0, 0]

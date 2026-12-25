@@ -1,0 +1,73 @@
+# Example faction UI wireframe atlas | pixel units.
+# Buttons/panels/inputs/custom frames: 8px nine-slice.
+# Selection frame: 6px nine-slice.
+
+[[sprite]]
+id = "button"
+x = 0
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonHover"
+x = 68
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonPressed"
+x = 136
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "buttonDisable"
+x = 204
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "panelBox"
+x = 272
+y = 0
+width = 64
+height = 64
+
+[[sprite]]
+id = "inputBox"
+x = 0
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "tooltip"
+x = 68
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "factionBadge"
+x = 136
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "commandSlot"
+x = 204
+y = 68
+width = 64
+height = 64
+
+[[sprite]]
+id = "selection"
+x = 272
+y = 68
+width = 32
+height = 32

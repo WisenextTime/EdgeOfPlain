@@ -83,6 +83,79 @@ public sealed class UiXmlLoader
 		_converters[typeof(T)] = (raw, ctx) => converter(raw, ctx);
 	}
 
+	internal Action RegisterWidgetWithRollback(string tag, Func<UiTheme?, UiXmlContext, UiElement> factory)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+		ArgumentNullException.ThrowIfNull(factory);
+
+		var hadPrevious = _factories.TryGetValue(tag, out var previous);
+		_factories[tag] = factory;
+		return () =>
+		{
+			if (!_factories.TryGetValue(tag, out var current) || !ReferenceEquals(current, factory)) return;
+			if (hadPrevious && previous is not null) _factories[tag] = previous;
+			else _factories.Remove(tag);
+		};
+	}
+
+	internal Action RegisterAttributeBinderWithRollback<TElement>(
+		Func<TElement, string, string, UiXmlContext, bool> attributeSetter,
+		Func<TElement, string, UiXmlContext, bool>? innerTextSetter = null)
+		where TElement : UiElement
+	{
+		ArgumentNullException.ThrowIfNull(attributeSetter);
+
+		var type = typeof(TElement);
+		var hadPreviousAttr = _attributeBinders.TryGetValue(type, out var previousAttr);
+		var hadPreviousText = _innerTextBinders.TryGetValue(type, out var previousText);
+
+		UiXmlAttributeSetter setter = (element, name, value, in context)
+			=> attributeSetter((TElement)element, name, value, context);
+		_attributeBinders[type] = setter;
+
+		UiXmlInnerTextSetter? textSetter = null;
+		if (innerTextSetter is not null)
+		{
+			textSetter = (element, text, in context)
+				=> innerTextSetter((TElement)element, text, context);
+			_innerTextBinders[type] = textSetter;
+		}
+
+		return () =>
+		{
+			if (_attributeBinders.TryGetValue(type, out var currentAttr) && ReferenceEquals(currentAttr, setter))
+			{
+				if (hadPreviousAttr && previousAttr is not null) _attributeBinders[type] = previousAttr;
+				else _attributeBinders.Remove(type);
+			}
+
+			if (textSetter is not null &&
+			    _innerTextBinders.TryGetValue(type, out var currentText) &&
+			    ReferenceEquals(currentText, textSetter))
+			{
+				if (hadPreviousText && previousText is not null) _innerTextBinders[type] = previousText;
+				else _innerTextBinders.Remove(type);
+			}
+		};
+	}
+
+	internal Action RegisterValueConverterWithRollback<T>(Func<string, UiXmlContext, T> converter)
+	{
+		ArgumentNullException.ThrowIfNull(converter);
+
+		var type = typeof(T);
+		var hadPrevious = _converters.TryGetValue(type, out var previous);
+		Func<string, UiXmlContext, object?> wrapper = (raw, ctx) => converter(raw, ctx);
+		_converters[type] = wrapper;
+
+		return () =>
+		{
+			if (!_converters.TryGetValue(type, out var current) || !ReferenceEquals(current, wrapper)) return;
+			if (hadPrevious && previous is not null) _converters[type] = previous;
+			else _converters.Remove(type);
+		};
+	}
+
 	public UiRoot LoadFromXml(
 		string xml,
 		UiBindings? bindings = null,
@@ -104,6 +177,83 @@ public sealed class UiXmlLoader
 		ArgumentNullException.ThrowIfNull(root);
 		ArgumentNullException.ThrowIfNull(xml);
 
+		var (built, theme, icons) = BuildDocument(xml, bindings, defaultTheme, measureBatch);
+
+		// Commit atomically only after parsing, theme resolution, and bindings all succeed.
+		root.Clear();
+		root.Icons = icons;
+		if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
+		foreach (var element in built) root.Add(element);
+	}
+
+	public void LoadInto(
+		UiElement container,
+		string xml,
+		UiBindings? bindings = null,
+		UiTheme? defaultTheme = null,
+		ISpriteBatch? measureBatch = null)
+	{
+		ArgumentNullException.ThrowIfNull(container);
+		ArgumentNullException.ThrowIfNull(xml);
+
+		if (container is UiRoot root)
+		{
+			LoadInto(root, xml, bindings, defaultTheme, measureBatch);
+			return;
+		}
+
+		var (built, theme, icons) = BuildDocument(xml, bindings, defaultTheme, measureBatch);
+
+		// Commit atomically only after parsing, theme resolution, and bindings all succeed.
+		container.Clear();
+		if (container.FindRoot() is { } owningRoot)
+		{
+			if (owningRoot.Icons is null) owningRoot.Icons = icons;
+			if (theme is not null) owningRoot.TooltipOverlay.ApplyTheme(theme);
+		}
+		foreach (var element in built) container.Add(element);
+	}
+
+	public void LoadAssetInto(
+		UiRoot root,
+		string assetPath,
+		UiBindings? bindings = null,
+		UiTheme? defaultTheme = null,
+		ISpriteBatch? measureBatch = null)
+		=> LoadAssetInto((UiElement)root, assetPath, bindings, defaultTheme, measureBatch);
+
+	public void LoadAssetInto(
+		UiElement container,
+		string assetPath,
+		UiBindings? bindings = null,
+		UiTheme? defaultTheme = null,
+		ISpriteBatch? measureBatch = null)
+	{
+		ArgumentNullException.ThrowIfNull(container);
+		ArgumentException.ThrowIfNullOrWhiteSpace(assetPath);
+
+		var devPath = TryResolveDevFilePath(assetPath);
+		string xml;
+		if (devPath is not null)
+		{
+			xml = ReadAllTextWithRetry(devPath);
+		}
+		else
+		{
+			var reader = _assetReader()
+			             ?? throw new InvalidOperationException($"Cannot load UI asset '{assetPath}' before an asset reader is attached.");
+			xml = reader.Load<string>(assetPath);
+		}
+
+		LoadInto(container, xml, bindings, defaultTheme, measureBatch);
+	}
+
+	private (List<UiElement> Elements, UiTheme? Theme, IconCatalog? Icons) BuildDocument(
+		string xml,
+		UiBindings? bindings,
+		UiTheme? defaultTheme,
+		ISpriteBatch? measureBatch)
+	{
 		var document = XDocument.Parse(xml, LoadOptions.SetLineInfo);
 		var docRoot = document.Root ?? throw new FormatException("UI XML document has no root element.");
 
@@ -132,37 +282,7 @@ public sealed class UiXmlLoader
 			built.Add(BuildElement(docRoot, theme, bindings, icons, measureBatch));
 		}
 
-		// Commit atomically only after parsing, theme resolution, and bindings all succeed.
-		root.Clear();
-		root.Icons = icons;
-		if (theme is not null) root.TooltipOverlay.ApplyTheme(theme);
-		foreach (var element in built) root.Add(element);
-	}
-
-	public void LoadAssetInto(
-		UiRoot root,
-		string assetPath,
-		UiBindings? bindings = null,
-		UiTheme? defaultTheme = null,
-		ISpriteBatch? measureBatch = null)
-	{
-		ArgumentNullException.ThrowIfNull(root);
-		ArgumentException.ThrowIfNullOrWhiteSpace(assetPath);
-
-		var devPath = TryResolveDevFilePath(assetPath);
-		string xml;
-		if (devPath is not null)
-		{
-			xml = ReadAllTextWithRetry(devPath);
-		}
-		else
-		{
-			var reader = _assetReader()
-			             ?? throw new InvalidOperationException($"Cannot load UI asset '{assetPath}' before an asset reader is attached.");
-			xml = reader.Load<string>(assetPath);
-		}
-
-		LoadInto(root, xml, bindings, defaultTheme, measureBatch);
+		return (built, theme, icons);
 	}
 
 	public static string? TryResolveDevFilePath(string assetPath)
@@ -504,10 +624,10 @@ public sealed class UiXmlLoader
 				element.BackgroundTexture = context.ResolveTexture(value);
 				return true;
 			case "tint":
-				element.BackgroundTint = UiXmlParsers.ParseColor(value, name);
+				element.BackgroundTint = context.ResolveColor(value, name);
 				return true;
 			case "nineslice":
-				element.BackgroundNineSlice = UiXmlParsers.ParseNineSlice(value, name);
+				element.BackgroundNineSlice = context.ResolveNineSlice(value, name);
 				return true;
 			default:
 				return false;

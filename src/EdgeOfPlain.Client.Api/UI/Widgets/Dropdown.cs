@@ -35,25 +35,29 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 
 	public Dropdown(UiTheme theme) : this()
 	{
-		NormalTexture = theme.ResolvePath(theme.ButtonNormal);
-		HoverTexture = theme.ResolvePath(theme.ButtonHover);
-		PressedTexture = theme.ResolvePath(theme.ButtonPressed);
-		DisableTexture = theme.ResolvePath(theme.ButtonDisable);
+		NormalTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonNormal);
+		HoverTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonHover);
+		PressedTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonPressed);
+		DisableTexture = theme.GetTexture(UiThemeKeys.Textures.ButtonDisable);
 		if (NormalTexture is { IsNull: false, IsEmpty: false })
-			ButtonNineSlice = theme.ButtonNineSlice;
+			ButtonNineSlice = theme.GetNineSlice(UiThemeKeys.NineSlices.Button);
 
-		ArrowDownTexture = theme.ResolvePath(theme.ArrowDown);
-		ArrowUpTexture = theme.ResolvePath(theme.ArrowUp);
+		ArrowDownTexture = theme.GetTexture(UiThemeKeys.Textures.ArrowDown);
+		ArrowUpTexture = theme.GetTexture(UiThemeKeys.Textures.ArrowUp);
 
-		PopupBackgroundTexture = theme.ResolvePath(theme.Panel);
-		if (PopupBackgroundTexture is { IsNull: false, IsEmpty: false })
-			PopupBackgroundNineSlice = theme.PanelNineSlice;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.Panel, UiThemeKeys.NineSlices.Panel, out var popupTex, out var popupSlice))
+		{
+			PopupBackgroundTexture = popupTex;
+			PopupBackgroundNineSlice = popupSlice;
+		}
 
-		ScrollTrackTexture = theme.ResolvePath(theme.ScrollBackground);
-		if (ScrollTrackTexture is { IsNull: false, IsEmpty: false })
-			ScrollTrackNineSlice = theme.ScrollBoxNineSlice;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.ScrollBackground, UiThemeKeys.NineSlices.ScrollBox, out var trackTex, out var trackSlice))
+		{
+			ScrollTrackTexture = trackTex;
+			ScrollTrackNineSlice = trackSlice;
+		}
 
-		ScrollKnobTexture = theme.ResolvePath(theme.ScrollKnob);
+		ScrollKnobTexture = theme.GetTexture(UiThemeKeys.Textures.ScrollKnob);
 		ScrollKnobNineSlice = null;
 	}
 

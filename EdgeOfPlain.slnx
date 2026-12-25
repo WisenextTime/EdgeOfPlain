@@ -1,5 +1,6 @@
 <Solution>
 	<Project Path="src/EdgeOfPlain.Core/EdgeOfPlain.Core.csproj"/>
+	<Project Path="src/EdgeOfPlain.Client.Api/EdgeOfPlain.Client.Api.csproj"/>
 	<Project Path="src/EdgeOfPlain.Content.Base/EdgeOfPlain.Content.Base.csproj"/>
 	<Project Path="src/EdgeOfPlain.Net/EdgeOfPlain.Net.csproj"/>
 	<Project Path="src/EdgeOfPlain.Client/EdgeOfPlain.Client.csproj"/>

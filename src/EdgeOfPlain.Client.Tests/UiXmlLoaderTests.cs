@@ -48,21 +48,21 @@ public sealed class UiXmlLoaderTests : IDisposable
 		_testTheme = new UiTheme
 		{
 			BasePath = "/assets/client/Textures/Ui/normal",
-			Panel = "#panel",
-			PanelNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-			ButtonNormal = "#button",
-			ButtonHover = "#buttonHover",
-			ButtonPressed = "#buttonPressed",
-			ButtonDisable = "#buttonDisable",
-			ButtonNineSlice = new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16),
-			ColoredButtonBackground = string.Empty,
-			ColoredButtonNormalColor = new ColorF(10, 20, 30, 255),
-			ColoredButtonHoverColor = new ColorF(40, 50, 60, 255),
-			ColoredButtonPressedColor = new ColorF(5, 10, 15, 255),
-			ColoredButtonDisableColor = new ColorF(2, 2, 2, 255),
-			ColoredButtonBorderColor = ColorF.White,
-			ColoredButtonDisableBorderColor = ColorF.Gray,
-		};
+		}
+			.SetTexture(UiThemeKeys.Textures.Panel, "#panel")
+			.SetNineSlice(UiThemeKeys.NineSlices.Panel, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+			.SetTexture(UiThemeKeys.Textures.ButtonNormal, "#button")
+			.SetTexture(UiThemeKeys.Textures.ButtonHover, "#buttonHover")
+			.SetTexture(UiThemeKeys.Textures.ButtonPressed, "#buttonPressed")
+			.SetTexture(UiThemeKeys.Textures.ButtonDisable, "#buttonDisable")
+			.SetNineSlice(UiThemeKeys.NineSlices.Button, new NineSlice(new Rectangle(0, 0, 64, 64), 16, 16, 16, 16))
+			.SetTexture(UiThemeKeys.Textures.ColoredButtonBackground, string.Empty)
+			.SetColor(UiThemeKeys.Colors.ColoredButtonNormal, new ColorF(10, 20, 30, 255))
+			.SetColor(UiThemeKeys.Colors.ColoredButtonHover, new ColorF(40, 50, 60, 255))
+			.SetColor(UiThemeKeys.Colors.ColoredButtonPressed, new ColorF(5, 10, 15, 255))
+			.SetColor(UiThemeKeys.Colors.ColoredButtonDisable, new ColorF(2, 2, 2, 255))
+			.SetColor(UiThemeKeys.Colors.ColoredButtonBorder, ColorF.White)
+			.SetColor(UiThemeKeys.Colors.ColoredButtonDisableBorder, ColorF.Gray);
 		_themes.Add("default", _testTheme);
 		_loader = new UiXmlLoader(
 			_themes,
@@ -436,8 +436,10 @@ public sealed class UiXmlLoaderTests : IDisposable
 	[Fact]
 	public void XmlBindsTooltipAttributeWithLocalizationAndAppliesThemeTooltip()
 	{
-		_testTheme.Tooltip = "#tooltip";
-		_testTheme.TooltipNineSlice = new NineSlice(new Rectangle(204, 68, 64, 64), 16, 16, 16, 16);
+		var tooltipSlice = new NineSlice(new Rectangle(204, 68, 64, 64), 16, 16, 16, 16);
+		_testTheme
+			.SetTexture(UiThemeKeys.Textures.Tooltip, "#tooltip")
+			.SetNineSlice(UiThemeKeys.NineSlices.Tooltip, tooltipSlice);
 
 		const string xml = """
 			<Ui theme="default">
@@ -450,6 +452,6 @@ public sealed class UiXmlLoaderTests : IDisposable
 
 		Assert.Equal("Singleplayer", button.Tooltip);
 		Assert.Equal(new UPath("/assets/client/Textures/Ui/normal#tooltip"), root.TooltipOverlay.BackgroundTexture);
-		Assert.Equal(_testTheme.TooltipNineSlice, root.TooltipOverlay.BackgroundNineSlice);
+		Assert.Equal(tooltipSlice, root.TooltipOverlay.BackgroundNineSlice);
 	}
 }

@@ -1,0 +1,59 @@
+<Ui theme="base:example">
+	<UiElement name="exampleHudRoot" stretch="0">
+		<Panel name="factionBadgePanel"
+		       texture="$factionBadge"
+		       nineSlice="$factionBadge"
+		       anchorMin="0,0"
+		       anchorMax="0,0"
+		       offsetMin="12,12"
+		       offsetMax="272,88">
+			<Label name="factionTitle"
+			       text="$theme:displayName"
+			       anchorMin="0,0"
+			       anchorMax="1,0.55"
+			       offsetMin="12,6"
+			       offsetMax="-12,0"
+			       fontSize="16"
+			       color="$accent"
+			       textAlign="Left" />
+			<Label name="tickLabel"
+			       text="Tick: 0"
+			       anchorMin="0,0.55"
+			       anchorMax="1,1"
+			       offsetMin="12,0"
+			       offsetMax="-12,-6"
+			       fontSize="14"
+			       color="$textMuted"
+			       textAlign="Left" />
+		</Panel>
+
+		<Panel name="commandBarPanel"
+		       anchorMin="1,1"
+		       anchorMax="1,1"
+		       offsetMin="-256,-88"
+		       offsetMax="-12,-12">
+			<HStack name="commandBarRow"
+			        stretch="10,10"
+			        spacing="10"
+			        crossAlign="Center">
+				<Panel name="commandSlot1"
+				       texture="$commandSlot"
+				       nineSlice="$commandSlot"
+				       size="56,56">
+					<Label name="actionCountLabel"
+					       text="0"
+					       stretch="0"
+					       fontSize="18"
+					       color="$textPrimary"
+					       textAlign="Center" />
+				</Panel>
+				<TextureButton name="exampleActionButton"
+				               text="Action"
+				               size="150,48"
+				               fontSize="16"
+				               textColor="$textPrimary"
+				               onClick="exampleAction" />
+			</HStack>
+		</Panel>
+	</UiElement>
+</Ui>

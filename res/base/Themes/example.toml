@@ -1,0 +1,50 @@
+# Example custom UI theme shipped by the base content pack.
+# Loaded automatically as "base:example" (or short name "example").
+basePath = "/assets/base/Textures/Ui/example"
+extends = "default"
+
+[textures]
+buttonNormal = "#button"
+buttonHover = "#buttonHover"
+buttonPressed = "#buttonPressed"
+buttonDisable = "#buttonDisable"
+panel = "#panelBox"
+inputBox = "#inputBox"
+tooltip = "#tooltip"
+selection = "#selection"
+
+# Custom theme texture entries for faction-specific widgets/HUDs
+factionBadge = "#factionBadge"
+commandSlot = "#commandSlot"
+
+[colors]
+coloredButtonNormal = "#222E3CEB"
+coloredButtonHover = "#2F4156F5"
+coloredButtonPressed = "#161F29FF"
+coloredButtonDisable = "#1E2228DC"
+coloredButtonBorder = "#C8923AFF"
+coloredButtonDisableBorder = "#5A6470C8"
+
+# Custom theme color entries
+accent = "#F4B852FF"
+warning = "#FF6B4AFF"
+textPrimary = "#F2F5F8FF"
+textMuted = "#95A7BCFF"
+
+[nineSlices]
+button = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+panel = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+inputBox = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+tooltip = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+selection = [0, 0, 32, 32, 6.0, 6.0, 6.0, 6.0, 0]
+
+# Custom theme nine-slice entries
+factionBadge = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+commandSlot = [0, 0, 64, 64, 8.0, 8.0, 8.0, 8.0, 0]
+
+[numbers]
+hudPadding = 12.0
+slotSize = 56.0
+
+[strings]
+displayName = "Example Faction Theme"

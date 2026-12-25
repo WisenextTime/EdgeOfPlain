@@ -31,9 +31,11 @@ public sealed class MapPreview : UiElement
 
 	public MapPreview(UiTheme theme)
 	{
-		SelectionTexture = theme.ResolvePath(theme.Selection);
-		if (SelectionTexture is { IsNull: false, IsEmpty: false })
-			SelectionNineSlice = theme.SelectionNineSlice;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.Selection, UiThemeKeys.NineSlices.Selection, out var texture, out var slice))
+		{
+			SelectionTexture = texture;
+			SelectionNineSlice = slice;
+		}
 	}
 
 	public bool ShowSelectionFrame { get; set; } = true;

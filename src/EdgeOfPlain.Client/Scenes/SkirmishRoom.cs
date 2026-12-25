@@ -288,9 +288,9 @@ public class SkirmishRoom : UiScene
 		if (theme is not null)
 		{
 			row.Texture = isHost
-				? theme.ResolvePath(theme.ButtonHover)
-				: theme.ResolvePath(theme.Panel);
-			row.NineSlice = theme.PanelNineSlice;
+				? theme.GetTexture(UiThemeKeys.Textures.ButtonHover)
+				: theme.GetTexture(UiThemeKeys.Textures.Panel);
+			row.NineSlice = theme.GetNineSlice(UiThemeKeys.NineSlices.Panel);
 		}
 
 		var nameLabel = new Label

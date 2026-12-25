@@ -173,6 +173,7 @@ internal static class ModEntryPoints
 		{
 			var relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
 			if (relative.StartsWith("runtimes/", StringComparison.OrdinalIgnoreCase)) continue;
+			if (relative.StartsWith(ModPackage.ClientDirectoryName + "/", StringComparison.OrdinalIgnoreCase)) continue;
 			if (!IsManagedAssembly(file)) continue;
 
 			assemblies.Add(file);

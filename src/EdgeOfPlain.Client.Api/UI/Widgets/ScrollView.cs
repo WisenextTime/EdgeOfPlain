@@ -28,11 +28,13 @@ public sealed class ScrollView : UiElement
 
 	public ScrollView(UiTheme theme) : this()
 	{
-		TrackTexture = theme.ResolvePath(theme.ScrollBackground);
-		if (TrackTexture is { IsNull: false, IsEmpty: false })
-			TrackNineSlice = theme.ScrollBoxNineSlice;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.ScrollBackground, UiThemeKeys.NineSlices.ScrollBox, out var trackTex, out var trackSlice))
+		{
+			TrackTexture = trackTex;
+			TrackNineSlice = trackSlice;
+		}
 
-		KnobTexture = theme.ResolvePath(theme.ScrollKnob);
+		KnobTexture = theme.GetTexture(UiThemeKeys.Textures.ScrollKnob);
 		KnobNineSlice = null;
 	}
 

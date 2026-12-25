@@ -7,10 +7,11 @@ public sealed class Panel() : UiElement
 {
 	public Panel(UiTheme theme) : this()
 	{
-		var texture = theme.ResolvePath(theme.Panel);
-		BackgroundTexture = texture;
-
-		if (texture is { IsNull: false, IsEmpty: false }) BackgroundNineSlice = theme.PanelNineSlice;
+		if (theme.TryGetSprite(UiThemeKeys.Textures.Panel, UiThemeKeys.NineSlices.Panel, out var texture, out var slice))
+		{
+			BackgroundTexture = texture;
+			BackgroundNineSlice = slice;
+		}
 	}
 
 	public Panel(UPath texture, NineSlice? nineSlice = null, ColorF? tint = null) : this()

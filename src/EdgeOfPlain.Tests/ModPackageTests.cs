@@ -167,11 +167,33 @@ public sealed class ModPackageTests
 			("mod.toml", ZipFactory.Manifest),
 			("Asset/Bundlers/zh-CN.ftl", "key = value"),
 			("Asset/Textures/a.png", "png"),
-			("Asset/Shaders/a.frag", "glsl"));
+			("Asset/Shaders/a.frag", "glsl"),
+			("Asset/Themes/custom.toml", "basePath = \"/\""),
+			("Asset/UI/hud.ui.xml", "<Ui />"));
 
 		using var package = ModPackage.Open(zip);
 
 		Assert.False(package.HasAssemblies);
+		Assert.False(package.HasClientAssemblies);
+		Assert.False(package.HasContents);
+		Assert.False(package.HasChecksumRelevantDirectories);
+		Assert.False(package.ContributesToChecksum);
+	}
+
+	[Fact]
+	public void Open_ClientAssembliesOnly_SetsHasClientAssembliesWithoutChecksumContribution()
+	{
+		using var directory = new TempDirectory();
+		var zip = ZipFactory.Create(directory, "client-only.zip",
+			("mod.toml", ZipFactory.Manifest),
+			("Client/MyMod.Client.dll", "fake"),
+			("Asset/Themes/custom.toml", "basePath = \"/\""),
+			("Asset/UI/hud.ui.xml", "<Ui />"));
+
+		using var package = ModPackage.Open(zip);
+
+		Assert.False(package.HasAssemblies);
+		Assert.True(package.HasClientAssemblies);
 		Assert.False(package.HasContents);
 		Assert.False(package.HasChecksumRelevantDirectories);
 		Assert.False(package.ContributesToChecksum);

@@ -28,10 +28,71 @@ public readonly struct UiXmlContext(
 	public UPath ResolveTexture(string value)
 	{
 		if (string.IsNullOrWhiteSpace(value)) return UPath.Empty;
+		if (value.StartsWith("$$", StringComparison.Ordinal))
+			return Theme?.ResolvePath("$" + value[2..]) ?? new UPath("$" + value[2..]);
+		if (value.StartsWith('$') && value.Length > 1)
+		{
+			var key = value[1..];
+			if (Theme is not null && Theme.TryGetTexture(key, out var texture))
+				return texture;
+			throw new FormatException($"Unknown theme texture '{key}'.");
+		}
 		return Theme?.ResolvePath(value) ?? new UPath(value);
 	}
 
-	public string ResolveText(string raw) => UiXmlParsers.ResolveText(raw, Localization);
+	public ColorF ResolveColor(string value, string name)
+	{
+		var trimmed = value.Trim();
+		if (trimmed.StartsWith('$') && trimmed.Length > 1)
+		{
+			var key = trimmed[1..];
+			if (Theme is not null && Theme.TryGetColor(key, out var color))
+				return color;
+			throw new FormatException($"Unknown theme color '{key}' for '{name}'.");
+		}
+		return UiXmlParsers.ParseColor(value, name);
+	}
+
+	public NineSlice ResolveNineSlice(string value, string name)
+	{
+		var trimmed = value.Trim();
+		if (trimmed.StartsWith('$') && trimmed.Length > 1)
+		{
+			var key = trimmed[1..];
+			if (Theme is not null && Theme.TryGetNineSlice(key, out var slice))
+				return slice;
+			throw new FormatException($"Unknown theme nine-slice '{key}' for '{name}'.");
+		}
+		return UiXmlParsers.ParseNineSlice(value, name);
+	}
+
+	public float ResolveFloat(string value, string name)
+	{
+		var trimmed = value.Trim();
+		if (trimmed.StartsWith('$') && trimmed.Length > 1)
+		{
+			var key = trimmed[1..];
+			if (Theme is not null && Theme.TryGetNumber(key, out var number))
+				return number;
+			throw new FormatException($"Unknown theme number '{key}' for '{name}'.");
+		}
+		return UiXmlParsers.ParseFloat(value, name);
+	}
+
+	public string ResolveString(string key)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(key);
+		if (Theme is not null && Theme.TryGetString(key, out var value))
+			return value;
+		throw new FormatException($"Unknown theme string '{key}'.");
+	}
+
+	public string ResolveText(string raw)
+	{
+		if (raw.StartsWith("$theme:", StringComparison.OrdinalIgnoreCase) && raw.Length > 7)
+			return ResolveString(raw[7..]);
+		return UiXmlParsers.ResolveText(raw, Localization);
+	}
 }
 
 public delegate bool UiXmlAttributeSetter(UiElement element, string name, string value, in UiXmlContext context);
@@ -90,12 +151,12 @@ public static class UiWidgetXmlBinders
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseBool(raw, "bool"));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseInt(raw, "int"));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseUInt(raw, "uint"));
-		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseFloat(raw, "float"));
+		loader.RegisterValueConverter(static (raw, ctx) => ctx.ResolveFloat(raw, "float"));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseDouble(raw, "double"));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseVector2(raw, "Vector2"));
-		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseColor(raw, "ColorF"));
+		loader.RegisterValueConverter(static (raw, ctx) => ctx.ResolveColor(raw, "ColorF"));
 		loader.RegisterValueConverter(static (raw, ctx) => ctx.ResolveTexture(raw));
-		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseNineSlice(raw, "NineSlice"));
+		loader.RegisterValueConverter(static (raw, ctx) => ctx.ResolveNineSlice(raw, "NineSlice"));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseOutline(raw, "TextOutline"));
 	}
 
@@ -107,13 +168,13 @@ public static class UiWidgetXmlBinders
 				label.TextSize = UiXmlParsers.ParseInt(value, name);
 				return true;
 			case "color":
-				label.TextColor = UiXmlParsers.ParseColor(value, name);
+				label.TextColor = context.ResolveColor(value, name);
 				return true;
 			case "textalign":
 				label.TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
 				return true;
 			case "linespacing":
-				label.LineSpacing = UiXmlParsers.ParseFloat(value, name);
+				label.LineSpacing = context.ResolveFloat(value, name);
 				return true;
 			default:
 				return false;
@@ -128,13 +189,13 @@ public static class UiWidgetXmlBinders
 				label.TextSize = UiXmlParsers.ParseInt(value, name);
 				return true;
 			case "color":
-				label.DefaultColor = UiXmlParsers.ParseColor(value, name);
+				label.DefaultColor = context.ResolveColor(value, name);
 				return true;
 			case "textalign":
 				label.TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
 				return true;
 			case "linespacing":
-				label.LineSpacing = UiXmlParsers.ParseFloat(value, name);
+				label.LineSpacing = context.ResolveFloat(value, name);
 				return true;
 			default:
 				return false;
@@ -153,7 +214,7 @@ public static class UiWidgetXmlBinders
 				button.Text.TextSize = UiXmlParsers.ParseInt(value, name);
 				return true;
 			case "textcolor":
-				button.Text.TextColor = UiXmlParsers.ParseColor(value, name);
+				button.Text.TextColor = context.ResolveColor(value, name);
 				return true;
 			case "textoutline":
 				button.Text.Outline = UiXmlParsers.ParseOutline(value, name);
@@ -163,7 +224,7 @@ public static class UiWidgetXmlBinders
 				button.Text.TextAlignment = UiXmlParsers.ParseEnum<TextAlignment>(value, name);
 				return true;
 			case "linespacing":
-				button.Text.LineSpacing = UiXmlParsers.ParseFloat(value, name);
+				button.Text.LineSpacing = context.ResolveFloat(value, name);
 				return true;
 			case "onclick":
 				if (context.Bindings is not null && !context.Bindings.TryBindClick(value, button))
@@ -181,7 +242,7 @@ public static class UiWidgetXmlBinders
 
 		if (name.Equals("nineslice", StringComparison.OrdinalIgnoreCase))
 		{
-			button.Background = UiXmlParsers.ParseNineSlice(value, name);
+			button.Background = context.ResolveNineSlice(value, name);
 			return true;
 		}
 
@@ -229,7 +290,7 @@ public static class UiWidgetXmlBinders
 				return true;
 			case "textcolor":
 			case "color":
-				dropdown.TextColor = UiXmlParsers.ParseColor(value, name);
+				dropdown.TextColor = context.ResolveColor(value, name);
 				return true;
 			case "textalign":
 			case "textalignment":
@@ -262,10 +323,10 @@ public static class UiWidgetXmlBinders
 				image.Texture = context.ResolveTexture(value);
 				return true;
 			case "tint":
-				image.Tint = UiXmlParsers.ParseColor(value, name);
+				image.Tint = context.ResolveColor(value, name);
 				return true;
 			case "nineslice":
-				image.NineSlice = UiXmlParsers.ParseNineSlice(value, name);
+				image.NineSlice = context.ResolveNineSlice(value, name);
 				return true;
 			default:
 				return false;
