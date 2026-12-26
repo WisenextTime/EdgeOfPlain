@@ -2,6 +2,7 @@ using System;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Net;
+using FixedMathSharp;
 
 namespace EdgeOfPlain.Client.Net;
 
@@ -46,12 +47,14 @@ public sealed class MatchLoop : IDisposable
 
 	public void Poll() => _session.Poll();
 
-	public int Step(LogicTime time)
+	public int Step(LogicTime time) => Step(time.Delta);
+
+	public int Step(Fixed64 delta)
 	{
 		if (!IsRunning || IsDisconnected) return 0;
 
 		var advanced = 0;
-		while (advanced < MaxCatchUpFrames && _session.TryStep(_tick + 1, time.Delta))
+		while (advanced < MaxCatchUpFrames && _session.TryStep(_tick + 1, delta))
 		{
 			_tick++;
 			advanced++;
@@ -67,7 +70,7 @@ public sealed class MatchLoop : IDisposable
 		_waitingForFrame = true;
 
 		_session.Poll();
-		if (_session.TryStep(next, time.Delta))
+		if (_session.TryStep(next, delta))
 		{
 			_tick = next;
 			_waitingForFrame = false;

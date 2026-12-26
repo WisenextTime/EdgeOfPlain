@@ -170,7 +170,15 @@ public static class ClientModHost
 			for (var i = entries.Count - 1; i >= 0; i--)
 			{
 				var (mod, context) = entries[i];
-				try { mod.Dispose(); } catch { }
+				try
+				{
+					mod.Dispose();
+				}
+				catch (Exception e)
+				{
+					LogUtils.Logger(typeof(ClientModHost)).LogError(
+						"Error disposing client mod '{ModId}' during rollback: {Error}", mod.ModInfo.Id, e.Message);
+				}
 				context.Rollback();
 				context.Dispose();
 				mod.UnbindInfo();

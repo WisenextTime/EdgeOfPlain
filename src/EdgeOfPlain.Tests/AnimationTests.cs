@@ -1,0 +1,245 @@
+using System.Drawing;
+using System.Threading.Tasks;
+using Arch.Core;
+using Arch.Core.Extensions;
+using EdgeOfPlain.Content.Base;
+using EdgeOfPlain.Content.Base.Animations;
+using EdgeOfPlain.Content.Base.Animations.Components;
+using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Definitions.Animations;
+using EdgeOfPlain.Content.Base.Definitions.Traits;
+using EdgeOfPlain.Content.Base.Spatial;
+using EdgeOfPlain.Content.Base.Systems;
+using EdgeOfPlain.Content.Base.Turrets;
+using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
+using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Components;
+using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Snapshots;
+using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.MathLib;
+using FixedMathSharp;
+using Xunit;
+using Zio;
+
+namespace EdgeOfPlain.Tests;
+
+[Collection("ComponentManager")]
+public sealed class AnimationTests
+{
+	[Fact]
+	public void AnimationBlueprintCompilesRepeatedFramesToSpriteRectangles()
+	{
+		var catalog = new AnimationCatalog();
+		var id = catalog.Register("infantry", CreateInfantryAnimationTrait());
+		var bp = catalog.Get(id);
+
+		Assert.Equal(24, bp.FrameWidth);
+		Assert.Equal(24, bp.FrameHeight);
+		Assert.NotNull(bp.Idle);
+		Assert.NotNull(bp.Move);
+		Assert.NotNull(bp.Attack);
+
+		// Move sequence is [0, 1, 0, 2]
+		Assert.Equal(
+			[
+				new Rectangle(0, 0, 24, 24),
+				new Rectangle(24, 0, 24, 24),
+				new Rectangle(0, 0, 24, 24),
+				new Rectangle(48, 0, 24, 24),
+			],
+			bp.Move.Sprite.Frames);
+
+		Assert.Equal(0, bp.Move.GetSpriteFrameIndex((Fixed64)0.0));
+		Assert.Equal(1, bp.Move.GetSpriteFrameIndex((Fixed64)0.15));
+		Assert.Equal(0, bp.Move.GetSpriteFrameIndex((Fixed64)0.30));
+		Assert.Equal(2, bp.Move.GetSpriteFrameIndex((Fixed64)0.45));
+		Assert.Equal(0, bp.Move.GetSpriteFrameIndex((Fixed64)0.60)); // loops back
+
+		// Attack is single frame 3, non-looping
+		Assert.Equal(new Rectangle(72, 0, 24, 24), bp.Attack.GetFrameRectangle((Fixed64)0.0));
+		Assert.Equal(3, bp.Attack.GetSpriteFrameIndex((Fixed64)5.0));
+	}
+
+	[Fact]
+	public void AnimationSystemTransitionsIdleMoveIdle()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		content.Systems.RegisterFrameSystem(new AnimationSystem());
+		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
+
+		using var core = new GameCore(content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(8, 8), content));
+
+		var def = TestBlueprints.Unit("infantry", maxHealth: 50, maxVelocity: 32, radius: 10);
+		def.Traits.Add(CreateInfantryAnimationTrait());
+		var unit = world.SpawnEntity(def, new TransformComponent(), ownerPlayerId: 1);
+
+		var bp = animations.Get(unit.Get<AnimationComponent>().AnimationSetId);
+
+		// Stationary -> Idle (frame 0)
+		core.Step((Fixed64)0.15);
+		var anim = unit.Get<AnimationComponent>();
+		Assert.Equal(AnimationState.Idle, anim.State);
+		Assert.True(bp.TryResolveSprite(in anim, Fixed64.Zero, out var sprite, out var time));
+		Assert.Equal(new Rectangle(0, 0, 24, 24), sprite.GetFrame(time));
+
+		// Start moving -> Move cycles 0, 1, 0, 2, 0
+		var vel = unit.Get<VelocityComponent>();
+		vel.Velocity = (Fixed64)20;
+		unit.Set(vel);
+
+		core.Step((Fixed64)0.15); // transitions to Move, StateTime = 0 -> frame 0
+		anim = unit.Get<AnimationComponent>();
+		Assert.Equal(AnimationState.Move, anim.State);
+		Assert.Equal(0, bp.Move!.GetSpriteFrameIndex(anim.StateTime));
+
+		core.Step((Fixed64)0.15); // StateTime = 0.15 -> frame 1
+		Assert.Equal(1, bp.Move.GetSpriteFrameIndex(unit.Get<AnimationComponent>().StateTime));
+
+		core.Step((Fixed64)0.15); // StateTime = 0.30 -> frame 0
+		Assert.Equal(0, bp.Move.GetSpriteFrameIndex(unit.Get<AnimationComponent>().StateTime));
+
+		core.Step((Fixed64)0.15); // StateTime = 0.45 -> frame 2
+		Assert.Equal(2, bp.Move.GetSpriteFrameIndex(unit.Get<AnimationComponent>().StateTime));
+
+		core.Step((Fixed64)0.15); // StateTime = 0.60 -> frame 0 (loop)
+		Assert.Equal(0, bp.Move.GetSpriteFrameIndex(unit.Get<AnimationComponent>().StateTime));
+
+		// Stop moving -> back to Idle (frame 0)
+		vel.Velocity = Fixed64.Zero;
+		unit.Set(vel);
+		core.Step((Fixed64)0.15);
+		anim = unit.Get<AnimationComponent>();
+		Assert.Equal(AnimationState.Idle, anim.State);
+		Assert.Equal(0, bp.Idle!.GetSpriteFrameIndex(anim.StateTime));
+	}
+
+	[Fact]
+	public void BaseInfantryFiresFromMuzzleTriggersAttackAnimationAndReturnsToIdle()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		content.Schema.RegisterDefaultConverters();
+		foreach (var type in new BaseMod().RegisterTypes!) content.Schema.RegisterType(type);
+		content.Schema.Refresh();
+
+		content.Systems.RegisterLifecycleListener(new TurretLifecycleListener());
+		content.Systems.RegisterFrameSystem(new PreviousTransformFrameSystem());
+		content.Systems.RegisterFrameSystem(new TurretTransformSystem());
+		content.Systems.RegisterFrameSystem(new UnitSpatialIndexSystem());
+		content.Systems.RegisterFrameSystem(new TurretAimSystem());
+		content.Systems.RegisterFrameSystem(new AnimationSystem());
+		content.Systems.RegisterFrameSystem(new TurretFireSystem());
+		content.Systems.RegisterFrameSystem(new ProjectileSystem());
+		content.Systems.RegisterFrameSystem(new EffectLifetimeSystem());
+
+		var toml = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/baseInfantry.toml"));
+		var infantryDef = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, content.Schema));
+		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
+
+		using var core = new GameCore(content);
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), content));
+
+		var infantryPos = new Vector2d((Fixed64)100, (Fixed64)100);
+		var infantry = world.SpawnEntity(infantryDef, new TransformComponent
+		{
+			Position = infantryPos,
+			PreviousPosition = infantryPos,
+			Rotation = Fixed64.Zero,
+			PreviousRotation = Fixed64.Zero,
+		}, ownerPlayerId: 1);
+		var enemy = world.SpawnEntity(TestBlueprints.Unit("enemy", maxHealth: 50, radius: 10), new TransformComponent
+		{
+			Position = new Vector2d((Fixed64)200, (Fixed64)100),
+			PreviousPosition = new Vector2d((Fixed64)200, (Fixed64)100),
+		}, ownerPlayerId: 2);
+
+		var bp = animations.Get(infantry.Get<AnimationComponent>().AnimationSetId);
+
+		// First 0.1s tick: warmup (0.05s) completes and fires bullet from muzzle (109, 102.5).
+		core.Step((Fixed64)0.1);
+		var anim = infantry.Get<AnimationComponent>();
+		Assert.Equal(AnimationState.Attack, anim.State);
+		Assert.True(bp.TryResolveSprite(in anim, Fixed64.Zero, out var attackSprite, out var attackTime));
+		Assert.Equal(new Rectangle(72, 0, 24, 24), attackSprite.GetFrame(attackTime));
+
+		var projQuery = new QueryDescription().WithAll<TransformComponent, ProjectileComponent>();
+		var foundBullet = false;
+		world.World.Query(in projQuery, (ref TransformComponent tr) =>
+		{
+			foundBullet = true;
+			Assert.True(Vector2d.Approximately(
+				new Vector2d((Fixed64)109, (Fixed64)102.5),
+				tr.PreviousPosition,
+				(Fixed64)0.01));
+		});
+		Assert.True(foundBullet);
+
+		// Advance until attack animation expires (0.15s) and bullet hits enemy.
+		core.Step((Fixed64)0.1); // AttackRemaining: 0.05, still Attack
+		Assert.Equal(AnimationState.Attack, infantry.Get<AnimationComponent>().State);
+
+		core.Step((Fixed64)0.1); // AttackRemaining expires -> returns to Idle
+		Assert.Equal(AnimationState.Idle, infantry.Get<AnimationComponent>().State);
+
+		core.Step((Fixed64)0.1);
+		Assert.Equal(42, enemy.Get<HealthComponent>().Health);
+	}
+
+	[Fact]
+	public async Task GameSnapshotPreservesAnimationStateAndTimers()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		content.Systems.RegisterFrameSystem(new AnimationSystem());
+
+		using var source = new GameCore(content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(8, 8), content));
+		var def = TestBlueprints.Unit("infantry", maxHealth: 50, radius: 10);
+		def.Traits.Add(CreateInfantryAnimationTrait());
+		var unit = sourceWorld.SpawnEntity(def, new TransformComponent(), ownerPlayerId: 1);
+
+		var anim = unit.Get<AnimationComponent>();
+		anim.State = AnimationState.Attack;
+		anim.StateTime = (Fixed64)0.05;
+		anim.AttackRemaining = (Fixed64)0.1;
+		unit.Set(anim);
+
+		source.Pause();
+		var hashBefore = GameSnapshot.ComputeStateHash(source);
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, content, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(content);
+		var restoredWorld = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), content));
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Equal(hashBefore, GameSnapshot.ComputeStateHash(target));
+
+		var restoredQuery = new QueryDescription().WithAll<AnimationComponent>();
+		var count = 0;
+		restoredWorld.World.Query(in restoredQuery, (ref AnimationComponent restored) =>
+		{
+			count++;
+			Assert.Equal(AnimationState.Attack, restored.State);
+			Assert.Equal((Fixed64)0.05, restored.StateTime);
+			Assert.Equal((Fixed64)0.1, restored.AttackRemaining);
+		});
+		Assert.Equal(1, count);
+	}
+
+	private static AnimationTrait CreateInfantryAnimationTrait() => new()
+	{
+		FrameWidth = 24,
+		FrameHeight = 24,
+		Columns = 4,
+		Clips = new(System.StringComparer.OrdinalIgnoreCase)
+		{
+			["idle"] = new AnimationClipDef { Frames = [0], FrameDuration = (Fixed64)0.2, Loop = true },
+			["move"] = new AnimationClipDef { Frames = [0, 1, 0, 2], FrameDuration = (Fixed64)0.15, Loop = true },
+			["attack"] = new AnimationClipDef { Frames = [3], FrameDuration = (Fixed64)0.15, Loop = false },
+		},
+	};
+}

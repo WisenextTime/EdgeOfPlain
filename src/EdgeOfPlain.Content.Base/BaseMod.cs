@@ -1,6 +1,9 @@
 using System;
+using EdgeOfPlain.Content.Base.Animations;
+using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
@@ -28,10 +31,13 @@ public class BaseMod : Mod
 		typeof(BuildingTrait),
 		typeof(MovementTrait),
 		typeof(TurretsTrait),
+		typeof(AnimationTrait),
 		typeof(FlightDeliveryDef),
 		typeof(InstantDeliveryDef),
+		typeof(ArcDeliveryDef),
 		typeof(PierceProjectileTrait),
 		typeof(AreaDamageProjectileTrait),
+		typeof(SplitProjectileTrait),
 	];
 
 	public override void InitMod(ModContext context)
@@ -66,6 +72,12 @@ public class BaseMod : Mod
 		context.AddFrameSystem(new PreviousTransformFrameSystem());
 		context.AddFrameSystem(static _ => new MovementSystem());
 		context.AddFrameSystem(new TurretTransformSystem());
+		context.AddFrameSystem(new UnitSpatialIndexSystem());
+		context.AddFrameSystem(new TurretAimSystem());
+		context.AddFrameSystem(new AnimationSystem());
+		context.AddFrameSystem(new TurretFireSystem());
+		context.AddFrameSystem(new ProjectileSystem());
+		context.AddFrameSystem(new EffectLifetimeSystem());
 	}
 
 	private static void RegisterTraits(ModContext context)
@@ -80,10 +92,14 @@ public class BaseMod : Mod
 		context.RegisterComponent<PierceComponent>();
 		context.RegisterComponent<AreaDamageComponent>();
 		context.RegisterComponent<BeamEffectComponent>();
+		context.RegisterComponent<ArcEffectComponent>();
+		context.RegisterComponent<AnimationComponent>();
 
 		var projectiles = context.Content.GetOrAddExtension(static () => new ProjectileCatalog());
+		var animations = context.Content.GetOrAddExtension(static () => new AnimationCatalog());
 		context.AddTraitBinder(new MovementTraitBinder());
 		context.AddTraitBinder(new BuildingTraitBinder());
 		context.AddTraitBinder(new TurretsTraitBinder(projectiles));
+		context.AddTraitBinder(new AnimationTraitBinder(animations));
 	}
 }

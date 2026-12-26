@@ -1,3 +1,5 @@
+using EdgeOfPlain.Content.Base.Animations;
+using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Content.Base.Turrets;
@@ -29,11 +31,15 @@ internal static class TestBlueprints
 		content.Components.Register<PierceComponent>();
 		content.Components.Register<AreaDamageComponent>();
 		content.Components.Register<BeamEffectComponent>();
+		content.Components.Register<ArcEffectComponent>();
+		content.Components.Register<AnimationComponent>();
 
 		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
 		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
 		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
 		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles), "test");
+		content.Blueprints.StageBinder(new AnimationTraitBinder(animations), "test");
 		content.Blueprints.Seal();
 	}
 

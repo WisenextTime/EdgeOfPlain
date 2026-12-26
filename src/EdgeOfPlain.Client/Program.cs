@@ -6,6 +6,7 @@ using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Client.Scenes;
+using EdgeOfPlain.Client.Scenes.Tests;
 using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Core;
 using EdgeOfPlain.Core.Framework.Logging;
@@ -59,7 +60,7 @@ public static class Program
 		=> new(
 			client,
 			progress => LoadSession(client, safeMode, skippedMods, progress),
-			() => new MainMenu(client),
+			() => new TestMultiplayerScene(client),
 			TimeSpan.FromSeconds(1));
 
 	private static void LoadSession(

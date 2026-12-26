@@ -19,6 +19,8 @@ public sealed class ResourceManager
 
 	public bool HasPendingChanges => _pending.Count != 0;
 
+	internal PlayerTable Players => _players;
+
 	public Fixed64 Get(int playerId, ResourceDef resource)
 	{
 		ArgumentNullException.ThrowIfNull(resource);

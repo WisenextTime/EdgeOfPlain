@@ -16,6 +16,10 @@ public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent
 
 	public int PlayerId { get; set; }
 
+	public int? OwnerPlayerId { get; set; }
+
+	public int? Team { get; set; }
+
 	public void Serialize(CommandWriter writer)
 	{
 		writer.WriteWorldKey(WorldKey);
@@ -23,6 +27,10 @@ public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent
 		writer.WriteFixed(Transform.Position.X);
 		writer.WriteFixed(Transform.Position.Y);
 		writer.WriteFixed(Transform.Rotation);
+		writer.WriteBoolean(OwnerPlayerId.HasValue);
+		if (OwnerPlayerId is { } ownerPlayerId) writer.WriteInt32(ownerPlayerId);
+		writer.WriteBoolean(Team.HasValue);
+		if (Team is { } team) writer.WriteInt32(team);
 	}
 
 	public void Deserialize(CommandReader reader)
@@ -32,6 +40,8 @@ public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent
 		var x = reader.ReadFixed();
 		var y = reader.ReadFixed();
 		var rotation = reader.ReadFixed();
+		var ownerPlayerId = reader.ReadBoolean() ? reader.ReadInt32() : (int?)null;
+		var team = reader.ReadBoolean() ? reader.ReadInt32() : (int?)null;
 		var position = new Vector2d(x, y);
 		this = new SpawnEntityCommand(definition, new TransformComponent
 		{
@@ -42,6 +52,8 @@ public record struct SpawnEntityCommand(EntityDef Definition, TransformComponent
 		})
 		{
 			WorldKey = world,
+			OwnerPlayerId = ownerPlayerId,
+			Team = team,
 		};
 	}
 }

@@ -8,6 +8,7 @@
 	</PropertyGroup>
 
 	<PropertyGroup>
+		<SetLinkMetadataAutomatically>false</SetLinkMetadataAutomatically>
 		<ResDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\res\client'))</ResDir>
 	</PropertyGroup>
 
@@ -25,7 +26,7 @@
 	<ItemGroup>
 		<EmbeddedResource Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import">
 			<LogicalName>$([System.String]::Copy('$(RootNamespace).Assets/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
-			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+			<Visible>false</Visible>
 		</EmbeddedResource>
 		<UpToDateCheckInput Include="$(ResDir)\**\*" Exclude="$(ResDir)\**\*.import" Visible="false" />
 	</ItemGroup>

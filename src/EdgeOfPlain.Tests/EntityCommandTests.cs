@@ -174,6 +174,33 @@ public sealed class EntityCommandTests
 	}
 
 	[Fact]
+	public void SpawnCommandWithExplicitOwnerAndTeamRoundTripsThroughNetworkFrames()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		var def = TestBlueprints.Unit("teamUnit");
+		def.SourceMod = TestMods.Base;
+		content.Store.Add(def);
+		content.Commands.RegisterApplier(new SpawnEntityApplier());
+		content.Commands.Seal();
+
+		using var world = new GameWorld(GameMap.Build(new Map(2, 2), content), content);
+		var input = new NetworkCommandInput(content);
+		input.Add(new SpawnEntityCommand(def, new TransformComponent())
+		{
+			OwnerPlayerId = 2,
+			Team = 2,
+		});
+
+		var frame = new TurnFrame(1, [new PlayerCommands(0, input.Flush())]);
+		NetworkCommands.Enqueue(frame, world.Commands, content);
+		world.Step((Fixed64)0.1);
+
+		var entity = SingleEntity(world.World);
+		Assert.Equal(2, entity.Get<OwnerComponent>().PlayerId);
+		Assert.Equal(2, world.Players.GetTeam(2));
+	}
+
+	[Fact]
 	public void GameWorldAppliesCommandsThroughItsDispatcher()
 	{
 		using var game = new GameWorld(GameMap.Build(new Map(2, 2), _content), _content);

@@ -235,21 +235,7 @@ public sealed class UiThemeTests
 		using var catalog = new ClientAssetCatalog();
 		var themes = new UiThemeRegistry();
 
-		using var session = EngineHost.Load(new EngineHostOptions
-		{
-			BaseAssets = BaseAssets.Content,
-			AdditionalNamespaces = new Dictionary<string, IFileSystem>
-			{
-				[ClientAssets.Namespace] = ClientAssets.Resources,
-			},
-			BuiltInMods = [new BaseMod()],
-			LoadModPackages = false,
-			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
-			{
-				TextureLoader.Register(pipeline, files, assets, catalog);
-				ThemeLoader.Register(pipeline, themes, assets);
-			},
-		});
+		using var session = LoadBaseExampleSession(catalog, themes);
 
 		themes.ResolveInheritance();
 
@@ -291,7 +277,10 @@ public sealed class UiThemeTests
 		Assert.Equal(12f, example.GetNumber("hudPadding"));
 		Assert.Equal("Example Faction Theme", example.GetString("displayName"));
 
-		var loader = new UiXmlLoader(themes, () => session.Assets, () => session.Content.Localization, () => session.Content.Icons);
+		var assetReader = session.Assets;
+		var localization = session.Content.Localization;
+		var icons = session.Content.Icons;
+		var loader = new UiXmlLoader(themes, () => assetReader, () => localization, () => icons);
 		var root = loader.LoadFromXml("""
 			<Ui theme="base:example">
 				<Panel name="badge" texture="$factionBadge" nineSlice="$factionBadge" size="64,64">
@@ -308,4 +297,21 @@ public sealed class UiThemeTests
 		Assert.Equal("Example Faction Theme", title.Text);
 		Assert.Equal(new ColorF(0xF4, 0xB8, 0x52, 255), title.TextColor);
 	}
+
+	private static EngineSession LoadBaseExampleSession(ClientAssetCatalog catalog, UiThemeRegistry themes)
+		=> EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, catalog);
+				ThemeLoader.Register(pipeline, themes, assets);
+			},
+		});
 }

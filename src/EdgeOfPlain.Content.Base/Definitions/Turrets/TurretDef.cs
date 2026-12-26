@@ -8,20 +8,25 @@ public class TurretDef
 {
 	public Vector2d Offset { get; set; }
 
+	public Vector2d MuzzleOffset { get; set; }
+
 	public Fixed64 InitialRotation { get; set; }
 
 	public string Texture { get; set; } = "";
 
 	public ProjectileDef? Projectile { get; set; }
 
-	[TomlRequired]
+	public bool LockToHost { get; set; }
+
+	public bool CanFireWhileMoving { get; set; }
+
 	public Fixed64 TurnSpeed
 	{
 		get;
 		set
 		{
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
-            field = value;
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
 		}
 	}
 

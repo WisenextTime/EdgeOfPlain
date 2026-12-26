@@ -77,6 +77,8 @@ public sealed class MatchSession : IDisposable
 	public void Poll()
 	{
 		ThrowIfDisposed();
+		// Drain already-delivered frames before the server timer can advance NextTick.
+		Client.PollEvents();
 		Server?.PollEvents();
 		Client.PollEvents();
 

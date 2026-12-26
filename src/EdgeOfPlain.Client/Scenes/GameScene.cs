@@ -125,6 +125,10 @@ public class GameScene : Scene
 
 	public override void Draw(RenderTime time)
 	{
+		_loop.Poll();
+		_loop.Step(GameLoop.DefaultFixedStep);
+		EnsurePipeline();
+
 		if (_pipeline is not null)
 		{
 			_pipeline.Begin(_client.WorldCamera.Current);

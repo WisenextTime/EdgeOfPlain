@@ -10,9 +10,16 @@ public struct ProjectileComponent
 	public int ProjectileId;
 	public ProjectileTarget Target;
 	public int DirectDamage;
+	public int BaseDirectDamage;
 	public Fixed64 Speed;
 	public Fixed64 TurnSpeed;
 	public Fixed64 RemainingLifetime;
 	public Fixed64 HitRadius;
+	public Fixed64 HomingDelayRemaining;
 	public PassageMask TargetMask;
+	public bool FriendlyFire;
+	public bool ExplodeOnExpire;
+	public bool CollideAlongPath;
+	public bool HasImpacted;
+	public Fixed64 ImpactAlpha;
 }

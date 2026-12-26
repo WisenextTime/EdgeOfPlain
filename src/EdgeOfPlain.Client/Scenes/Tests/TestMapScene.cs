@@ -40,6 +40,7 @@ public sealed class TestMapScene : Scene
 	private readonly MatchSession _session;
 	private readonly MatchLoop _loop;
 	private readonly WorldDebugRenderer _debugRenderer;
+	private readonly ProjectileRenderer _projectileRenderer = new();
 
 	private MapRenderPipeline? _pipeline;
 	private SpriteBatch? _uiSprites;
@@ -106,9 +107,10 @@ public sealed class TestMapScene : Scene
 		var world = _loop.World;
 		if (world is null) return false;
 
-		var overUi = _ui?.PointerOverUi ?? false;
-
-		if (!overUi && input.WasMouseButtonPressed(MouseButton.Left)) QueueSpawn(world, input);
+		if (input.WasKeyPressed(Key.Num1) || input.WasKeyPressed(Key.Numpad1))
+			QueueSpawn(world, input, ownerPlayerId: _session.Client.PlayerId ?? 0, team: 0);
+		if (input.WasKeyPressed(Key.Num2) || input.WasKeyPressed(Key.Numpad2))
+			QueueSpawn(world, input, ownerPlayerId: _session.Client.PlayerId == 2 ? 3 : 2, team: 2);
 		if (input.WasMouseButtonPressed(MouseButton.Right)) QueueDelete(world, input);
 
 		return true;
@@ -116,24 +118,13 @@ public sealed class TestMapScene : Scene
 
 	public override void Update(LogicTime time, IInputState input)
 	{
-		_loop.Poll();
-
-		if (_loop.IsDisconnected)
-		{
-			var reason = _loop.DisconnectReason ?? "连接已断开";
-			_context?.Scenes.Replace(new TestMultiplayerScene(_client, $"对局连接已断开：{reason}"));
-			return;
-		}
-
-		EnsureWorldResources();
-
-		if (!_loop.IsRunning) return;
-		if (_loop.Step(time) > 0) _stepTimer = Fixed64.Zero;
+		PumpMatch(time.Delta);
 	}
 
 	public override void Draw(RenderTime time)
 	{
-		_stepTimer += time.FrameDelta;
+		if (!PumpMatch(_stepDuration))
+			_stepTimer += time.FrameDelta;
 		var alpha = FixedMath.Clamp(_stepTimer / _stepDuration, Fixed64.Zero, Fixed64.One);
 
 		var camera = _client.WorldCamera.Evaluate((float)time.Alpha);
@@ -146,7 +137,10 @@ public sealed class TestMapScene : Scene
 		}
 
 		if (_loop.World is { } world && _unitSprites is not null)
-			_debugRenderer.DrawUnits(_unitSprites, world, _unitTexture, camera, alpha);
+		{
+			_debugRenderer.DrawUnits(_unitSprites, world, _unitTexture, camera, alpha, _stepDuration);
+			_projectileRenderer.Draw(_unitSprites, world, camera, alpha);
+		}
 
 		if (_ui is null || _uiSprites is null) return;
 
@@ -172,6 +166,7 @@ public sealed class TestMapScene : Scene
 		_unitSprites?.Dispose();
 		_unitSprites = null;
 		_debugRenderer.Reset();
+		_projectileRenderer.Reset();
 
 		_loop.Dispose();
 
@@ -181,6 +176,26 @@ public sealed class TestMapScene : Scene
 		_pipeline?.Dispose();
 		_pipeline = null;
 		_context = null;
+	}
+
+	private bool PumpMatch(Fixed64 delta)
+	{
+		_loop.Poll();
+
+		if (_loop.IsDisconnected)
+		{
+			var reason = _loop.DisconnectReason ?? "连接已断开";
+			_context?.Scenes.Replace(new TestMultiplayerScene(_client, $"对局连接已断开：{reason}"));
+			return false;
+		}
+
+		EnsureWorldResources();
+
+		if (!_loop.IsRunning) return false;
+		if (_loop.Step(delta) <= 0) return false;
+
+		_stepTimer = Fixed64.Zero;
+		return true;
 	}
 
 	private void EnsureWorldResources()
@@ -197,10 +212,13 @@ public sealed class TestMapScene : Scene
 	}
 
 	private EntityDef? FindUnitDefinition()
-		=> _client.RequiredSession.Content.Store.All<EntityDef>()
-			.FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
+	{
+		var defs = _client.RequiredSession.Content.Store.All<EntityDef>();
+		return defs.FirstOrDefault(def => def.Id == "nns-baseInfantry")
+		       ?? defs.FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
+	}
 
-	private void QueueSpawn(GameWorld world, IInputState input)
+	private void QueueSpawn(GameWorld world, IInputState input, int ownerPlayerId, int team)
 	{
 		if (_unitDef is null) return;
 
@@ -214,13 +232,18 @@ public sealed class TestMapScene : Scene
 			PreviousRotation = rotation,
 		};
 
-		_loop.Input.Add(new SpawnEntityCommand(_unitDef, transform) { WorldKey = world.Key });
+		_loop.Input.Add(new SpawnEntityCommand(_unitDef, transform)
+		{
+			WorldKey = world.Key,
+			OwnerPlayerId = ownerPlayerId,
+			Team = team,
+		});
 	}
 
 	private void QueueDelete(GameWorld world, IInputState input)
 	{
 		var point = ToWorld(input.MousePosition);
-		var description = new QueryDescription().WithAll<TransformComponent>();
+		var description = new QueryDescription().WithAll<TransformComponent, HealthComponent>();
 
 		UnitId target = default;
 		var found = false;

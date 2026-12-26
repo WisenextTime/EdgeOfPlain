@@ -55,6 +55,23 @@ public sealed class PlayerTable
 
 	public int GetTeam(int playerId) => Get(playerId)?.Team ?? PlayerData.UnassignedTeam;
 
+	public bool AreAllies(int playerA, int playerB)
+	{
+		if (playerA == playerB) return true;
+		var teamA = GetTeam(playerA);
+		return teamA >= 0 && teamA == GetTeam(playerB);
+	}
+
+	public bool AreHostile(int playerA, int playerB)
+	{
+		if (playerA == playerB) return false;
+		var teamA = GetTeam(playerA);
+		var teamB = GetTeam(playerB);
+		if (teamA == Neutral || teamB == Neutral) return false;
+		if (teamA >= 0 && teamB >= 0) return teamA != teamB;
+		return true;
+	}
+
 	public bool Remove(int playerId) => _players.Remove(playerId);
 
 	public void Clear() => _players.Clear();

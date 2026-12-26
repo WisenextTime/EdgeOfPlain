@@ -19,6 +19,8 @@ public class ProjectileDef
 
 	public PassageMask TargetMask { get; set; } = PassageMask.Ground;
 
+	public bool FriendlyFire { get; set; }
+
 	public ProjectileDeliveryDef Delivery { get; set; } = new FlightDeliveryDef();
 
 	public List<ProjectileTraitDef> Traits { get; set; } = [];

@@ -1,5 +1,7 @@
 using System.IO;
 using System.Linq;
+using EdgeOfPlain.Content.Base.Definitions.Traits;
+using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
@@ -56,12 +58,14 @@ public sealed class CoreAssetsTests
 		Assert.NotEmpty(files);
 
 		EntityDef? testUnit = null;
+		EntityDef? baseInfantry = null;
 		foreach (var file in files)
 		{
 			var text = BaseAssets.Content.ReadAllText(file);
 			var definition = ContentSerializer.Deserialize<ContentDef>(text, schema);
 			Assert.NotNull(definition);
 			if (definition is EntityDef { Id: "testUnit" } entity) testUnit = entity;
+			else if (definition is EntityDef { Id: "nns-baseInfantry" } infantry) baseInfantry = infantry;
 		}
 
 		Assert.NotNull(testUnit);
@@ -69,5 +73,26 @@ public sealed class CoreAssetsTests
 		Assert.Equal((Fixed64)120, movement.MaxVelocity);
 		Assert.Equal((Fixed64)70, movement.Acceleration);
 		Assert.Equal((Fixed64)5, movement.RotationalVelocity);
+
+		Assert.NotNull(baseInfantry);
+		Assert.Equal("Textures/Units/Union/union#infantry", baseInfantry.Texture);
+		Assert.Equal(10, baseInfantry.Radius);
+
+		var turretsTrait = Assert.Single(baseInfantry.Traits.OfType<TurretsTrait>());
+		var turret = Assert.Single(turretsTrait.Turrets);
+		Assert.Equal(new Vector2d((Fixed64)9, (Fixed64)2.5), turret.MuzzleOffset);
+		Assert.True(turret.LockToHost);
+		Assert.False(turret.CanFireWhileMoving);
+		Assert.NotNull(turret.Projectile);
+		Assert.Equal("Textures/Bullets/bullets#rifle", turret.Projectile.Texture);
+		Assert.IsType<FlightDeliveryDef>(turret.Projectile.Delivery);
+
+		var animationTrait = Assert.Single(baseInfantry.Traits.OfType<AnimationTrait>());
+		Assert.Equal(24, animationTrait.FrameWidth);
+		Assert.Equal(24, animationTrait.FrameHeight);
+		Assert.Equal(4, animationTrait.Columns);
+		Assert.Equal([0], animationTrait.Clips["idle"].Frames);
+		Assert.Equal([0, 1, 0, 2], animationTrait.Clips["move"].Frames);
+		Assert.Equal([3], animationTrait.Clips["attack"].Frames);
 	}
 }

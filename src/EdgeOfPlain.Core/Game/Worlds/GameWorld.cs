@@ -20,7 +20,7 @@ public class GameWorld : IDisposable
 {
 	private bool _ownsWorld = true;
 	private bool _ownsResourceManager;
-	private ResourceManager _resourceManager = null!;
+	private ResourceManager _resourceManager;
 	private Dictionary<Type, object> _services = [];
 	private readonly List<(object Key, IFrameSystem System)> _frameSystems = [];
 	private int _frameSystemsVersion = -1;
@@ -69,7 +69,9 @@ public class GameWorld : IDisposable
 
 	public UnitRegistry Units { get; private set; }
 
-	public WorldResources Resources { get; private set; } = null!;
+	public PlayerTable Players => _resourceManager.Players;
+
+	public WorldResources Resources { get; private set; }
 
 	public CommandBus Commands { get; } = new();
 

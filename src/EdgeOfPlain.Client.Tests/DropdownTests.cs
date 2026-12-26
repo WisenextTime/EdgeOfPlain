@@ -298,7 +298,9 @@ public sealed class DropdownTests
 
 		var themes = new UiThemeRegistry();
 		themes.Add("default", CreateTheme());
-		var loader = new UiXmlLoader(themes, () => session.Assets, () => session.Content.Localization);
+		var assetReader = session.Assets;
+		var localization = session.Content.Localization;
+		var loader = new UiXmlLoader(themes, () => assetReader, () => localization);
 
 		var callbackCount = 0;
 		var picked = -1;

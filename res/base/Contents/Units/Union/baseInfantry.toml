@@ -1,0 +1,57 @@
+type = "entity"
+
+id = "nns-baseInfantry"
+maxHealth = 50
+radius = 10
+texture = "Textures/Units/Union/union#infantry"
+
+[[traits]]
+type = "movementTrait"
+maxVelocity = 32
+acceleration = 16
+rotationalVelocity = 5
+
+[[traits]]
+type = "turretsTrait"
+
+[[traits.turrets]]
+offset = [0, 0]
+muzzleOffset = [9, 2.5]
+lockToHost = true
+canFireWhileMoving = false
+turnSpeed = 10.0
+range = 160.0
+warmupTime = 0.05
+delay = 0.6
+
+[traits.turrets.projectile]
+directDamage = 8
+texture = "Textures/Bullets/bullets#rifle"
+
+[traits.turrets.projectile.delivery]
+type = "flight"
+speed = 420.0
+turnSpeed = 0.0
+lifetime = 0.5
+hitRadius = 2.0
+
+[[traits]]
+type = "animationTrait"
+frameWidth = 24
+frameHeight = 24
+columns = 4
+
+[traits.clips.idle]
+frames = [0]
+frameDuration = 0.2
+loop = true
+
+[traits.clips.move]
+frames = [0, 1, 0, 2]
+frameDuration = 0.15
+loop = true
+
+[traits.clips.attack]
+frames = [3]
+frameDuration = 0.15
+loop = false

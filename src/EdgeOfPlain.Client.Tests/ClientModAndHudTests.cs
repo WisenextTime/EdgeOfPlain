@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
@@ -18,7 +17,6 @@ using EdgeOfPlain.Client.UI.Widgets;
 using UiLabel = EdgeOfPlain.Client.UI.Widgets.Label;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Content.Base;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Scenes;
@@ -100,7 +98,6 @@ public sealed class ClientModAndHudTests : IDisposable
 	{
 		public string Key { get; } = key;
 		public int Updates { get; private set; }
-		public bool Disposed { get; private set; }
 
 		public void Build(GameHudContext context)
 		{
@@ -112,13 +109,11 @@ public sealed class ClientModAndHudTests : IDisposable
 
 		public void Update(GameHudContext context, LogicTime time) => Updates++;
 
-		public void Dispose() => Disposed = true;
+		public void Dispose() { }
 	}
 
 	private sealed class RecordingOverlay : IGameHudOverlay
 	{
-		public bool Disposed { get; private set; }
-
 		public void Build(GameHudContext context, UiElement container)
 		{
 			var overlayButton = new ColoredButton { Name = "overlayButton" };
@@ -126,14 +121,14 @@ public sealed class ClientModAndHudTests : IDisposable
 			container.Add(overlayButton);
 		}
 
-		public void Dispose() => Disposed = true;
+		public void Dispose() { }
 	}
 
 	private sealed class TestInputState : IInputState
 	{
 		public Vector2 MousePosition { get; set; }
-		public Vector2 MouseDelta { get; set; }
-		public float ScrollDelta { get; set; }
+		public Vector2 MouseDelta => Vector2.Zero;
+		public float ScrollDelta => 0f;
 		public bool LeftDown { get; set; }
 		public bool LeftPressed { get; set; }
 		public bool LeftReleased { get; set; }
@@ -294,6 +289,7 @@ public sealed class ClientModAndHudTests : IDisposable
 		var target = new FakeRenderTarget { Size = new Vector2u(800, 600) };
 		var ui = new FakeUiSurface(new Vector2u(800, 600));
 		using var client = new ClientContext(new FakeGameWindow(), fonts, target, ui);
+		var themes = client.Themes;
 
 		var session = EngineHost.Load(new EngineHostOptions
 		{
@@ -305,7 +301,7 @@ public sealed class ClientModAndHudTests : IDisposable
 				[ClientAssets.Namespace] = clientRes,
 			},
 			ConfigureResourcePipeline = (pipeline, _, assets, _) =>
-				ThemeLoader.Register(pipeline, client.Themes, assets),
+				ThemeLoader.Register(pipeline, themes, assets),
 		});
 
 		client.Themes.ResolveInheritance();
@@ -319,8 +315,6 @@ public sealed class ClientModAndHudTests : IDisposable
 		Assert.Equal(
 			new UPath("/assets/client/Textures/Ui/normal#panelBox"),
 			factionTheme.GetTexture(UiThemeKeys.Textures.Panel));
-
-		client.Dispose();
 	}
 
 	[Fact]
@@ -454,8 +448,6 @@ public sealed class ClientModAndHudTests : IDisposable
 		Assert.Single(clientMods.LoadedMods);
 		Assert.Equal("combined", clientMods.LoadedMods[0].ModInfo.Id);
 		Assert.Equal("CombinedMod.ClientEntry", clientMods.LoadedMods[0].GetType().FullName);
-
-		client.Dispose();
 	}
 
 	private static void EmitCombinedModAssembly(string path, string assemblyName)

@@ -50,6 +50,10 @@ public class FlightDeliveryDef : ProjectileDeliveryDef
 			field = value;
 		}
 	}
+
+	public bool ExplodeOnExpire { get; set; }
+
+	public bool CollideAlongPath { get; set; } = true;
 }
 
 [ContentTypeName("instant")]
@@ -66,6 +70,50 @@ public class InstantDeliveryDef : ProjectileDeliveryDef
 	}
 
 	public Fixed64 BeamDuration
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	}
+}
+
+[ContentTypeName("arc")]
+public class ArcDeliveryDef : ProjectileDeliveryDef
+{
+	public Fixed64 Radius
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	}
+
+	public Fixed64 ArcAngle
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	} = Fixed64.Pi / (Fixed64)2;
+
+	public int MaxTargets
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfNegative(value);
+			field = value;
+		}
+	}
+
+	public Fixed64 EffectDuration
 	{
 		get;
 		set

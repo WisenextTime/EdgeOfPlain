@@ -2,7 +2,10 @@ using System;
 using System.Numerics;
 using Arch.Core;
 using Arch.Core.Extensions;
+using EdgeOfPlain.Content.Base.Animations;
+using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Core.Framework.Graphics;
+using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.MathLib;
@@ -31,21 +34,51 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 	private Vertex[] _debugVertices = new Vertex[1024];
 	private int _debugVertexCount;
 
-	public void DrawUnits(SpriteBatch sprites, GameWorld world, UPath? unitTexture, Camera2D camera, Fixed64 alpha)
+	public void DrawUnits(
+		SpriteBatch sprites,
+		GameWorld world,
+		UPath? unitTexture,
+		Camera2D camera,
+		Fixed64 alpha,
+		Fixed64? stepDuration = null)
 	{
 		ArgumentNullException.ThrowIfNull(sprites);
 		ArgumentNullException.ThrowIfNull(world);
 
-		var description = new QueryDescription().WithAll<TransformComponent>();
+		var description = new QueryDescription().WithAll<TransformComponent, HealthComponent>();
+		world.Content.TryGetExtension<AnimationCatalog>(out var animations);
+		var animOffset = alpha * (stepDuration ?? GameLoop.DefaultFixedStep);
 
 		sprites.Begin(camera);
 
 		if (unitTexture is not null)
 		{
-			world.World.Query(description, (ref TransformComponent transform) =>
+			world.World.Query(description, (Entity entity, ref TransformComponent transform) =>
 			{
 				var position = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
 				var rotation = AngleExtension.LerpAngle(transform.PreviousRotation, transform.Rotation, alpha);
+
+				if (animations is not null &&
+				    entity.TryGet<AnimationComponent>(out var anim) &&
+				    animations.TryGet(anim.AnimationSetId, out var animBp) &&
+				    animBp.TryResolveSprite(in anim, animOffset, out var spriteAnimation, out var animationTime))
+				{
+					sprites.Draw(
+						new RenderMetadata
+						{
+							Texture = unitTexture,
+							Layer = UnitLayer,
+							Animation = spriteAnimation,
+							AnimationTime = animationTime,
+							Size = new Vector2(animBp.FrameWidth, animBp.FrameHeight),
+							Origin = new Vector2(animBp.FrameWidth / 2f, animBp.FrameHeight / 2f),
+							Rotation = (float)rotation,
+						},
+						(float)position.X,
+						(float)position.Y);
+					return;
+				}
+
 				sprites.Draw(
 					new RenderMetadata
 					{

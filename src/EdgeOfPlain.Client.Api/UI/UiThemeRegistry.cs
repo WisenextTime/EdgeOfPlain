@@ -154,9 +154,9 @@ public sealed class UiThemeRegistry
 	private bool CreatesCycle(string childKey, UiTheme childTheme, UiTheme candidateParent)
 	{
 		var visited = new HashSet<UiTheme>(ReferenceEqualityComparer.Instance) { childTheme };
-		UiTheme? current = candidateParent;
+		var current = candidateParent;
 
-		while (current is not null)
+		while (true)
 		{
 			if (!visited.Add(current)) return true;
 

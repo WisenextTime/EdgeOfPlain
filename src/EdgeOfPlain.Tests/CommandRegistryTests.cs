@@ -161,7 +161,7 @@ public sealed class CommandRegistryTests
 		Assert.NotNull(content.Commands.FindApplier(typeof(SpawnEntityCommand)));
 		Assert.NotNull(content.Commands.FindApplier(typeof(DeleteEntityCommand)));
 		Assert.Equal(1, content.Systems.QueueCount);
-		Assert.Equal(3, content.Systems.FrameSystemCount);
+		Assert.Equal(9, content.Systems.FrameSystemCount);
 
 		content.Icons.Seal();
 		context.Return();

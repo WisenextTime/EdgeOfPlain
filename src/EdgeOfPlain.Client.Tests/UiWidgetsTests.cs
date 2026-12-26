@@ -312,11 +312,14 @@ public sealed class UiWidgetsTests
 			Language = language,
 		});
 
+		var assetReader = session.Assets;
+		var localization = session.Content.Localization;
+		var icons = session.Content.Icons;
 		var loader = new UiXmlLoader(
 			themes,
-			() => session.Assets,
-			() => session.Content.Localization,
-			() => session.Content.Icons);
+			() => assetReader,
+			() => localization,
+			() => icons);
 
 		var xml = File.ReadAllText(Path.Combine(repoRoot, "res", "client", "UI", "skirmishRoom.ui.xml"));
 		var bindings = new UiBindings()

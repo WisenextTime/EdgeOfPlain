@@ -6,7 +6,6 @@ using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Game;
-using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;
 
 namespace EdgeOfPlain.Client.Mods;
@@ -152,7 +151,6 @@ public sealed class ClientModContext : IDisposable
 		if (IsDisposed) return;
 		IsDisposed = true;
 		_rollbacks.Clear();
-		GC.SuppressFinalize(this);
 	}
 
 	private string Qualify(string key, bool allowDefault)

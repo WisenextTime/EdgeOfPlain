@@ -4,10 +4,12 @@ using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
+using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
+using Zio;
 
 namespace EdgeOfPlain.Content.Base.Turrets;
 
@@ -25,6 +27,7 @@ public sealed class TurretsTraitBinder : ITraitBinder<TurretsTrait>
 		EntityBlueprintBuilder.RegisterComponent<PierceComponent>();
 		EntityBlueprintBuilder.RegisterComponent<AreaDamageComponent>();
 		EntityBlueprintBuilder.RegisterComponent<BeamEffectComponent>();
+		EntityBlueprintBuilder.RegisterComponent<ArcEffectComponent>();
 		EntityBlueprintBuilder.RegisterComponent<SimulationIdComponent>();
 	}
 
@@ -45,15 +48,33 @@ public sealed class TurretsTraitBinder : ITraitBinder<TurretsTrait>
 		if (snapshot.Length == 0) return;
 
 		var projectileIds = new int[snapshot.Length];
+		Func<string, UPath?> resolveTexture = path => ResolveEntityResource(entityDef, path);
 		for (var slot = 0; slot < snapshot.Length; slot++)
 		{
 			var projectile = snapshot[slot].Projectile;
 			projectileIds[slot] = projectile is null
 				? ProjectileCatalog.NoneId
-				: _projectiles.Register($"{entityDef.SafeKey}#turret{slot}", projectile);
+				: _projectiles.Register($"{entityDef.SafeKey}#turret{slot}", projectile, resolveTexture);
 		}
 
 		components.OnSpawn(context => SpawnTurrets(context, snapshot, projectileIds));
+	}
+
+	private static UPath? ResolveEntityResource(EntityDef entityDef, string path)
+	{
+		if (string.IsNullOrWhiteSpace(path)) return null;
+
+		try
+		{
+			return entityDef.ResolveResourcePath(path);
+		}
+		catch (InvalidOperationException)
+		{
+			var normalized = path.Replace('\\', '/').Trim();
+			return normalized.StartsWith(FileMountTable.AssetsRoot + "/", StringComparison.Ordinal)
+				? new UPath(normalized)
+				: new UPath($"{FileMountTable.AssetsRoot}/base/{normalized.TrimStart('/')}");
+		}
 	}
 
 	private static void SpawnTurrets(EntitySpawnContext context, TurretDef[] turrets, int[] projectileIds)
@@ -102,14 +123,17 @@ public sealed class TurretsTraitBinder : ITraitBinder<TurretsTrait>
 					Target = ProjectileTarget.None,
 					Range = def.Range,
 					TurnSpeed = def.TurnSpeed,
+					LockToHost = def.LockToHost,
 				},
 				new TurretWeaponComponent
 				{
 					ProjectileId = projectileIds[slot],
+					MuzzleOffset = def.MuzzleOffset,
 					WarmupTime = def.WarmupTime,
 					WarmupRemaining = def.WarmupTime,
 					DelayTime = def.Delay,
 					DelayRemaining = Fixed64.Zero,
+					CanFireWhileMoving = def.CanFireWhileMoving,
 				});
 
 			hierarchy.Attach(gameWorld, parent, turretEntity);
