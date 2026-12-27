@@ -38,6 +38,7 @@ internal enum TurnMessage : byte
 	AddAi = 22,
 	PlayerRemoved = 23,
 	AiInput = 24,
+	AssignFaction = 25,
 }
 
 internal static class TurnProtocol
@@ -49,6 +50,7 @@ internal static class TurnProtocol
 	public const DeliveryMethod Delivery = DeliveryMethod.ReliableOrdered;
 	public const int FrameHeaderBytes = sizeof(byte) + sizeof(long) + sizeof(int);
 	public const int MaxStringCharacters = (ushort.MaxValue - 1) / 3;
+	public const int MaxFactionIdLength = 128;
 	public const int HashBytes = SHA256.HashSizeInBytes;
 	private const int ChecksumCharacters = SHA256.HashSizeInBytes * 2;
 
@@ -136,6 +138,7 @@ internal static class TurnProtocol
 			writer.Put(player.Name);
 			writer.Put(player.Team);
 			writer.Put((byte)player.Kind);
+			writer.Put(player.FactionId ?? string.Empty);
 		}
 		return writer;
 	}
@@ -146,7 +149,7 @@ internal static class TurnProtocol
 		var administrator = reader.GetInt();
 		var count = ReadPlayerCount(reader, options);
 		Require(administrator >= -1 && administrator < options.MaxPlayers);
-		Require(count <= reader.AvailableBytes / (2 * sizeof(int) + sizeof(ushort) + sizeof(byte)));
+		Require(count <= reader.AvailableBytes / (2 * sizeof(int) + 2 * sizeof(ushort) + sizeof(byte)));
 		var players = new RoomPlayer[count];
 		var ids = new HashSet<int>();
 		var names = new HashSet<string>(StringComparer.Ordinal);
@@ -157,11 +160,14 @@ internal static class TurnProtocol
 			var name = ReadString(reader, options.MaxPlayerNameLength);
 			var team = reader.GetInt();
 			var kind = (RoomPlayerKind)reader.GetByte();
+			var factionRaw = ReadString(reader, MaxFactionIdLength);
+			var factionId = factionRaw.Length == 0 ? null : factionRaw;
 			Require(id >= 0 && id < options.MaxPlayers && ids.Add(id));
 			Require(kind is RoomPlayerKind.Human or RoomPlayerKind.Ai);
 			Require(team >= 0);
+			Require(factionId is null || !string.IsNullOrWhiteSpace(factionId));
 			Require(BattleRoomOptions.IsValidPlayerName(name, options.MaxPlayerNameLength) && names.Add(name));
-			players[i] = new RoomPlayer(id, name, team, kind);
+			players[i] = new RoomPlayer(id, name, team, kind, factionId);
 		}
 		RequireEnd(reader);
 		return (administrator, players);
@@ -322,6 +328,26 @@ internal static class TurnProtocol
 		var team = reader.GetInt();
 		Require(playerId >= 0 && team >= 0);
 		return (playerId, team);
+	}
+
+	public static NetDataWriter AssignFaction(int playerId, string? factionId)
+	{
+		var writer = Create(TurnMessage.AssignFaction);
+		writer.Put(playerId);
+		writer.Put(factionId ?? string.Empty);
+		return writer;
+	}
+
+	public static (int PlayerId, string? FactionId) ReadAssignFaction(NetDataReader reader)
+	{
+		Require(reader.AvailableBytes >= sizeof(int) + sizeof(ushort));
+		var playerId = reader.GetInt();
+		var raw = ReadString(reader, MaxFactionIdLength);
+		RequireEnd(reader);
+		Require(playerId >= 0);
+		var factionId = raw.Length == 0 ? null : raw;
+		Require(factionId is null || !string.IsNullOrWhiteSpace(factionId));
+		return (playerId, factionId);
 	}
 
 	public static NetDataWriter AddAi(string name)

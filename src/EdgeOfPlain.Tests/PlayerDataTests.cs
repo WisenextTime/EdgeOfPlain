@@ -40,4 +40,30 @@ public sealed class PlayerDataTests
 		invalidVersion[0] = byte.MaxValue;
 		Assert.Throws<InvalidDataException>(() => PlayerData.Deserialize(invalidVersion));
 	}
+
+	[Fact]
+	public void FactionIdRoundTripsClonesNormalizesAndRejectsWhitespace()
+	{
+		var data = new PlayerData { Team = 2, FactionId = "  base:faction/nns  " };
+		Assert.Equal("base:faction/nns", data.FactionId);
+
+		var restored = PlayerData.Deserialize(data.Serialize());
+		Assert.Equal("base:faction/nns", restored.FactionId);
+
+		var clone = restored.Clone();
+		clone.FactionId = "   ";
+		Assert.Null(clone.FactionId);
+		Assert.Equal("base:faction/nns", restored.FactionId);
+
+		using var stream = new MemoryStream();
+		using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+		{
+			writer.Write((byte)2);
+			writer.Write(0);
+			writer.Write("   ");
+			writer.Write(0);
+			writer.Write(0);
+		}
+		Assert.Throws<InvalidDataException>(() => PlayerData.Deserialize(stream.ToArray()));
+	}
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
@@ -175,6 +176,27 @@ public sealed class ClientNetNode : INetNode
 		ArgumentOutOfRangeException.ThrowIfNegative(team);
 		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(team, Room.Options.MaxPlayers);
 		_server.Send(TurnProtocol.AssignTeam(playerId, team), TurnProtocol.Channel, TurnProtocol.Delivery);
+	}
+
+	public void RequestAssignFaction(int playerId, string? factionId)
+	{
+		ThrowIfDisposed();
+		if (_server is null || Room.State != BattleRoomState.Lobby)
+			throw new InvalidOperationException("Factions can only be assigned in the lobby.");
+		if (PlayerId != playerId && Room.AdministratorId != PlayerId)
+			throw new InvalidOperationException("Only the player or administrator can assign a faction.");
+		ArgumentOutOfRangeException.ThrowIfNegative(playerId);
+
+		string? resolved = null;
+		if (!string.IsNullOrWhiteSpace(factionId))
+		{
+			var trimmed = factionId.Trim();
+			var faction = _content.Store.Get<FactionDef>(trimmed)
+				?? throw new ArgumentException($"Faction '{factionId}' is not registered.", nameof(factionId));
+			resolved = faction.FullId;
+		}
+
+		_server.Send(TurnProtocol.AssignFaction(playerId, resolved), TurnProtocol.Channel, TurnProtocol.Delivery);
 	}
 
 	public void RequestAddAi(string name)

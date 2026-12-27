@@ -5,10 +5,12 @@ using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Hud;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 using SFML.System;
 
@@ -37,6 +39,10 @@ public class GameScene : Scene
 	private GameHudContext? _hudContext;
 	private string? _explicitHudKey;
 	private string? _resolvedHudKey;
+	private string? _resolvedFactionId;
+	private GameWorld? _notifiedWorld;
+	private GameMap? _notifiedMap;
+	private PlayerData? _notifiedLocalPlayer;
 	private Vector2 _lastUiSize;
 	private bool _handledHudInputThisFrame;
 
@@ -55,6 +61,14 @@ public class GameScene : Scene
 	public string? HudKey => _resolvedHudKey;
 
 	public UiRoot HudRoot => _hudRoot;
+
+	public PlayerData? LocalPlayer => _matchView.LocalPlayer;
+
+	public FactionDef? LocalFaction => _matchView.LocalFaction;
+
+	public IReadOnlyList<MatchPlayerInfo> Players => _matchView.Players;
+
+	public IGameHud? ActiveHud => _activeHud;
 
 	public void SetHudKey(string? hudKey)
 	{
@@ -80,11 +94,14 @@ public class GameScene : Scene
 	{
 		_loop.Poll();
 		_loop.Step(time);
-		EnsurePipeline();
 
 		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
-		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase))
+		var nextFactionId = _matchView.LocalFactionId;
+		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
+		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
 			RebuildHud();
+
+		NotifyMatchStateIfChanged();
 
 		if (_hudContext is not null)
 		{
@@ -129,9 +146,19 @@ public class GameScene : Scene
 		_loop.Step(GameLoop.DefaultFixedStep);
 		EnsurePipeline();
 
+		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+		var nextFactionId = _matchView.LocalFactionId;
+		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
+		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
+			RebuildHud();
+
+		NotifyMatchStateIfChanged();
+
 		if (_pipeline is not null)
 		{
-			_pipeline.Begin(_client.WorldCamera.Current);
+			var camera = _client.WorldCamera.Evaluate((float)time.Alpha);
+			_client.Window.Camera = camera;
+			_pipeline.Begin(camera);
 			_pipeline.End();
 		}
 
@@ -149,7 +176,8 @@ public class GameScene : Scene
 
 		var ui = _client.Ui;
 		var windowSize = _client.Window.Size;
-		ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height));
+		if (windowSize is { Width: > 0, Height: > 0 })
+			ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height));
 
 		if (ui.SizeF != _lastUiSize)
 		{
@@ -193,7 +221,6 @@ public class GameScene : Scene
 	{
 		_pipeline?.Dispose();
 		_pipeline = null;
-		EnsurePipeline();
 
 		if (_hudContext is not null)
 		{
@@ -208,6 +235,8 @@ public class GameScene : Scene
 		DisposeHud();
 
 		_resolvedHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+		_resolvedFactionId = _matchView.LocalFactionId;
+		var localFaction = _matchView.LocalFaction;
 
 		var hudLayer = new UiElement { Name = "hudLayer" };
 		hudLayer.SetStretch(Vector2.Zero);
@@ -215,9 +244,19 @@ public class GameScene : Scene
 		overlayLayer.SetStretch(Vector2.Zero);
 		_hudRoot.Add(hudLayer, overlayLayer);
 
-		_client.Themes.TryGetDefault(out var defaultTheme);
+		UiTheme? resolvedTheme = null;
+		if (localFaction?.ResolveThemeKey() is { } factionThemeKey &&
+		    _client.Themes.TryGet(factionThemeKey, out var factionTheme))
+		{
+			resolvedTheme = factionTheme;
+		}
+		else if (_client.Themes.TryGetDefault(out var defaultTheme))
+		{
+			resolvedTheme = defaultTheme;
+		}
+
 		_hudRoot.Icons = _client.Session?.Content.Icons;
-		if (defaultTheme is not null) _hudRoot.TooltipOverlay.ApplyTheme(defaultTheme);
+		if (resolvedTheme is not null) _hudRoot.TooltipOverlay.ApplyTheme(resolvedTheme);
 
 		var hudContext = new GameHudContext(
 			_client,
@@ -227,14 +266,26 @@ public class GameScene : Scene
 			hudLayer,
 			_hudSprites,
 			_resolvedHudKey,
-			defaultTheme);
+			resolvedTheme);
 		_hudContext = hudContext;
 
-		if (_client.Huds.TryResolveHud(_resolvedHudKey, out var factory))
+		if (!string.IsNullOrWhiteSpace(_resolvedHudKey) &&
+		    _client.Huds.TryResolveHud(_resolvedHudKey, out var factory, fallbackToDefault: false))
 		{
 			_activeHud = factory(hudContext);
-			_activeHud.Build(hudContext);
 		}
+		else if (string.IsNullOrWhiteSpace(_explicitHudKey) &&
+		         string.IsNullOrWhiteSpace(_resolvedHudKey) &&
+		         localFaction?.ResolveHudXmlPath() is { } hudXmlPath)
+		{
+			_activeHud = new AssetXmlGameHud(hudXmlPath.FullName, localFaction.ResolveThemeKey());
+		}
+		else if (_client.Huds.TryResolveHud(GameHudRegistry.DefaultKey, out var defaultFactory))
+		{
+			_activeHud = defaultFactory(hudContext);
+		}
+
+		_activeHud?.Build(hudContext);
 
 		foreach (var entry in _client.Huds.GetOverlays())
 		{
@@ -252,8 +303,45 @@ public class GameScene : Scene
 			_activeOverlays.Add(overlay);
 		}
 
+		var windowSize = _client.Window.Size;
+		if (windowSize.Width > 0 && windowSize.Height > 0)
+			_client.Ui.Sync(new Vector2u((uint)windowSize.Width, (uint)windowSize.Height));
+
 		_lastUiSize = _client.Ui.SizeF;
 		_hudRoot.Resize(_lastUiSize);
+
+		_notifiedWorld = _matchView.World;
+		_notifiedMap = _matchView.GameMap;
+		_notifiedLocalPlayer = _matchView.LocalPlayer;
+	}
+
+	private void NotifyMatchStateIfChanged()
+	{
+		if (_hudContext is null) return;
+
+		var world = _matchView.World;
+		var map = _matchView.GameMap;
+		var localPlayer = _matchView.LocalPlayer;
+
+		if (ReferenceEquals(world, _notifiedWorld) &&
+		    ReferenceEquals(map, _notifiedMap) &&
+		    ReferenceEquals(localPlayer, _notifiedLocalPlayer))
+			return;
+
+		var becameReady =
+			(world is not null && !ReferenceEquals(world, _notifiedWorld)) ||
+			(map is not null && !ReferenceEquals(map, _notifiedMap)) ||
+			(localPlayer is not null && !ReferenceEquals(localPlayer, _notifiedLocalPlayer));
+
+		_notifiedWorld = world;
+		_notifiedMap = map;
+		_notifiedLocalPlayer = localPlayer;
+
+		if (!becameReady) return;
+
+		_activeHud?.OnWorldSynchronized(_hudContext);
+		foreach (var overlay in _activeOverlays)
+			overlay.OnWorldSynchronized(_hudContext);
 	}
 
 	private void DisposeHud()
@@ -265,6 +353,9 @@ public class GameScene : Scene
 		_activeHud?.Dispose();
 		_activeHud = null;
 		_hudContext = null;
+		_notifiedWorld = null;
+		_notifiedMap = null;
+		_notifiedLocalPlayer = null;
 		_hudRoot.Clear();
 	}
 

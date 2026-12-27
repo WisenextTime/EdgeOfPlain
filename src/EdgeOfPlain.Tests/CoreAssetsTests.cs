@@ -1,6 +1,5 @@
 using System.IO;
 using System.Linq;
-using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Serialization;

@@ -16,3 +16,7 @@ error-trigger-set-variable-undefined-variable = { $trigger } setVariable referen
 error-trigger-set-variable-value-type-mismatch = { $trigger } setVariable value type does not match variable "{ $variable }".
 error-trigger-call-trigger-missing-trigger = { $trigger } callTrigger is missing trigger.
 error-trigger-call-trigger-undefined-trigger = { $trigger } callTrigger references undefined trigger "{ $target }".
+
+#factions
+base-faction-nns-name = Northern Nine-Star League
+faction-north-nine-star-motto = Shattered Stars Reunited · Steppe Command

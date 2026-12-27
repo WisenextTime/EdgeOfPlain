@@ -8,6 +8,7 @@ public enum SceneChangeKind
 	Push,
 	Pop,
 	Replace,
+	ReplaceAll,
 	PopTo,
 	Clear,
 }

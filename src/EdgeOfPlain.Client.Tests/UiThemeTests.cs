@@ -298,6 +298,74 @@ public sealed class UiThemeTests
 		Assert.Equal(new ColorF(0xF4, 0xB8, 0x52, 255), title.TextColor);
 	}
 
+	[Theory]
+	[InlineData("zh-CN", "北九星联盟", "碎星重聚 · 寒原行营")]
+	[InlineData("en", "Northern Nine-Star League", "Shattered Stars Reunited · Steppe Command")]
+	public void NorthNineStarThemeLoadsAllSpritesCustomVariantsAndLocalizedStrings(
+		string language,
+		string expectedName,
+		string expectedMotto)
+	{
+		using var catalog = new ClientAssetCatalog();
+		var themes = new UiThemeRegistry();
+
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			Language = language,
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, catalog);
+				ThemeLoader.Register(pipeline, themes, assets);
+			},
+		});
+
+		themes.ResolveInheritance();
+
+		Assert.True(themes.TryGet("base:northNineStar", out var theme));
+		Assert.True(themes.TryGet("northNineStar", out var shortTheme));
+		Assert.Same(theme, shortTheme);
+		Assert.Same(themes.Default, theme.Parent);
+
+		// Verify EVERY declared texture key resolves to northNineStar atlas and exists in ClientAssetCatalog.
+		Assert.True(theme.Textures.Count >= 40);
+		foreach (var key in theme.Textures.Keys)
+		{
+			Assert.True(theme.TryGetTexture(key, out var path), $"Missing texture key '{key}'.");
+			Assert.StartsWith("/assets/base/Textures/Ui/northNineStar#", path.FullName, StringComparison.Ordinal);
+			Assert.True(catalog.TryGet<TextureData>(path, out _), $"Sprite '{path}' was not registered by TextureLoader.");
+		}
+
+		// Verify custom modular panels, tiled ribbon, semantic colors, and all 9 clan star colors.
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("bannerRibbon")?.Mode);
+		for (var i = 1; i <= 9; i++)
+			Assert.True(theme.TryGetColor($"star{i}", out _), $"Missing clan color 'star{i}'.");
+		Assert.Equal(9f, theme.GetNumber("starCount"));
+
+		// Verify $theme: strings resolve through Fluent localization.
+		var assetReader = session.Assets;
+		var localization = session.Content.Localization;
+		var icons = session.Content.Icons;
+		var loader = new UiXmlLoader(themes, () => assetReader, () => localization, () => icons);
+		var root = loader.LoadFromXml("""
+			<Ui theme="base:northNineStar">
+				<Panel name="crest" texture="$nineStarCrest" size="64,64">
+					<Label name="name" text="$theme:displayName" color="$accent" />
+					<Label name="motto" text="$theme:motto" color="$textMuted" />
+				</Panel>
+			</Ui>
+			""");
+
+		Assert.Equal(expectedName, root.Find<Label>("name")!.Text);
+		Assert.Equal(expectedMotto, root.Find<Label>("motto")!.Text);
+	}
+
 	private static EngineSession LoadBaseExampleSession(ClientAssetCatalog catalog, UiThemeRegistry themes)
 		=> EngineHost.Load(new EngineHostOptions
 		{

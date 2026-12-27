@@ -1,0 +1,8 @@
+type = "faction"
+id = "nns"
+flag = "Textures/Ui/northNineStar#nineStarCrest"
+
+lowTierUnit = "nns-baseInfantry"
+
+[ui]
+theme = "northNineStar"

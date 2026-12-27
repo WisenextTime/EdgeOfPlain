@@ -213,7 +213,7 @@ public sealed class TestMapScene : Scene
 
 	private EntityDef? FindUnitDefinition()
 	{
-		var defs = _client.RequiredSession.Content.Store.All<EntityDef>();
+		var defs = _client.RequiredSession.Content.Store.All<EntityDef>().ToArray();
 		return defs.FirstOrDefault(def => def.Id == "nns-baseInfantry")
 		       ?? defs.FirstOrDefault(def => def.Traits.Exists(trait => trait is MovementTrait));
 	}

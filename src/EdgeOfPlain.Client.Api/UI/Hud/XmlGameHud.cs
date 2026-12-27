@@ -89,3 +89,17 @@ public abstract class XmlGameHud : IGameHud
 		GC.SuppressFinalize(this);
 	}
 }
+
+public sealed class AssetXmlGameHud : XmlGameHud
+{
+	public AssetXmlGameHud(string documentPath, string? themeName = null)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(documentPath);
+		DocumentPath = documentPath;
+		ThemeName = themeName;
+	}
+
+	protected override string DocumentPath { get; }
+
+	protected override string? ThemeName { get; }
+}

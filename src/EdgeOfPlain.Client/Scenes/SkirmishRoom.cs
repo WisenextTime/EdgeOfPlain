@@ -11,6 +11,7 @@ using EdgeOfPlain.Client.UI.Layouts;
 using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Client.UI.Widgets;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Localization;
@@ -160,7 +161,7 @@ public class SkirmishRoom : UiScene
 		if (_session.IsStarted)
 		{
 			_started = true;
-			Context?.Scenes.Replace(new GameScene(_client, _session));
+			Context?.Scenes.ReplaceAll(new GameScene(_client, _session));
 			return;
 		}
 
@@ -261,13 +262,16 @@ public class SkirmishRoom : UiScene
 		var isLobby = room.State == BattleRoomState.Lobby;
 		var localPlayerId = _session.Client.PlayerId;
 		var maxTeamIndex = Math.Max(0, Math.Min(room.Options.MaxPlayers, MaxSelectableTeams) - 1);
+		var factions = _client.RequiredSession.Content.Store.All<FactionDef>()
+			.OrderBy(static faction => faction.FullId, StringComparer.Ordinal)
+			.ToArray();
 		_client.Themes.TryGetDefault(out var theme);
 
 		foreach (var player in room.Players)
 		{
 			var isHost = room.AdministratorId == player.Id;
 			var isSelf = localPlayerId == player.Id;
-			var row = BuildPlayerRow(player, isHost, isSelf, isAdmin, isLobby, maxTeamIndex, theme);
+			var row = BuildPlayerRow(player, isHost, isSelf, isAdmin, isLobby, maxTeamIndex, factions, theme);
 			_playerList.Add(row);
 		}
 
@@ -281,6 +285,7 @@ public class SkirmishRoom : UiScene
 		bool isAdmin,
 		bool isLobby,
 		int maxTeamIndex,
+		IReadOnlyList<FactionDef> factions,
 		UiTheme? theme)
 	{
 		var row = theme is null ? new Panel() : new Panel(theme);
@@ -293,6 +298,8 @@ public class SkirmishRoom : UiScene
 			row.NineSlice = theme.GetNineSlice(UiThemeKeys.NineSlices.Panel);
 		}
 
+		var playerId = player.Id;
+
 		var nameLabel = new Label
 		{
 			Text = isHost ? $"★ {player.Name}" : player.Name,
@@ -300,8 +307,44 @@ public class SkirmishRoom : UiScene
 			TextColor = isHost || isSelf ? _cyanAccent : ColorF.White,
 			TextAlignment = TextAlignment.Left,
 		};
-		nameLabel.SetAnchors(new Vector2(0f, 0f), new Vector2(0.38f, 1f));
+		nameLabel.SetAnchors(new Vector2(0f, 0f), new Vector2(0.24f, 1f));
 		nameLabel.SetOffsets(new Vector2(14f, 0f), new Vector2(-4f, 0f));
+
+		var factionCell = new UiElement();
+		factionCell.SetAnchors(new Vector2(0.24f, 0f), new Vector2(0.54f, 1f));
+		factionCell.SetOffsets(new Vector2(4f, 0f), new Vector2(-4f, 0f));
+
+		var hasAnyFlag = factions.Any(static faction => !string.IsNullOrWhiteSpace(faction.Flag));
+		var currentFaction = player.FactionId is not null
+			? _client.RequiredSession.Content.Store.Get<FactionDef>(player.FactionId)
+			: null;
+		if (currentFaction?.ResolveFlagPath() is { } flagPath)
+		{
+			var flagImage = new Image { Texture = flagPath, Layer = 1 };
+			flagImage.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Center, new Vector2(24f, 24f), new Vector2(4f, 0f));
+			factionCell.Add(flagImage);
+		}
+
+		var factionDropdown = theme is null ? new Dropdown() : new Dropdown(theme);
+		factionDropdown.Name = $"factionDropdown_{player.Id}";
+		factionDropdown.TextSize = 15;
+		factionDropdown.ItemHeight = 32f;
+		factionDropdown.MaxVisibleItems = 6;
+		factionDropdown.PlaceholderText = Localize("room-faction-none");
+		factionDropdown.SetAnchors(Vector2.Zero, Vector2.One);
+		factionDropdown.SetOffsets(new Vector2(hasAnyFlag ? 32f : 4f, 6f), new Vector2(-4f, -6f));
+
+		foreach (var faction in factions)
+			factionDropdown.AddItem(ResolveFactionDisplayName(faction), faction.FullId);
+
+		factionDropdown.SelectByValue(player.FactionId, silent: true);
+		factionDropdown.Enabled = isLobby && (isSelf || isAdmin) && factions.Count > 0;
+		factionDropdown.SelectionChanged += (sender, _) =>
+		{
+			if (sender.SelectedValue is string selectedFactionId)
+				AssignPlayerFaction(playerId, selectedFactionId);
+		};
+		factionCell.Add(factionDropdown);
 
 		var kindLabel = new Label
 		{
@@ -310,11 +353,11 @@ public class SkirmishRoom : UiScene
 			TextColor = player.Kind == RoomPlayerKind.Ai ? _mutedText : ColorF.White,
 			TextAlignment = TextAlignment.Center,
 		};
-		kindLabel.SetAnchors(new Vector2(0.38f, 0f), new Vector2(0.52f, 1f));
+		kindLabel.SetAnchors(new Vector2(0.54f, 0f), new Vector2(0.63f, 1f));
 		kindLabel.SetOffsets(new Vector2(4f, 0f), new Vector2(-4f, 0f));
 
 		var teamCell = new UiElement();
-		teamCell.SetAnchors(new Vector2(0.52f, 0f), new Vector2(0.78f, 1f));
+		teamCell.SetAnchors(new Vector2(0.63f, 0f), new Vector2(0.84f, 1f));
 		teamCell.SetOffsets(new Vector2(4f, 0f), new Vector2(-4f, 0f));
 
 		var canEditTeam = isAdmin && isLobby && !_teamsLocked;
@@ -324,7 +367,6 @@ public class SkirmishRoom : UiScene
 		prevTeamButton.Text.TextColor = ColorF.White;
 		prevTeamButton.Enabled = canEditTeam && player.Team > 0;
 		prevTeamButton.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Center, new Vector2(32f, 32f));
-		var playerId = player.Id;
 		var currentTeam = player.Team;
 		prevTeamButton.Clicked += _ => AssignPlayerTeam(playerId, Math.Max(0, currentTeam - 1));
 
@@ -351,7 +393,7 @@ public class SkirmishRoom : UiScene
 		teamCell.Add(prevTeamButton, teamLabel, nextTeamButton);
 
 		var roleCell = new UiElement();
-		roleCell.SetAnchors(new Vector2(0.78f, 0f), new Vector2(1f, 1f));
+		roleCell.SetAnchors(new Vector2(0.84f, 0f), new Vector2(1f, 1f));
 		roleCell.SetOffsets(new Vector2(4f, 0f), new Vector2(-12f, 0f));
 
 		var colorSwatch = new ColorRect(ResolveTeamColor(player.Team)) { Layer = 1 };
@@ -373,7 +415,7 @@ public class SkirmishRoom : UiScene
 
 		roleCell.Add(colorSwatch, roleLabel);
 
-		row.Add(nameLabel, kindLabel, teamCell, roleCell);
+		row.Add(nameLabel, factionCell, kindLabel, teamCell, roleCell);
 		return row;
 	}
 
@@ -453,6 +495,25 @@ public class SkirmishRoom : UiScene
 		}
 	}
 
+	private void AssignPlayerFaction(int playerId, string? factionId)
+	{
+		if (_session.Client.Room.State != BattleRoomState.Lobby) return;
+		if (_session.Client.PlayerId != playerId && !_session.IsAdministrator) return;
+
+		try
+		{
+			_session.AssignFaction(playerId, factionId);
+		}
+		catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+		{
+			SetStatus(Localize("room-status-error", ("message", exception.Message)), isError: true);
+			RefreshUi();
+		}
+	}
+
+	private string ResolveFactionDisplayName(FactionDef faction)
+		=> Localize($"{faction.LocalizationKey}-name");
+
 	private void OnPrevMap()
 	{
 		if (_mapPaths.Count <= 1) return;
@@ -478,7 +539,8 @@ public class SkirmishRoom : UiScene
 		{
 			_session.StartMatch(map);
 			SetStatus(Localize("room-status-loading"));
-			RefreshUi();
+			_started = true;
+			Context?.Scenes.ReplaceAll(new GameScene(_client, _session));
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
 		{
@@ -608,7 +670,7 @@ public class SkirmishRoom : UiScene
 		var room = _session.Client.Room;
 		var checksum = _session.Server?.Room.ModChecksum ?? room.ModChecksum;
 		var playersKey = string.Join('|',
-			room.Players.Select(p => $"{p.Id}:{p.Name}:{p.Team}:{(int)p.Kind}"));
+			room.Players.Select(p => $"{p.Id}:{p.Name}:{p.Team}:{(int)p.Kind}:{p.FactionId}"));
 		return $"{room.State}:{room.AdministratorId}:{checksum}:{_session.IsHost}:{_session.IsAdministrator}:{_teamsLocked}:{_selectedMapIndex}:{_statusMessage}:{playersKey}";
 	}
 

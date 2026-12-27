@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using EdgeOfPlain.Core.Definitions;
 
 namespace EdgeOfPlain.Client.UI.Hud;
 
@@ -36,7 +37,8 @@ public sealed class GameHudRegistry
 		return _huds.Remove(key);
 	}
 
-	public bool TryResolveHud(string? key, [NotNullWhen(true)] out Func<GameHudContext, IGameHud>? factory)
+	public bool TryResolveHud(string? key, [NotNullWhen(true)] out Func<GameHudContext, IGameHud>? factory,
+		bool fallbackToDefault = true)
 	{
 		if (!string.IsNullOrWhiteSpace(key))
 		{
@@ -69,7 +71,11 @@ public sealed class GameHudRegistry
 			}
 		}
 
-		return _huds.TryGetValue(DefaultKey, out factory);
+		if (fallbackToDefault)
+			return _huds.TryGetValue(DefaultKey, out factory);
+
+		factory = null;
+		return false;
 	}
 
 	public void RegisterOverlay(string id, Func<GameHudContext, IGameHudOverlay> factory, int order = 0)
@@ -95,9 +101,18 @@ public sealed class GameHudRegistry
 	public string? ResolveHudKey(IMatchSessionView match, string? explicitKey = null)
 	{
 		ArgumentNullException.ThrowIfNull(match);
-		return !string.IsNullOrWhiteSpace(explicitKey)
-			? explicitKey
-			: ActiveHudKeyResolver?.Invoke(match);
+		if (!string.IsNullOrWhiteSpace(explicitKey))
+			return explicitKey;
+
+		var resolved = ActiveHudKeyResolver?.Invoke(match);
+		if (!string.IsNullOrWhiteSpace(resolved))
+			return resolved;
+
+		if (match.LocalFactionId is { } factionId &&
+		    match.Content.Store.Get<FactionDef>(factionId) is { } faction)
+			return faction.ResolveHudKey();
+
+		return null;
 	}
 
 	public void Clear()

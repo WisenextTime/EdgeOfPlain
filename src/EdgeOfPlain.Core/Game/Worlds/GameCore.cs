@@ -50,6 +50,10 @@ public sealed class GameCore : IDisposable, ICommandSink
 
 	public int GetPlayerTeam(int playerId) => Players.GetTeam(playerId);
 
+	public void SetPlayerFaction(int playerId, string? factionId) => Players.SetFaction(playerId, factionId);
+
+	public string? GetPlayerFaction(int playerId) => Players.GetFaction(playerId);
+
 	public PlayerData GetOrCreatePlayer(int playerId) => Players.GetOrCreate(playerId);
 
 	public bool TryGetPlayer(int playerId, [NotNullWhen(true)] out PlayerData? player) =>

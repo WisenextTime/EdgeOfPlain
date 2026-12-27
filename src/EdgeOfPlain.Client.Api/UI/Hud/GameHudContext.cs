@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Game;
@@ -57,6 +59,16 @@ public sealed class GameHudContext
 	public GameWorld? World => Match.World;
 
 	public int? LocalPlayerId => Match.LocalPlayerId;
+
+	public string? LocalPlayerName => Match.LocalPlayerName;
+
+	public int? LocalTeam => Match.LocalTeam;
+
+	public PlayerData? LocalPlayer => Match.LocalPlayer;
+
+	public FactionDef? LocalFaction => Match.LocalFaction;
+
+	public IReadOnlyList<MatchPlayerInfo> Players => Match.Players;
 
 	public void SubmitCommand<TCommand>(in TCommand command) where TCommand : struct, INetworkCommand
 		=> Match.SubmitCommand(in command);

@@ -90,7 +90,10 @@ public readonly struct UiXmlContext(
 	public string ResolveText(string raw)
 	{
 		if (raw.StartsWith("$theme:", StringComparison.OrdinalIgnoreCase) && raw.Length > 7)
-			return ResolveString(raw[7..]);
+		{
+			var resolved = ResolveString(raw[7..]);
+			return UiXmlParsers.ResolveText(resolved, Localization);
+		}
 		return UiXmlParsers.ResolveText(raw, Localization);
 	}
 }

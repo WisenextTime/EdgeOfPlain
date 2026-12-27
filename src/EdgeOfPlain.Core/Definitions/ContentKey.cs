@@ -45,6 +45,15 @@ public readonly record struct ContentKey(string ModId, string Type, string Local
 			: throw new FormatException($"'{text}' is not a content key (expected 'mod:type/id' or 'type/id').");
 	}
 
+	public string LocalizationKey
+	{
+		get
+		{
+			var local = LocalId.Replace('/', '-');
+			return ModId.Length == 0 ? $"{Type}-{local}" : $"{ModId}-{Type}-{local}";
+		}
+	}
+
 	public override string ToString()
 		=> $"{ModId}:{Type}/{LocalId}";
 

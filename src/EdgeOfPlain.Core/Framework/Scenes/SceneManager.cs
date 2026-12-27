@@ -50,6 +50,12 @@ public sealed class SceneManager(EventBus? events = null)
 		_pending.Add(new SceneCommand(SceneChangeKind.Replace, scene));
 	}
 
+	public void ReplaceAll(IScene scene)
+	{
+		ArgumentNullException.ThrowIfNull(scene);
+		_pending.Add(new SceneCommand(SceneChangeKind.ReplaceAll, scene));
+	}
+
 	public void PopTo(IScene scene)
 	{
 		ArgumentNullException.ThrowIfNull(scene);
@@ -132,6 +138,11 @@ public sealed class SceneManager(EventBus? events = null)
 			case SceneChangeKind.Replace:
 				if (previous is not null) Exit();
 				Enter(command.Scene!, previous, SceneChangeKind.Replace);
+				break;
+
+			case SceneChangeKind.ReplaceAll:
+				while (_scenes.Count > 0) Exit();
+				Enter(command.Scene!, previous, SceneChangeKind.ReplaceAll);
 				break;
 
 			case SceneChangeKind.PopTo:

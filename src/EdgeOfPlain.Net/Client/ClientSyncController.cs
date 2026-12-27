@@ -80,7 +80,12 @@ internal sealed class ClientSyncController
 	public void SyncPlayers()
 	{
 		if (_boundCore is null) return;
-		foreach (var player in _room.Players) _boundCore.GetOrCreatePlayer(player.Id).Team = player.Team;
+		foreach (var player in _room.Players)
+		{
+			var data = _boundCore.GetOrCreatePlayer(player.Id);
+			data.Team = player.Team;
+			data.FactionId = player.FactionId;
+		}
 	}
 
 	public void PauseBoundCore() => _boundCore?.Pause();

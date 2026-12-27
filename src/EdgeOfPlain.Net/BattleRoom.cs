@@ -7,7 +7,7 @@ public enum BattleRoomState { Lobby, Loading, Running, Synchronizing }
 
 public enum RoomPlayerKind : byte { Human = 0, Ai = 1 }
 
-public readonly record struct RoomPlayer(int Id, string Name, int Team, RoomPlayerKind Kind);
+public readonly record struct RoomPlayer(int Id, string Name, int Team, RoomPlayerKind Kind, string? FactionId = null);
 
 public sealed class BattleRoom
 {

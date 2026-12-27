@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
@@ -24,12 +25,13 @@ public sealed class ServerNetNode : INetNode
 	private const int BadPacketsToKick = 5;
 	private static readonly byte[] _emptyPayload = [.. "\0\0"u8];
 
-	private sealed class Slot(int id, string name, int team, RoomPlayerKind kind)
+	private sealed class Slot(int id, string name, int team, RoomPlayerKind kind, string? factionId)
 	{
 		public int Id { get; } = id;
 		public string Name { get; } = name;
 		public int Team { get; set; } = team;
 		public RoomPlayerKind Kind { get; } = kind;
+		public string? FactionId { get; set; } = factionId;
 		public NetPeer? Peer { get; set; }
 		public bool Active { get; set; } = true;
 		public Queue<bool> Recent { get; } = new(BadPacketWindow);
@@ -203,6 +205,9 @@ public sealed class ServerNetNode : INetNode
 				case TurnMessage.AssignTeam when Room.State == BattleRoomState.Lobby && IsAdministrator(peer):
 					ReceiveAssignTeam(reader);
 					break;
+				case TurnMessage.AssignFaction when Room.State == BattleRoomState.Lobby && _byPeer.ContainsKey(peer):
+					ReceiveAssignFaction(peer, reader);
+					break;
 				case TurnMessage.AddAi when Room.State == BattleRoomState.Lobby && IsAdministrator(peer):
 					ReceiveAddAi(reader);
 					break;
@@ -255,7 +260,7 @@ public sealed class ServerNetNode : INetNode
 
 		var id = NextSlotId();
 		_pending.Remove(peer);
-		var slot = new Slot(id, name, NextTeam(), RoomPlayerKind.Human) { Peer = peer };
+		var slot = new Slot(id, name, NextTeam(), RoomPlayerKind.Human, DefaultFactionId()) { Peer = peer };
 		_slots.Add(slot);
 		_byPeer.Add(peer, slot);
 		Room.AdministratorId ??= id;
@@ -271,6 +276,11 @@ public sealed class ServerNetNode : INetNode
 	}
 
 	private int NextTeam() => ActivePlayerCount % 2;
+
+	private string? DefaultFactionId()
+		=> _content.Store.All<FactionDef>()
+			.OrderBy(static faction => faction.FullId, StringComparer.Ordinal)
+			.FirstOrDefault()?.FullId;
 
 	private void SendMapData(NetPeer peer, NetPacketReader reader)
 	{
@@ -362,6 +372,29 @@ public sealed class ServerNetNode : INetNode
 		BroadcastRoster();
 	}
 
+	private void ReceiveAssignFaction(NetPeer peer, NetPacketReader reader)
+	{
+		var (playerId, factionId) = TurnProtocol.ReadAssignFaction(reader);
+		var sender = _byPeer[peer];
+		if (sender.Id != playerId && !IsAdministrator(peer)) return;
+
+		var slot = _slots.Find(candidate => candidate.Active && candidate.Id == playerId);
+		if (slot is null) return;
+
+		if (factionId is null)
+		{
+			slot.FactionId = null;
+		}
+		else
+		{
+			var faction = _content.Store.Get<FactionDef>(factionId);
+			if (faction is null) return;
+			slot.FactionId = faction.FullId;
+		}
+
+		BroadcastRoster();
+	}
+
 	private void ReceiveAddAi(NetPacketReader reader)
 	{
 		var name = TurnProtocol.ReadAddAi(reader, Room.Options);
@@ -371,7 +404,7 @@ public sealed class ServerNetNode : INetNode
 
 		if (ActivePlayerCount >= Room.Options.MaxPlayers) return;
 
-		var slot = new Slot(NextSlotId(), name, NextTeam(), RoomPlayerKind.Ai);
+		var slot = new Slot(NextSlotId(), name, NextTeam(), RoomPlayerKind.Ai, DefaultFactionId());
 		_slots.Add(slot);
 		BroadcastRoster();
 	}
@@ -449,7 +482,7 @@ public sealed class ServerNetNode : INetNode
 		var players = _slots
 			.Where(slot => slot.Active)
 			.OrderBy(slot => slot.Id)
-			.Select(slot => new RoomPlayer(slot.Id, slot.Name, slot.Team, slot.Kind))
+			.Select(slot => new RoomPlayer(slot.Id, slot.Name, slot.Team, slot.Kind, slot.FactionId))
 			.ToArray();
 		Room.SetPlayers(players);
 		Broadcast(TurnProtocol.Roster(players, Room.AdministratorId ?? -1));

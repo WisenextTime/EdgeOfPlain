@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Maps;
@@ -16,6 +18,18 @@ public interface IMatchSessionView
 	GameMap? GameMap { get; }
 
 	int? LocalPlayerId { get; }
+
+	string? LocalPlayerName { get; }
+
+	int? LocalTeam { get; }
+
+	string? LocalFactionId { get; }
+
+	PlayerData? LocalPlayer { get; }
+
+	FactionDef? LocalFaction { get; }
+
+	IReadOnlyList<MatchPlayerInfo> Players { get; }
 
 	long Tick { get; }
 

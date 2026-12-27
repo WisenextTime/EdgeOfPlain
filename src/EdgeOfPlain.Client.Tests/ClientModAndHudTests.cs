@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
+using System.Threading;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Resource;
@@ -17,11 +18,13 @@ using EdgeOfPlain.Client.UI.Widgets;
 using UiLabel = EdgeOfPlain.Client.UI.Widgets.Label;
 using EdgeOfPlain.Client.UI.Widgets.Buttons;
 using EdgeOfPlain.Content.Base;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Commands;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;
@@ -372,6 +375,316 @@ public sealed class ClientModAndHudTests : IDisposable
 
 		clientMods.Dispose();
 		Assert.False(_client.Huds.TryResolveHud("base:example", out _));
+	}
+
+	private sealed class CapturingHud : IGameHud
+	{
+		public PlayerData? BoundPlayer { get; private set; }
+		public FactionDef? BoundFaction { get; private set; }
+		public GameMap? BoundMap { get; private set; }
+		public UiTheme? BoundTheme { get; private set; }
+
+		public void Build(GameHudContext context) => Capture(context);
+
+		public void Update(GameHudContext context, LogicTime time) => Capture(context);
+
+		public void OnWorldSynchronized(GameHudContext context) => Capture(context);
+
+		private void Capture(GameHudContext context)
+		{
+			BoundPlayer = context.LocalPlayer;
+			BoundFaction = context.LocalFaction;
+			BoundMap = context.Match.GameMap;
+			BoundTheme = context.Theme;
+		}
+
+		public void Dispose() { }
+	}
+
+	private sealed class ExtraFactionMod(string modId, FactionDef faction) : Mod
+	{
+		public override ModInfo ModInfo { get; } = new(modId, new Version(1, 0, 0));
+
+		public override void InitMod(ModContext context)
+		{
+			context.AddContent(faction);
+		}
+	}
+
+	[Fact]
+	public void GameSceneAutoSelectsFactionHudAndThemeWithoutExplicitKey()
+	{
+		var faction = new FactionDef("themed")
+		{
+			Ui = new FactionUiDef
+			{
+				Theme = "base:northNineStar",
+				Hud = "customHud",
+			},
+		};
+
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
+			BuiltInMods = [new BaseMod(), new ExtraFactionMod("testfac", faction)],
+			LoadModPackages = false,
+			Language = "zh-CN",
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, _client.Assets);
+				ThemeLoader.Register(pipeline, _client.Themes, assets);
+			},
+		});
+
+		_client.Themes.ResolveInheritance();
+		_client.Huds.RegisterHud("testfac:customHud", static _ => new CapturingHud());
+		_client.AttachSession(session);
+
+		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
+		Assert.True(SpinWait.SpinUntil(() =>
+		{
+			match.Poll();
+			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+		}, TimeSpan.FromSeconds(5)));
+
+		var playerId = match.Client.PlayerId!.Value;
+		match.AssignFaction(playerId, "testfac:faction/themed");
+		Assert.True(SpinWait.SpinUntil(() =>
+		{
+			match.Poll();
+			return match.Client.Room.Find(playerId)?.FactionId == "testfac:faction/themed";
+		}, TimeSpan.FromSeconds(5)));
+
+		var scene = new GameScene(_client, match);
+		var manager = new SceneManager();
+		scene.Enter(new SceneContext(_window, manager));
+
+		Assert.Equal("testfac:customHud", scene.HudKey);
+		var hud = Assert.IsType<CapturingHud>(scene.ActiveHud);
+		Assert.True(_client.Themes.TryGet("base:northNineStar", out var expectedTheme));
+		Assert.Same(expectedTheme, hud.BoundTheme);
+		Assert.Equal("testfac:faction/themed", hud.BoundFaction?.FullId);
+
+		scene.Exit();
+	}
+
+	[Fact]
+	public void GameSceneWiresLocalPlayerDataMapAndFactionThemeAfterMatchStart()
+	{
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			Language = "zh-CN",
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, _client.Assets);
+				ThemeLoader.Register(pipeline, _client.Themes, assets);
+			},
+		});
+
+		_client.Themes.ResolveInheritance();
+		_client.Huds.RegisterHud(GameHudRegistry.DefaultKey, static _ => new CapturingHud());
+		_client.AttachSession(session);
+
+		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
+		Assert.True(SpinWait.SpinUntil(() =>
+		{
+			match.Poll();
+			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+		}, TimeSpan.FromSeconds(5)));
+
+		var playerId = match.Client.PlayerId!.Value;
+		Assert.Equal("base:faction/nns", match.Client.Room.Find(playerId)?.FactionId);
+
+		// Mimic SkirmishRoom.OnStart(): enter GameScene while Core/GameMap are still null.
+		match.StartMatch(new Map(4, 4));
+		var scene = new GameScene(_client, match);
+		var manager = new SceneManager();
+		scene.Enter(new SceneContext(_window, manager));
+
+		Assert.Null(scene.LocalPlayer);
+		Assert.Equal("base:faction/nns", scene.LocalFaction?.FullId);
+
+		Assert.True(SpinWait.SpinUntil(() =>
+		{
+			scene.Update(new LogicTime(0, GameLoop.DefaultFixedStep, Fixed64.Zero), new TestInputState());
+			return match.IsStarted && match.Core is not null && scene.LocalPlayer is not null;
+		}, TimeSpan.FromSeconds(5)));
+
+		Assert.NotNull(scene.LocalPlayer);
+		Assert.Equal("base:faction/nns", scene.LocalPlayer.FactionId);
+		Assert.Equal(0, scene.LocalPlayer.Team);
+		Assert.Equal("base:faction/nns", scene.LocalFaction?.FullId);
+
+		var rosterEntry = Assert.Single(scene.Players);
+		Assert.Equal(playerId, rosterEntry.Id);
+		Assert.Equal("Tester", rosterEntry.Name);
+		Assert.Equal(0, rosterEntry.Team);
+		Assert.False(rosterEntry.IsAi);
+		Assert.Equal("base:faction/nns", rosterEntry.FactionId);
+		Assert.Same(scene.LocalPlayer, rosterEntry.Data);
+
+		var hud = Assert.IsType<CapturingHud>(scene.ActiveHud);
+		Assert.True(_client.Themes.TryGet("base:northNineStar", out var expectedTheme));
+		Assert.Same(expectedTheme, hud.BoundTheme);
+		Assert.Same(scene.LocalPlayer, hud.BoundPlayer);
+		Assert.Same(scene.LocalFaction, hud.BoundFaction);
+		Assert.Same(match.GameMap, hud.BoundMap);
+
+		scene.Exit();
+	}
+
+	[Fact]
+	public void GameSceneLoadsPureXmlFactionHudAndThemeWithoutClientMod()
+	{
+		var modRes = new MemoryFileSystem();
+		modRes.CreateDirectory("/Themes");
+		modRes.WriteAllText("/Themes/xmlTheme.toml", """
+			basePath = "/assets/client/Textures/Ui/normal"
+			extends = "default"
+
+			[colors]
+			accent = "#33EE99"
+			""");
+		modRes.CreateDirectory("/UI");
+		modRes.WriteAllText("/UI/xmlFactionHud.ui.xml", """
+			<Ui>
+				<Panel name="xmlFactionPanel" size="220,80" anchorMin="0,0" anchorMax="0,0">
+					<Label name="xmlFactionLabel" text="Pure XML Faction" color="$accent" stretch="8,8" />
+				</Panel>
+			</Ui>
+			""");
+
+		var xmlFaction = new FactionDef("xmlOnly")
+		{
+			Ui = new FactionUiDef
+			{
+				Theme = "xmlTheme",
+				HudXml = "UI/xmlFactionHud.ui.xml",
+			},
+		};
+
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+				["xmlmod"] = modRes,
+			},
+			BuiltInMods = [new BaseMod(), new ExtraFactionMod("xmlmod", xmlFaction)],
+			LoadModPackages = false,
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, _client.Assets);
+				ThemeLoader.Register(pipeline, _client.Themes, assets);
+			},
+		});
+
+		_client.Themes.ResolveInheritance();
+		_client.AttachSession(session);
+
+		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
+		SpinWait.SpinUntil(() =>
+		{
+			match.Poll();
+			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+		}, TimeSpan.FromSeconds(5));
+
+		match.AssignFaction(match.Client.PlayerId!.Value, "xmlmod:faction/xmlOnly");
+		SpinWait.SpinUntil(() =>
+		{
+			match.Poll();
+			return match.Client.Room.Find(match.Client.PlayerId!.Value)?.FactionId == "xmlmod:faction/xmlOnly";
+		}, TimeSpan.FromSeconds(5));
+
+		var scene = new GameScene(_client, match);
+		var manager = new SceneManager();
+		scene.Enter(new SceneContext(_window, manager));
+
+		Assert.Null(scene.HudKey);
+		Assert.NotNull(scene.HudRoot.Find("xmlFactionPanel"));
+		var label = Assert.IsType<UiLabel>(scene.HudRoot.Find("xmlFactionLabel"));
+		Assert.Equal("Pure XML Faction", label.Text);
+		Assert.Equal(new ColorF(0x33, 0xEE, 0x99, 255), label.TextColor);
+
+		scene.Exit();
+	}
+
+	[Fact]
+	public void SkirmishRoomFactionDropdownListsFactionsAndUpdatesRoomPlayer()
+	{
+		var secondFaction = new FactionDef("southernStar") { };
+
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			AdditionalNamespaces = new Dictionary<string, IFileSystem>
+			{
+				[ClientAssets.Namespace] = ClientAssets.Resources,
+			},
+			BuiltInMods = [new BaseMod(), new ExtraFactionMod("extra", secondFaction)],
+			LoadModPackages = false,
+			Language = "zh-CN",
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, _client.Assets);
+				ThemeLoader.Register(pipeline, _client.Themes, assets);
+			},
+		});
+
+		_client.Themes.LoadFrom(ClientAssets.Resources);
+		_client.Themes.ResolveInheritance();
+		_client.AttachSession(session);
+
+		var room = new SkirmishRoom(_client, new SessionContext(SessionType.Single, "Tester", "127.0.0.1", 0));
+		var manager = new SceneManager();
+		room.Enter(new SceneContext(_window, manager));
+
+		var sessionField = typeof(SkirmishRoom).GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var match = (MatchSession)sessionField.GetValue(room)!;
+		var uiProperty = typeof(UiScene).GetProperty("Ui", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var uiRoot = (UiRoot)uiProperty.GetValue(room)!;
+
+		SpinWait.SpinUntil(() =>
+		{
+			room.Update(new LogicTime(0, GameLoop.DefaultFixedStep, Fixed64.Zero), new TestInputState());
+			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+		}, TimeSpan.FromSeconds(5));
+
+		var playerId = match.Client.PlayerId!.Value;
+		var dropdown = Assert.IsType<Dropdown>(uiRoot.Find($"factionDropdown_{playerId}"));
+		Assert.Equal(2, dropdown.Items.Count);
+		Assert.Equal("base:faction/nns", dropdown.SelectedValue);
+		Assert.Equal("北九星联盟", dropdown.SelectedText);
+
+		var targetIndex = -1;
+		for (var i = 0; i < dropdown.Items.Count; i++)
+		{
+			if (Equals(dropdown.Items[i].Value, "extra:faction/southernStar"))
+				targetIndex = i;
+		}
+		Assert.True(targetIndex >= 0);
+
+		dropdown.SelectedIndex = targetIndex;
+		SpinWait.SpinUntil(() =>
+		{
+			room.Update(new LogicTime(0, GameLoop.DefaultFixedStep, Fixed64.Zero), new TestInputState());
+			return match.Client.Room.Find(playerId)?.FactionId == "extra:faction/southernStar";
+		}, TimeSpan.FromSeconds(5));
+
+		Assert.Equal("extra:faction/southernStar", match.Client.Room.Find(playerId)?.FactionId);
+		room.Exit();
 	}
 
 	[Fact]

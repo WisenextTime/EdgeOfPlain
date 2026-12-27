@@ -480,6 +480,31 @@ public sealed class SceneManagerTests
 	}
 
 	[Fact]
+	public void ReplaceAllExitsEverySceneAndEntersReplacement()
+	{
+		var (scenes, _, _) = Create();
+		var root = new RecordingScene("root");
+		var top = new RecordingScene("top");
+		var replacement = new RecordingScene("game");
+		SceneChangedEvent? lastEvent = null;
+		using var subscription = scenes.Events.Subscribe<SceneChangedEvent>(e => lastEvent = e);
+
+		scenes.Push(root);
+		scenes.Push(top);
+		scenes.Update(default, new InputState());
+
+		scenes.ReplaceAll(replacement);
+		scenes.Update(default, new InputState());
+
+		Assert.Single(scenes.Scenes);
+		Assert.Same(replacement, scenes.Active);
+		Assert.Contains("exit:top", top.Log);
+		Assert.Contains("exit:root", root.Log);
+		Assert.Equal(new[] { "enter:game" }, replacement.Log);
+		Assert.Equal(new SceneChangedEvent(SceneChangeKind.ReplaceAll, top, replacement), lastEvent);
+	}
+
+	[Fact]
 	public void PopToUnwindsEverythingAboveTarget()
 	{
 		var (scenes, _, _) = Create();

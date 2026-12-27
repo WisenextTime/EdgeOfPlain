@@ -103,6 +103,7 @@ public sealed class GameContent
 	public void Seal()
 	{
 		if (IsSealed) return;
+		ValidateFactions();
 		Store.Seal();
 		Blueprints.Seal();
 		Commands.Seal();
@@ -112,6 +113,14 @@ public sealed class GameContent
 		Components.Seal();
 		Schema.Seal();
 		IsSealed = true;
+	}
+
+	private void ValidateFactions()
+	{
+		var factions = new List<FactionDef>(Store.All<FactionDef>());
+		factions.Sort(static (left, right) => string.CompareOrdinal(left.SafeKey, right.SafeKey));
+		foreach (var faction in factions)
+			faction.ValidateUnits(Store);
 	}
 
 	private static void RegisterCoreComponents(ComponentCatalog components)

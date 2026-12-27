@@ -100,6 +100,8 @@ public sealed class MatchSession : IDisposable
 
 	public void AssignTeam(int playerId, int team) => Client.RequestAssignTeam(playerId, team);
 
+	public void AssignFaction(int playerId, string? factionId) => Client.RequestAssignFaction(playerId, factionId);
+
 	public void AddAi(string name) => Client.RequestAddAi(name);
 
 	public void SubmitAi(long tick)

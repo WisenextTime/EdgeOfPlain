@@ -64,6 +64,16 @@ public sealed class ContentKeyTests
 		Assert.Equal("base:terrain/ground", new ContentKey("base", "terrain", "ground").ToString());
 		Assert.Equal(":terrain/ground", new ContentKey("", "terrain", "ground").ToString());
 	}
+
+	[Theory]
+	[InlineData("base:faction/nns", "base-faction-nns")]
+	[InlineData("terrain/a/b", "terrain-a-b")]
+	[InlineData("my-mod:entity/nns-baseInfantry", "my-mod-entity-nns-baseInfantry")]
+	public void LocalizationKey_FormatsFluentSafeIdentifier(string keyText, string expected)
+	{
+		var key = ContentKey.Parse(keyText);
+		Assert.Equal(expected, key.LocalizationKey);
+	}
 }
 
 public sealed class ContentStoreResolutionTests

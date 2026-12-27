@@ -500,8 +500,9 @@ public sealed class ResourceTests
 		using var stream = new MemoryStream();
 		using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
 		{
-			writer.Write((byte)1);
+			writer.Write((byte)2);
 			writer.Write(PlayerData.UnassignedTeam);
+			writer.Write(string.Empty);
 			writer.Write(2);
 			writer.Write("gold");
 			writer.Write((long)0);

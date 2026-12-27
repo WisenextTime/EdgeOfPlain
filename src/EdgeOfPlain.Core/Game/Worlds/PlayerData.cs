@@ -9,7 +9,7 @@ namespace EdgeOfPlain.Core.Game.Worlds;
 
 public sealed class PlayerData
 {
-	private const byte FormatVersion = 1;
+	private const byte FormatVersion = 2;
 
 	public const int UnassignedTeam = -2;
 	public const int NeutralTeam = -1;
@@ -26,6 +26,12 @@ public sealed class PlayerData
 			field = value;
 		}
 	} = UnassignedTeam;
+
+	public string? FactionId
+	{
+		get;
+		set => field = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+	}
 
 	public IReadOnlyDictionary<string, Fixed64> GlobalResources => _globalResources;
 
@@ -95,6 +101,7 @@ public sealed class PlayerData
 		{
 			writer.Write(FormatVersion);
 			writer.Write(Team);
+			writer.Write(FactionId ?? string.Empty);
 			writer.Write(_globalResources.Count);
 			foreach (var (tag, amount) in _globalResources)
 			{
@@ -115,7 +122,7 @@ public sealed class PlayerData
 
 	public static PlayerData Deserialize(ReadOnlySpan<byte> bytes)
 	{
-		if (bytes.Length < sizeof(byte) + sizeof(int) + sizeof(int))
+		if (bytes.Length < sizeof(byte) + sizeof(int) + sizeof(byte) + sizeof(int))
 			throw new InvalidDataException("Invalid player data length.");
 
 		using var stream = new MemoryStream([.. bytes], false);
@@ -128,7 +135,15 @@ public sealed class PlayerData
 			var team = reader.ReadInt32();
 			if (team < UnassignedTeam) throw new InvalidDataException("Invalid player team.");
 
-			var data = new PlayerData { Team = team };
+			var factionRaw = reader.ReadString();
+			if (factionRaw.Length > 0 && string.IsNullOrWhiteSpace(factionRaw))
+				throw new InvalidDataException("Invalid player faction id.");
+
+			var data = new PlayerData
+			{
+				Team = team,
+				FactionId = factionRaw.Length == 0 ? null : factionRaw,
+			};
 			var count = reader.ReadInt32();
 			var remaining = stream.Length - stream.Position;
 			if (count < 0 || count > remaining / (1 + sizeof(long)))
@@ -174,7 +189,7 @@ public sealed class PlayerData
 
 	public PlayerData Clone()
 	{
-		var clone = new PlayerData { Team = Team };
+		var clone = new PlayerData { Team = Team, FactionId = FactionId };
 		foreach (var (tag, amount) in _globalResources)
 			clone._globalResources.Add(tag, amount);
 		foreach (var (tag, limit) in _globalStorageLimits)

@@ -30,6 +30,13 @@ public abstract class ContentDef(string id) : IComparable<ContentDef>
 		? $"{sourceMod.Id}:{SchemaRegistry.DiscriminatorOf(GetType())}/{Id}"
 		: Id);
 
+	[TomlIgnore]
+	public string LocalizationKey => _boundKey is { } key
+		? key.LocalizationKey
+		: _sourceMod is { } sourceMod
+			? $"{sourceMod.Id}-{SchemaRegistry.DiscriminatorOf(GetType())}-{Id.Replace('/', '-')}"
+			: $"{SchemaRegistry.DiscriminatorOf(GetType())}-{Id.Replace('/', '-')}";
+
 	internal void BindKey(ContentKey key) => _boundKey = key;
 
 	[TomlIgnore]

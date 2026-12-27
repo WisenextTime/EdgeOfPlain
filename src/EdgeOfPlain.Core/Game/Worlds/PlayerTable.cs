@@ -55,6 +55,10 @@ public sealed class PlayerTable
 
 	public int GetTeam(int playerId) => Get(playerId)?.Team ?? PlayerData.UnassignedTeam;
 
+	public void SetFaction(int playerId, string? factionId) => GetOrCreate(playerId).FactionId = factionId;
+
+	public string? GetFaction(int playerId) => Get(playerId)?.FactionId;
+
 	public bool AreAllies(int playerA, int playerB)
 	{
 		if (playerA == playerB) return true;

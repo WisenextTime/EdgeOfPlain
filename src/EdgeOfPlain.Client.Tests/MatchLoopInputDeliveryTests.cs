@@ -9,7 +9,6 @@ using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods.Loading;
 using FixedMathSharp;
 using Xunit;

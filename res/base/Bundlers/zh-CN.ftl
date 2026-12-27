@@ -16,3 +16,7 @@ error-trigger-set-variable-undefined-variable = { $trigger } 的 setVariable 引
 error-trigger-set-variable-value-type-mismatch = { $trigger } 的 setVariable 值类型与变量 "{ $variable }" 的类型不一致。
 error-trigger-call-trigger-missing-trigger = { $trigger } 的 callTrigger 缺少 trigger。
 error-trigger-call-trigger-undefined-trigger = { $trigger } 的 callTrigger 引用了未定义触发器 "{ $target }"。
+
+#factions
+base-faction-nns-name = 北九星联盟
+faction-north-nine-star-motto = 碎星重聚 · 寒原行营
