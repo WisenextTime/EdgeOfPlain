@@ -22,7 +22,8 @@ public sealed class GameHudContext
 		UiElement hudContainer,
 		ISpriteBatch? sprites,
 		string? hudKey,
-		UiTheme? theme = null)
+		UiTheme? theme = null,
+		IReadOnlyList<UnitId>? selectedUnits = null)
 	{
 		Client = client ?? throw new ArgumentNullException(nameof(client));
 		Match = match ?? throw new ArgumentNullException(nameof(match));
@@ -32,6 +33,7 @@ public sealed class GameHudContext
 		Sprites = sprites;
 		HudKey = hudKey;
 		Theme = theme;
+		SelectedUnits = selectedUnits ?? [];
 	}
 
 	public IClientHost Client { get; }
@@ -69,6 +71,8 @@ public sealed class GameHudContext
 	public FactionDef? LocalFaction => Match.LocalFaction;
 
 	public IReadOnlyList<MatchPlayerInfo> Players => Match.Players;
+
+	public IReadOnlyList<UnitId> SelectedUnits { get; }
 
 	public void SubmitCommand<TCommand>(in TCommand command) where TCommand : struct, INetworkCommand
 		=> Match.SubmitCommand(in command);

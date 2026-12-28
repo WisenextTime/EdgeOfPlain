@@ -1,8 +1,8 @@
 # Northern Nine-Star League UI | pixel units.
-# Core buttons/panels/inputs/slots/modular faction panels: 16px nine-slice.
-# Scroll track: 4px; vertical thumb: left/right 4px, top/bottom 10px.
-# Slider track and progress: 4px. Selection frame: 10px.
-# Banner ribbon: repeating woven steppe trim (tiled, 12px horizontal caps).
+# Core buttons/panels/inputs/slots/modular faction panels: 16px tiled nine-slice (seamless 32px mid bands).
+# Scroll track: 4px tiled; vertical thumb: left/right 4px, top/bottom 10px tiled.
+# Slider track and progress: 4px tiled. Selection frame: 10px stretch.
+# Banner ribbon: repeating woven steppe trim (tiled, 12px riveted brass caps, 2x20px motif period).
 
 [[sprite]]
 id = "button"

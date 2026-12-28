@@ -76,7 +76,7 @@ public abstract class XmlGameHud : IGameHud
 		context.LoadXmlIntoHud(DocumentPath, nextBindings, theme);
 		_bindings = nextBindings;
 
-		if (context.Root.Viewport.X > 0f && context.Root.Viewport.Y > 0f)
+		if (context.Root.Viewport is { X: > 0f, Y: > 0f })
 			context.HudContainer.Layout(context.Root.Bounds);
 
 		OnHudLoaded(context, context.HudContainer);

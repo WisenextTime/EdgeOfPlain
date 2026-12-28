@@ -1,4 +1,4 @@
-# Northern Nine-Star League (北九星联盟) — "Constellation Patchwork & Modern Arctic-Steppe Command"
+# Northern Nine-Star League (北九星联盟) — "Shattered Stars, Reforged Banner"
 # Loaded automatically as "base:northNineStar" (or short name "northNineStar").
 basePath = "/assets/base/Textures/Ui/northNineStar"
 extends = "default"
@@ -68,6 +68,8 @@ accent = "#E8B454FF"
 accentSecondary = "#4FD6E8FF"
 banner = "#D95B43FF"
 caravan = "#6E8F6BFF"
+rust = "#9C4A28FF"
+patina = "#5A7D6EFF"
 warning = "#F09C38FF"
 danger = "#E05246FF"
 textPrimary = "#EFF3F8FF"
@@ -87,26 +89,26 @@ star8 = "#C8D6E8FF"
 star9 = "#B79AE6FF"
 
 [nineSlices]
-button = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-coloredButton = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-panel = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-inputBox = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-tooltip = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-scrollBox = [0, 0, 16, 32, 4.0, 4.0, 4.0, 4.0, 0]
-scrollKnob = [0, 0, 16, 32, 4.0, 10.0, 4.0, 10.0, 0]
-slider = [0, 0, 32, 10, 4.0, 4.0, 4.0, 4.0, 0]
+button = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+coloredButton = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+panel = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+inputBox = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+tooltip = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+scrollBox = [0, 0, 16, 32, 4.0, 4.0, 4.0, 4.0, 1]
+scrollKnob = [0, 0, 16, 32, 4.0, 10.0, 4.0, 10.0, 1]
+slider = [0, 0, 32, 10, 4.0, 4.0, 4.0, 4.0, 1]
 sliderKnob = [0, 0, 16, 22, 4.0, 4.0, 4.0, 4.0, 0]
-progress = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 0]
+progress = [0, 0, 32, 12, 4.0, 4.0, 4.0, 4.0, 1]
 progressFill = [0, 0, 32, 12, 2.0, 2.0, 2.0, 2.0, 1]
 selection = [0, 0, 32, 32, 10.0, 10.0, 10.0, 10.0, 0]
 
 # Custom modular panel & woven ribbon nine-slices
-panelPlain = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-panelCaravan = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-panelWarBanner = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-panelTelemetry = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-commandSlot = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
-commandSlotSelected = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 0]
+panelPlain = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+panelCaravan = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+panelWarBanner = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+panelTelemetry = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+commandSlot = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
+commandSlotSelected = [0, 0, 64, 64, 16.0, 16.0, 16.0, 16.0, 1]
 bannerRibbon = [0, 0, 64, 24, 12.0, 4.0, 12.0, 4.0, 1]
 
 [numbers]

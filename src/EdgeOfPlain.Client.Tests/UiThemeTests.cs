@@ -309,22 +309,7 @@ public sealed class UiThemeTests
 		using var catalog = new ClientAssetCatalog();
 		var themes = new UiThemeRegistry();
 
-		using var session = EngineHost.Load(new EngineHostOptions
-		{
-			BaseAssets = BaseAssets.Content,
-			AdditionalNamespaces = new Dictionary<string, IFileSystem>
-			{
-				[ClientAssets.Namespace] = ClientAssets.Resources,
-			},
-			BuiltInMods = [new BaseMod()],
-			LoadModPackages = false,
-			Language = language,
-			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
-			{
-				TextureLoader.Register(pipeline, files, assets, catalog);
-				ThemeLoader.Register(pipeline, themes, assets);
-			},
-		});
+		using var session = LoadBaseExampleSession(catalog, themes, language);
 
 		themes.ResolveInheritance();
 
@@ -342,8 +327,15 @@ public sealed class UiThemeTests
 			Assert.True(catalog.TryGet<TextureData>(path, out _), $"Sprite '{path}' was not registered by TextureLoader.");
 		}
 
-		// Verify custom modular panels, tiled ribbon, semantic colors, and all 9 clan star colors.
+		// Verify custom modular panels, tiled weathered nine-slices, semantic colors, and all 9 clan star colors.
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("panel")?.Mode);
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("button")?.Mode);
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("panelCaravan")?.Mode);
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("panelWarBanner")?.Mode);
+		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("panelTelemetry")?.Mode);
 		Assert.Equal(NineSliceMode.Tile, theme.GetNineSlice("bannerRibbon")?.Mode);
+		Assert.True(theme.TryGetColor("rust", out _), "Missing weathering color 'rust'.");
+		Assert.True(theme.TryGetColor("patina", out _), "Missing weathering color 'patina'.");
 		for (var i = 1; i <= 9; i++)
 			Assert.True(theme.TryGetColor($"star{i}", out _), $"Missing clan color 'star{i}'.");
 		Assert.Equal(9f, theme.GetNumber("starCount"));
@@ -366,7 +358,10 @@ public sealed class UiThemeTests
 		Assert.Equal(expectedMotto, root.Find<Label>("motto")!.Text);
 	}
 
-	private static EngineSession LoadBaseExampleSession(ClientAssetCatalog catalog, UiThemeRegistry themes)
+	private static EngineSession LoadBaseExampleSession(
+		ClientAssetCatalog catalog,
+		UiThemeRegistry themes,
+		string? language = null)
 		=> EngineHost.Load(new EngineHostOptions
 		{
 			BaseAssets = BaseAssets.Content,
@@ -376,6 +371,7 @@ public sealed class UiThemeTests
 			},
 			BuiltInMods = [new BaseMod()],
 			LoadModPackages = false,
+			Language = language,
 			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
 			{
 				TextureLoader.Register(pipeline, files, assets, catalog);

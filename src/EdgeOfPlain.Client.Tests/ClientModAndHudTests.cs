@@ -445,18 +445,18 @@ public sealed class ClientModAndHudTests : IDisposable
 		_client.AttachSession(session);
 
 		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
-		Assert.True(SpinWait.SpinUntil(() =>
+		Assert.True(WaitUntil(match, static m =>
 		{
-			match.Poll();
-			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+			m.Poll();
+			return m.Client.PlayerId is not null && m.Client.Room.Players.Count == 1;
 		}, TimeSpan.FromSeconds(5)));
 
 		var playerId = match.Client.PlayerId!.Value;
 		match.AssignFaction(playerId, "testfac:faction/themed");
-		Assert.True(SpinWait.SpinUntil(() =>
+		Assert.True(WaitUntil((match, playerId), static s =>
 		{
-			match.Poll();
-			return match.Client.Room.Find(playerId)?.FactionId == "testfac:faction/themed";
+			s.match.Poll();
+			return s.match.Client.Room.Find(s.playerId)?.FactionId == "testfac:faction/themed";
 		}, TimeSpan.FromSeconds(5)));
 
 		var scene = new GameScene(_client, match);
@@ -497,10 +497,10 @@ public sealed class ClientModAndHudTests : IDisposable
 		_client.AttachSession(session);
 
 		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
-		Assert.True(SpinWait.SpinUntil(() =>
+		Assert.True(WaitUntil(match, static m =>
 		{
-			match.Poll();
-			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+			m.Poll();
+			return m.Client.PlayerId is not null && m.Client.Room.Players.Count == 1;
 		}, TimeSpan.FromSeconds(5)));
 
 		var playerId = match.Client.PlayerId!.Value;
@@ -515,10 +515,10 @@ public sealed class ClientModAndHudTests : IDisposable
 		Assert.Null(scene.LocalPlayer);
 		Assert.Equal("base:faction/nns", scene.LocalFaction?.FullId);
 
-		Assert.True(SpinWait.SpinUntil(() =>
+		Assert.True(WaitUntil((match, scene), static s =>
 		{
-			scene.Update(new LogicTime(0, GameLoop.DefaultFixedStep, Fixed64.Zero), new TestInputState());
-			return match.IsStarted && match.Core is not null && scene.LocalPlayer is not null;
+			s.scene.Update(new LogicTime(0, GameLoop.DefaultFixedStep, Fixed64.Zero), new TestInputState());
+			return s.match.IsStarted && s.match.Core is not null && s.scene.LocalPlayer is not null;
 		}, TimeSpan.FromSeconds(5)));
 
 		Assert.NotNull(scene.LocalPlayer);
@@ -595,17 +595,17 @@ public sealed class ClientModAndHudTests : IDisposable
 		_client.AttachSession(session);
 
 		using var match = MatchSession.Host(session.Content, "Tester", port: 0, local: true);
-		SpinWait.SpinUntil(() =>
+		WaitUntil(match, static m =>
 		{
-			match.Poll();
-			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
+			m.Poll();
+			return m.Client.PlayerId is not null && m.Client.Room.Players.Count == 1;
 		}, TimeSpan.FromSeconds(5));
 
 		match.AssignFaction(match.Client.PlayerId!.Value, "xmlmod:faction/xmlOnly");
-		SpinWait.SpinUntil(() =>
+		WaitUntil(match, static m =>
 		{
-			match.Poll();
-			return match.Client.Room.Find(match.Client.PlayerId!.Value)?.FactionId == "xmlmod:faction/xmlOnly";
+			m.Poll();
+			return m.Client.Room.Find(m.Client.PlayerId!.Value)?.FactionId == "xmlmod:faction/xmlOnly";
 		}, TimeSpan.FromSeconds(5));
 
 		var scene = new GameScene(_client, match);
@@ -624,7 +624,7 @@ public sealed class ClientModAndHudTests : IDisposable
 	[Fact]
 	public void SkirmishRoomFactionDropdownListsFactionsAndUpdatesRoomPlayer()
 	{
-		var secondFaction = new FactionDef("southernStar") { };
+		var secondFaction = new FactionDef("southernStar");
 
 		using var session = EngineHost.Load(new EngineHostOptions
 		{
@@ -824,6 +824,9 @@ public sealed class ClientModAndHudTests : IDisposable
 		type.CreateType();
 		builder.Save(path);
 	}
+
+	private static bool WaitUntil<TState>(TState state, Func<TState, bool> condition, TimeSpan timeout)
+		=> SpinWait.SpinUntil(() => condition(state), timeout);
 
 	private static void WriteZipEntry(ZipArchive archive, string name, byte[] bytes)
 	{

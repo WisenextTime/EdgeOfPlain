@@ -106,12 +106,15 @@ internal sealed class NetworkTestSession : IDisposable
 	}
 
 	public static void PumpUntil(Func<bool> done, params INetNode[] nodes)
+		=> PumpUntil(done, static fn => fn(), nodes);
+
+	public static void PumpUntil<TState>(TState state, Func<TState, bool> done, params INetNode[] nodes)
 	{
 		var watch = Stopwatch.StartNew();
 		while (watch.Elapsed < TimeSpan.FromSeconds(10))
 		{
 			foreach (var node in nodes) node.PollEvents();
-			if (done()) return;
+			if (done(state)) return;
 			Thread.Sleep(1);
 		}
 		Assert.Fail("Timed out waiting for the network state.");

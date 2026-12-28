@@ -1,4 +1,5 @@
 using System;
+using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
@@ -16,6 +17,7 @@ namespace EdgeOfPlain.Client;
 
 public sealed class ClientContext : IClientHost, IDisposable
 {
+	private readonly IDisposable _defaultBindingsSubscription;
 	private IDisposable? _logScope;
 	private bool _disposed;
 
@@ -29,7 +31,9 @@ public sealed class ClientContext : IClientHost, IDisposable
 		ClientAssetCatalog? assets = null,
 		UiThemeRegistry? themes = null,
 		ShaderLoader? shaders = null,
-		GameHudRegistry? huds = null)
+		GameHudRegistry? huds = null,
+		ActionCommandRegistry? actions = null,
+		KeyBindingRegistry? keyBindings = null)
 	{
 		Window = window ?? throw new ArgumentNullException(nameof(window));
 		Fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
@@ -42,6 +46,9 @@ public sealed class ClientContext : IClientHost, IDisposable
 		Themes = themes ?? new UiThemeRegistry();
 		Shaders = shaders ?? new ShaderLoader();
 		Huds = huds ?? new GameHudRegistry();
+		Actions = actions ?? new ActionCommandRegistry();
+		KeyBindings = keyBindings ?? new KeyBindingRegistry();
+		_defaultBindingsSubscription = KeyBindings.AttachDefaultsSource(Actions);
 		UiXml = new UiXmlLoader(
 			Themes,
 			() => Session?.Assets,
@@ -70,6 +77,10 @@ public sealed class ClientContext : IClientHost, IDisposable
 	public ShaderLoader Shaders { get; }
 
 	public GameHudRegistry Huds { get; }
+
+	public ActionCommandRegistry Actions { get; }
+
+	public KeyBindingRegistry KeyBindings { get; }
 
 	public UiXmlLoader UiXml { get; }
 
@@ -106,6 +117,7 @@ public sealed class ClientContext : IClientHost, IDisposable
 	{
 		if (_disposed) return;
 		_disposed = true;
+		_defaultBindingsSubscription.Dispose();
 		ClientMods?.Dispose();
 		ClientMods = null;
 		_logScope?.Dispose();

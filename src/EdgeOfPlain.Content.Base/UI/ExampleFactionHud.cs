@@ -10,9 +10,8 @@ public sealed class ExampleFactionHud : XmlGameHud
 {
 	private Label? _tickLabel;
 	private Label? _actionCountLabel;
-	private int _actionCount;
 
-	public int ActionCount => _actionCount;
+	public int ActionCount { get; private set; }
 
 	protected override string DocumentPath => "/assets/base/UI/exampleHud.ui.xml";
 
@@ -38,14 +37,14 @@ public sealed class ExampleFactionHud : XmlGameHud
 
 	private void OnExampleAction()
 	{
-		_actionCount++;
+		ActionCount++;
 		RefreshActionCount();
 	}
 
 	private void RefreshActionCount()
 	{
 		if (_actionCountLabel is not null)
-			_actionCountLabel.Text = _actionCount.ToString();
+			_actionCountLabel.Text = ActionCount.ToString();
 	}
 
 	private void RefreshTick(GameHudContext context)

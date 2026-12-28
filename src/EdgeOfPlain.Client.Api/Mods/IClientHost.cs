@@ -1,3 +1,4 @@
+using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Hud;
 using EdgeOfPlain.Client.UI.Markup;
@@ -18,6 +19,8 @@ public interface IClientHost
 	UiThemeRegistry Themes { get; }
 
 	GameHudRegistry Huds { get; }
+
+	ActionCommandRegistry Actions { get; }
 
 	UiXmlLoader UiXml { get; }
 

@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.UI.Hud;
 using EdgeOfPlain.Client.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;
+using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Game;
+using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Mods.Loading;
 
 namespace EdgeOfPlain.Client.Mods;
@@ -39,6 +42,8 @@ public sealed class ClientModContext : IDisposable
 	public UiXmlLoader UiXml => Client.UiXml;
 
 	public GameHudRegistry Huds => Client.Huds;
+
+	public ActionCommandRegistry Actions => Client.Actions;
 
 	public EventBus Events => Client.Events;
 
@@ -136,6 +141,88 @@ public sealed class ClientModContext : IDisposable
 		});
 	}
 
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		TryCreateActionCommand<TCommand> factory,
+		InputTrigger trigger = InputTrigger.Pressed,
+		InputChord? defaultBinding = null)
+		where TCommand : struct, INetworkCommand
+	{
+		ArgumentNullException.ThrowIfNull(factory);
+		RegisterActionHandler(actionId, ActionCommandRegistry.WrapTryCommand(factory), trigger, defaultBinding);
+	}
+
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		TryCreateActionCommand<TCommand> factory,
+		Key defaultKey,
+		KeyModifiers defaultModifiers = KeyModifiers.None,
+		InputTrigger trigger = InputTrigger.Pressed)
+		where TCommand : struct, INetworkCommand
+		=> RegisterActionCommand(actionId, factory, trigger, InputChord.FromKey(defaultKey, defaultModifiers));
+
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		Func<GameActionContext, TCommand> factory,
+		InputTrigger trigger = InputTrigger.Pressed,
+		InputChord? defaultBinding = null)
+		where TCommand : struct, INetworkCommand
+	{
+		ArgumentNullException.ThrowIfNull(factory);
+		RegisterActionHandler(actionId, ActionCommandRegistry.WrapCommand(factory), trigger, defaultBinding);
+	}
+
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		Func<GameActionContext, TCommand> factory,
+		Key defaultKey,
+		KeyModifiers defaultModifiers = KeyModifiers.None,
+		InputTrigger trigger = InputTrigger.Pressed)
+		where TCommand : struct, INetworkCommand
+		=> RegisterActionCommand(actionId, factory, trigger, InputChord.FromKey(defaultKey, defaultModifiers));
+
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		Func<GameActionContext, TCommand?> factory,
+		InputTrigger trigger = InputTrigger.Pressed,
+		InputChord? defaultBinding = null)
+		where TCommand : struct, INetworkCommand
+	{
+		ArgumentNullException.ThrowIfNull(factory);
+		RegisterActionHandler(actionId, ActionCommandRegistry.WrapNullableCommand(factory), trigger, defaultBinding);
+	}
+
+	public void RegisterActionCommand<TCommand>(
+		string actionId,
+		Func<GameActionContext, TCommand?> factory,
+		Key defaultKey,
+		KeyModifiers defaultModifiers = KeyModifiers.None,
+		InputTrigger trigger = InputTrigger.Pressed)
+		where TCommand : struct, INetworkCommand
+		=> RegisterActionCommand(actionId, factory, trigger, InputChord.FromKey(defaultKey, defaultModifiers));
+
+	public void RegisterActionHandler(
+		string actionId,
+		Func<GameActionContext, bool> handler,
+		InputTrigger trigger = InputTrigger.Pressed,
+		InputChord? defaultBinding = null)
+	{
+		ThrowIfDisposed();
+		ArgumentException.ThrowIfNullOrWhiteSpace(actionId);
+		ArgumentNullException.ThrowIfNull(handler);
+
+		var resolvedId = Qualify(actionId, allowDefault: false);
+		_rollbacks.Add(Actions.BindHandlerWithRollback(resolvedId, handler, trigger, defaultBinding));
+	}
+
+	public void RegisterActionHandler(
+		string actionId,
+		Func<GameActionContext, bool> handler,
+		Key defaultKey,
+		KeyModifiers defaultModifiers = KeyModifiers.None,
+		InputTrigger trigger = InputTrigger.Pressed)
+		=> RegisterActionHandler(actionId, handler, trigger, InputChord.FromKey(defaultKey, defaultModifiers));
+
 	internal void Rollback()
 	{
 		if (_rolledBack) return;
@@ -155,7 +242,7 @@ public sealed class ClientModContext : IDisposable
 
 	private string Qualify(string key, bool allowDefault)
 	{
-		if (key.Contains(':') || (allowDefault && key.Equals(GameHudRegistry.DefaultKey, StringComparison.OrdinalIgnoreCase)))
+		if (key.Contains(':') || allowDefault && key.Equals(GameHudRegistry.DefaultKey, StringComparison.OrdinalIgnoreCase))
 			return key;
 
 		return $"{SourceMod.ModInfo.Id}:{key}";
