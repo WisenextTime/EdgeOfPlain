@@ -8,36 +8,33 @@
 
 ## 1. 全景
 
-Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素风即时战略游戏。代码把三件事尽量分开：
+Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素风即时战略游戏。代码把以下职责尽量分开：
 
 - **机制**放在 `EdgeOfPlain.Core`：内容模型、ECS、命令、触发器和快照等。
 - **默认玩法规则**放在 `EdgeOfPlain.Content.Base`，它本身就是一个内置模组。
-- **平台与表现**桌面端的客户端放在 `EdgeOfPlain.Client`：SFML 窗口、渲染、UI、场景和对局编排。移动端仍在计划内，但SFML3并不支持移动端，未来我可能使用其他框架去兼容。
+- **客户端 API** 放在 `EdgeOfPlain.Client.Api`：客户端 mod 契约（`ClientMod`、`ClientModContext`、`IClientHost`）、UI/HUD/主题/XML 标记与富文本 API。该程序集不依赖 SFML、Net 或 Content.Base，只依赖 Core。
+- **平台与表现**桌面端的客户端放在 `EdgeOfPlain.Client`：SFML 窗口、渲染、场景、客户端 mod 宿主和对局编排。移动端仍在计划内，但SFML3并不支持移动端，未来我可能使用其他框架去兼容。
 
-程序集引用关系如下，箭头表示“引用”：
+程序集引用关系如下，箭头表示直接引用：
 
 ```text
-                 EdgeOfPlain.Client
-          SFML / 场景 / 渲染 / UI / 客户端对局编排
-                 │          │          │
-                 ▼          ▼          ▼
-  EdgeOfPlain.Content.Base  EdgeOfPlain.Net
-       默认内容模组         协议 / 传输 / 同步
-                 │          │
-                 └────┬─────┘
-                      ▼
-               EdgeOfPlain.Core
-     基础框架 + 游戏内核 + 内容与模组加载
+EdgeOfPlain.Client ──► EdgeOfPlain.Client.Api, EdgeOfPlain.Content.Base, EdgeOfPlain.Net, EdgeOfPlain.Core
+EdgeOfPlain.Content.Base ──► EdgeOfPlain.Client.Api, EdgeOfPlain.Core
+EdgeOfPlain.Client.Api ──► EdgeOfPlain.Core
+EdgeOfPlain.Net ──► EdgeOfPlain.Core
 
-  tools/mapEditor（Avalonia）──► Content.Base、Core
+tools/mapEditor ──► EdgeOfPlain.Content.Base, EdgeOfPlain.Core
 ```
+
+`Client.Api` 是客户端 mod 和 UI/HUD 的公共契约；`Content.Base` 引用它，是因为同一个模组程序集可以同时提供玩法逻辑和客户端扩展。
 
 | 项目 | 主要职责 | 关键约束 |
 | --- | --- | --- |
 | `EdgeOfPlain.Core` | 定义与内容注册表、ECS 蓝图、模拟内核、固定点数学、快照、触发器、资源/模组加载、图形与输入抽象 | 不引用 SFML、Avalonia 或 LiteNetLib；测试可以直接引用 |
-| `EdgeOfPlain.Content.Base` | 默认地形、单位、建筑、炮塔、移动与死亡规则，以及内容 TOML 和基础资源 | 通过模组扩展点接入 Core，是内置的“第一方模组” |
+| `EdgeOfPlain.Content.Base` | 默认地形、单位、建筑、炮塔、移动与死亡规则、示例 HUD，以及内容 TOML 和基础资源 | 通过模组扩展点接入 Core，是内置的“第一方模组”；同一个模组程序集可以同时包含 `Mod` 与 `ClientMod`，因此也引用 `Client.Api` |
 | `EdgeOfPlain.Net` | LiteNetLib 之上的房间、回合帧协议、客户端/服务端节点、快照传输与重同步 | 依赖 Core 的 `GameCore`、`GameContent` 和命令模型，不依赖 Client |
-| `EdgeOfPlain.Client` | 程序组合根、SFML 实现、地图渲染管线、UI 树与 XML 标记、`MatchSession` / `MatchLoop` | 拥有窗口、线程和客户端资源的生命周期 |
+| `EdgeOfPlain.Client.Api` | 客户端 mod 契约与 UI/HUD API：`ClientMod`、`ClientModContext`、`IClientHost`、UI 树与控件、主题、XML 标记、HUD 与富文本 | 不依赖 SFML、Net 或 Content.Base，只依赖 Core；程序集名是 `Client.Api`，类型命名空间仍是 `EdgeOfPlain.Client.*` |
+| `EdgeOfPlain.Client` | 程序组合根、SFML 实现、地图渲染管线、场景、客户端 mod 宿主（`ClientModHost`）、`MatchSession` / `MatchLoop` | 拥有窗口、线程和客户端资源的生命周期 |
 | `tools/mapEditor` | 地图与触发器编辑器，使用 Avalonia 和 MVVM | 复用 Core、Content.Base，不依赖客户端渲染 |
 | 测试工程 | 分 Core/Base/Net、Client、MapEditor 三组；客户端测试使用假窗口和假渲染目标 | 让不依赖显卡的逻辑可单独验证，注意，Client测试仍然需要设备拥有图形功能，但不依赖具体的图形设备，即使使用了一个虚拟的图形设备，也应当通过Client测试|
 
@@ -49,8 +46,9 @@ Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素�
 
 | 对象 | 范围 | 持有内容 | 释放方式 |
 | --- | --- | --- | --- |
-| `ClientContext` | 整个客户端进程 | 窗口、字体、UI 表面、相机状态、客户端资产缓存、主题、着色器加载器 | `Program` 最外层释放 |
+| `ClientContext` | 整个客户端进程 | 窗口、字体、UI 表面、相机状态、客户端资产缓存、主题、着色器加载器、客户端 mod 会话、HUD 注册表 | `Program` 最外层释放 |
 | `EngineSession` | 一次引擎装载 | 挂载文件系统、`GameContent`、内容资源、已加载模组和程序集上下文 | `ClientContext.AttachSession` 会释放被替换的旧会话；客户端退出时释放当前会话 |
+| `ClientModSession` | 一次客户端扩展装载 | 已初始化的客户端 mod、客户端注册上下文、客户端程序集上下文 | 由 `ClientContext` 释放；失败时回滚注册并卸载客户端程序集上下文 |
 | `MatchSession` | 一局对局 | `ClientNetNode`、房主可选的 `ServerNetNode`、地图缓存、`GameCore` 和本地 `GameMap` | 由 `GameScene` 拥有并在退出时释放 |
 | `GameCore` | 一局的模拟状态 | 玩家、全局资源、命令队列、若干 `GameWorld` | 通常随 `MatchSession` 释放 |
 | `GameWorld` | 一个地图世界的模拟状态 | Arch `World`、`GameMap`、tick、单位注册表、寻路、触发器、世界级命令队列、资源与服务 | 由 `GameCore` 管理 |
@@ -59,7 +57,7 @@ Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素�
 
 ### 启动顺序
 
-`Program.Main` 先创建窗口、事件泵、输入、字体、UI 表面和 `ClientContext`，再进入显示加载进度的 `LoadingScene`。装载工作在后台任务中调用 `EngineHost.Load`，完成后把 `EngineSession` 交给 `ClientContext`，随后进入主菜单。
+`Program.Main` 先创建窗口、事件泵、输入、字体、UI 表面和 `ClientContext`，再进入显示加载进度的 `LoadingScene`。装载工作在后台任务中调用 `EngineHost.Load`；引擎装载完成后，流程会调用 `ClientModHost.Load` 装载内置和随包附带的客户端 mod，再把 `EngineSession` 与 `ClientModSession` 一起交给 `ClientContext`，随后进入主菜单。
 
 `EngineHost.Load` 是内容和模组的装配入口，主要阶段如下：
 
@@ -115,6 +113,7 @@ Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素�
 | 可存档、需同步的状态 | `IWorldSnapshotParticipant`，以及组件的快照编解码登记 | 未登记的状态不会自动出现在快照里 |
 | 运行期数据和资源加载 | `ModResourcePipeline.TryRegister`；`AssetReader` 操作符 | 数据进入 `ContentStore`，客户端资源进入 `ClientAssetStore` |
 | 服务对象 | `GameWorld.RegisterService<T>` / `GetService<T>`；`GameContent` 扩展对象 | 方便系统间共享会话级或世界级对象 |
+| 客户端扩展（主题、控件、HUD 等） | `ClientMod` + `ClientModContext`（`EdgeOfPlain.Client.Api`），由 `ClientModHost` 装载 | 同一个玩法模组程序集可以同时包含 `Mod` 与 `ClientMod`；也可在包内 `Client/*.dll` 提供纯客户端程序集；客户端扩展不参与 `ModChecksum` |
 
 模组加载顺序先放置 `PrimaryModId` 指定的模组（默认 `base`），其余按依赖和模组 ID 稳定排序。依赖中的 ID 必须存在，提供者版本不能低于声明版本；缺依赖或循环依赖会报错。加载失败的诊断会区分发现、初始化和提交等阶段，非严格模式可把部分资源错误收集为 `ModLoadIssue`。
 
@@ -205,9 +204,15 @@ GameWorld.Step(delta)
 
 客户端资源有两次转换：Core 的 `AssetReader` 从虚拟文件系统读出字节或中间资源；`ClientAssetCatalog` 按 `UPath` 懒加载并缓存 GPU 资源或客户端对象，并在释放时统一清理可释放项。`TextureLoader`、`ShaderLoader` 等把客户端资源目录注册到 `ModResourcePipeline`，所以模组只要遵循资源命名空间，就能参与同一条加载管线，而不必直接依赖客户端的具体实现。
 
-UI 是客户端的独立层。`UiScene` 提供 `UiRoot`、布局、控件、主题和输入分发；界面可以用代码在 `BuildUi` 中构建，也可以通过 `UiDocumentPath` 指向 XML 文档。`UiXmlLoader` 使用当前会话的本地化、图标和主题创建控件，`UiBindings` 按名称绑定点击处理，未处理的输入可交给场景。`UiDevHotReloader` 在开发时监听文档文件并重建 UI；它只重载界面文档，不重载玩法内容或模组代码。
+UI 的公共层位于 `EdgeOfPlain.Client.Api`：`UiRoot`、`UiElement`、布局、控件、主题与主题注册表、XML 标记加载/绑定、HUD 与富文本 API 都在这里，不依赖 SFML。`UiScene` 位于 `EdgeOfPlain.Client`，负责场景集成、输入分发和 SFML 表面；界面可以用代码在 `BuildUi` 中构建，也可以通过 `UiDocumentPath` 指向 XML 文档。`UiXmlLoader` 使用当前会话的本地化、图标和主题创建控件，`UiBindings` 按名称绑定点击处理，未处理的输入可交给场景。`UiDevHotReloader` 在开发时监听文档文件并重建 UI；它只重载界面文档，不重载玩法内容或模组代码。
 
-### 5.4 表现层与模拟层的边界
+### 5.4 客户端 mod 与 HUD
+
+`EdgeOfPlain.Client.Api` 还定义客户端扩展入口：`ClientMod`（`InitClient(ClientModContext)` / `Dispose`）和 `ClientModContext`。`Program` 在 `EngineHost.Load` 后调用 `ClientModHost.Load`：先初始化宿主传入的内置客户端 mod，再扫描已加载玩法模组程序集中的 `ClientMod` 类型，最后读取模组包内可选的 `Client/*.dll` 客户端程序集。因此模组不需要拆成服务端和客户端两个项目：同一个程序集可以同时提供 `Mod` 与 `ClientMod`，`Client/*.dll` 只是可选的客户端专用补充。客户端 mod 装载失败时会回滚已经登记的客户端内容并清理客户端程序集上下文；它们不参与 `ModChecksum`，不能作为模拟规则一致性的依据。
+
+`ClientModContext` 可以注册 XML 控件工厂、属性绑定器和值转换器、主题、HUD 工厂、HUD 覆盖层，以及活动 HUD 键解析器；这些注册在失败或释放时回滚。`GameHudRegistry` 按模组限定的键管理 HUD，并允许按显式键、活动解析器、本地阵营定义选择界面，最后回退到默认 HUD。`GameHudContext` / `IMatchSessionView` 提供 HUD 所需的会话、对局、世界、本地玩家、队伍、阵营和玩家列表，并暴露 `SubmitCommand` 作为玩家意图入口。`XmlGameHud` 负责加载 XML、应用主题、驱动更新和开发期文档热重载。`Content.Base` 中的 `BaseClientMod` 注册 `base:example` 示例 HUD，正是同一个 base 模组程序集同时包含玩法与客户端内容的例子。
+
+### 5.5 表现层与模拟层的边界
 
 渲染、场景表现和 UI 可以读取会话、对局或世界状态，但状态改变必须走对应所有者的入口：玩家意图变为命令，模拟规则由系统、触发器或命令 Applier 执行，表现层不直接改写 ECS 或资源。UI 的快与慢、帧率高低和相机运动都不应成为规则输入。
 
@@ -252,7 +257,7 @@ UI 是客户端的独立层。`UiScene` 提供 `UiRoot`、布局、控件、主�
 
 ### 7.1 值得保持的设计
 
-**依赖方向和组合方式清楚。** Core 不依赖具体图形库、网络库或编辑器；Base 通过与其他模组相同的 `Mod` / `ModContext` 接口提供默认规则；Client 才是把窗口、渲染、网络和内容拼起来的地方。编辑器能只引用 Core 和 Base 工作，正是这条边界的直接收益。平台扩展应当替换平台适配器，而不是把具体窗口、图形或传输 API 带进模拟内核。
+**依赖方向和组合方式清楚。** Core 不依赖具体图形库、网络库或编辑器；Base 通过与其他模组相同的 `Mod` / `ModContext` 接口提供默认规则，并可在同一个程序集内同时提供客户端扩展；`Client.Api` 承载客户端 mod 与 UI/HUD 契约且不依赖 SFML；Client 才是把窗口、渲染、网络、内容和客户端 mod 拼起来的地方。编辑器能只引用 Core 和 Base 工作，正是这条边界的直接收益。平台扩展应当替换平台适配器，而不是把具体窗口、图形或传输 API 带进模拟内核。
 
 **可变状态的生命周期是显式的。** 会话、对局和世界各有所有者，装载和失败路径有清理，`GameScene` 也不把对局塞给全局静态对象。内容在启动后封存，命令和资源通过延后结算改变状态，快照先构造再替换，这些都是比“到处可改的全局管理器”更可靠的选择。新增服务或缓存时，首先应能回答它属于哪一层、由谁释放、是否能被快照覆盖。
 
@@ -288,16 +293,17 @@ UI 是客户端的独立层。`UiScene` 提供 `UiRoot`、布局、控件、主�
 | 持续规则 | `IFrameSystem`、`IQueueSystem` 或触发器 | 遵守 4.2 的顺序；区分“每 tick 处理”和“收到意图后改变状态”；跨世界状态不要默认属于单个世界 |
 | 新的持久模拟状态 | 组件编解码或 `IWorldSnapshotParticipant` | 捕获/恢复/摘要测试；确保数据在封存前登记 |
 | 新的网络消息或规则 | 现有 `TurnProtocol` / 节点只在协议本身要变时修改；玩法输入优先走命令 | 版本与兼容策略，边界校验、超时与重同步测试；不要把一致性校验当作权限或反作弊 |
-| 新界面 | Client 的 `UI`、`Scenes`、必要时 `UiScene` 和 `UiBindings` | 界面只读会话/对局状态并发起意图，不直接成为模拟状态的拥有者 |
+| 新界面（HUD、控件、主题等） | 公共契约和控件放在 `Client.Api` 的 `UI` / `Markup` / `Hud`；SFML 表面、场景集成和宿主在 `Client`；客户端扩展入口是 `ClientMod` | 界面只读会话/对局状态并发起意图，不直接成为模拟状态的拥有者；通过 `ClientModContext` 注册 |
 | 新渲染表现 | Client 的 `Rendering` / `Resource`；通用接口才放 Core `Framework.Graphics` | 不把 SFML 类型带进 Core；处理资源释放和相机/时间语义 |
 | 新地图编辑能力 | `tools/mapEditor`，共享的数据结构放在 Core | 保持其产物仍是 `Map` 数据，不让编辑器成为运行时依赖 |
 
 ### 建议的源码阅读顺序
 
 1. `src/EdgeOfPlain.Client/Program.cs`、`ClientContext.cs`：先弄清进程里有哪些长期对象，以及如何装载会话。
-2. `src/EdgeOfPlain.Core/Mods/Loading/EngineHost.cs`、`Mods/ModContext.cs`、`Mods/ModResourceLoader.cs`：看内容如何从包变成已封存的 `GameContent`。
-3. `src/EdgeOfPlain.Core/Game/GameContent.cs`、`Definitions/ContentDef.cs`、`Game/Blueprints/BlueprintManager.cs`：看数据如何成为实体。
-4. `src/EdgeOfPlain.Core/Game/Worlds/GameCore.cs`、`GameWorld.cs`、`Game/Commands/`、`Game/Snapshots/GameSnapshot.cs`：看一局的状态归谁、如何推进、如何保存和验证。
-5. `src/EdgeOfPlain.Net/TurnProtocol.cs`、`Client/ClientNetNode.cs`、`Client/ClientSyncController.cs`、`Server/ServerNetNode.cs`：看帧从哪里来、何时能步进、失配后如何恢复。
-6. `src/EdgeOfPlain.Client/Net/MatchSession.cs`、`MatchLoop.cs`、`Scenes/GameScene.cs`、`Rendering/MapRenderPipeline.cs`：最后看客户端如何把会话、输入、模拟和画面接起来。
-7. `src/EdgeOfPlain.Content.Base/BaseMod.cs`：把它当作“怎样正确写一个模组”的实例来读。
+2. `src/EdgeOfPlain.Client.Api/Mods/ClientMod.cs`、`Mods/ClientModContext.cs`、`UI/`：看客户端 mod、UI/HUD 扩展契约和客户端 API 边界。
+3. `src/EdgeOfPlain.Core/Mods/Loading/EngineHost.cs`、`Mods/ModContext.cs`、`Mods/ModResourceLoader.cs`：看内容如何从包变成已封存的 `GameContent`。
+4. `src/EdgeOfPlain.Core/Game/GameContent.cs`、`Definitions/ContentDef.cs`、`Game/Blueprints/BlueprintManager.cs`：看数据如何成为实体。
+5. `src/EdgeOfPlain.Core/Game/Worlds/GameCore.cs`、`GameWorld.cs`、`Game/Commands/`、`Game/Snapshots/GameSnapshot.cs`：看一局的状态归谁、如何推进、如何保存和验证。
+6. `src/EdgeOfPlain.Net/TurnProtocol.cs`、`Client/ClientNetNode.cs`、`Client/ClientSyncController.cs`、`Server/ServerNetNode.cs`：看帧从哪里来、何时能步进、失配后如何恢复。
+7. `src/EdgeOfPlain.Client/Net/MatchSession.cs`、`MatchLoop.cs`、`Scenes/GameScene.cs`、`Rendering/MapRenderPipeline.cs`：最后看客户端如何把会话、输入、模拟和画面接起来。
+8. `src/EdgeOfPlain.Content.Base/BaseMod.cs`：把它当作“怎样正确写一个模组”的实例来读。
