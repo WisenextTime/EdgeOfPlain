@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using EdgeOfPlain.Core.Definitions;
 
-namespace EdgeOfPlain.Client.UI.Hud;
+namespace EdgeOfPlain.Client.Api.UI.Hud;
 
 public sealed class GameHudRegistry
 {

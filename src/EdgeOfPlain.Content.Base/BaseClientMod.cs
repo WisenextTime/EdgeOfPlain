@@ -1,5 +1,5 @@
 using System;
-using EdgeOfPlain.Client.Mods;
+using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Content.Base.UI;
 using EdgeOfPlain.Core.Mods;
 

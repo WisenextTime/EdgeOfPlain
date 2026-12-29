@@ -1,12 +1,15 @@
 using System;
+using EdgeOfPlain.Client.Api.Input;
 using EdgeOfPlain.Client.Input;
+using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Shaders;
+using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Hud;
-using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Client.Api.UI.Hud;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Localization;

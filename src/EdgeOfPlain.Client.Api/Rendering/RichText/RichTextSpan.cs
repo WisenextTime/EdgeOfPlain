@@ -1,6 +1,6 @@
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.Rendering.RichText;
+namespace EdgeOfPlain.Client.Api.Rendering.RichText;
 
 public enum RichTextSpanKind
 {

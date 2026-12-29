@@ -1,15 +1,15 @@
 using System;
-using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.UI.Layouts;
-using EdgeOfPlain.Client.UI.Widgets;
-using EdgeOfPlain.Client.UI.Widgets.Buttons;
+using EdgeOfPlain.Client.Api.Rendering;
+using EdgeOfPlain.Client.Api.UI.Layouts;
+using EdgeOfPlain.Client.Api.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Logging;
 using Microsoft.Extensions.Logging;
 using EdgeOfPlain.Core.Framework.Localization;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Markup;
+namespace EdgeOfPlain.Client.Api.UI.Markup;
 
 public readonly struct UiXmlContext(
 	UiTheme? theme,

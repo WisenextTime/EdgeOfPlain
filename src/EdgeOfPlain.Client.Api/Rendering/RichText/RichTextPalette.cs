@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.Rendering.RichText;
+namespace EdgeOfPlain.Client.Api.Rendering.RichText;
 
 public static class RichTextPalette
 {

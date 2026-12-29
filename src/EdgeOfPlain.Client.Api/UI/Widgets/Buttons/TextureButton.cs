@@ -1,7 +1,7 @@
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
+namespace EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 
 public sealed class TextureButton() : UiButtonBase
 {

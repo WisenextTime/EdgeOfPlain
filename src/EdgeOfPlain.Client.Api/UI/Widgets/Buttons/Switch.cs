@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
+namespace EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 
 public sealed class Switch : UiToggleBase
 {

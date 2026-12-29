@@ -1,10 +1,12 @@
 using System;
 using System.Numerics;
+using EdgeOfPlain.Client.Api.Rendering;
 using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Client.Resource;
+using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Xunit;
 

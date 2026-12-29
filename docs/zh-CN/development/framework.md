@@ -12,7 +12,7 @@ Edge of Plain 是一个用 C# / .NET 编写、支持原生 .NET 模组的像素�
 
 - **机制**放在 `EdgeOfPlain.Core`：内容模型、ECS、命令、触发器和快照等。
 - **默认玩法规则**放在 `EdgeOfPlain.Content.Base`，它本身就是一个内置模组。
-- **客户端 API** 放在 `EdgeOfPlain.Client.Api`：客户端 mod 契约（`ClientMod`、`ClientModContext`、`IClientHost`）、UI/HUD/主题/XML 标记与富文本 API。该程序集不依赖 SFML、Net 或 Content.Base，只依赖 Core。
+- **客户端 API** 放在 `EdgeOfPlain.Client.Api`（类型命名空间为 `EdgeOfPlain.Client.Api.*`）：客户端 mod 契约（`ClientMod`、`ClientModContext`、`IClientHost`）、UI/HUD/主题/XML 标记与富文本 API。该程序集不依赖 SFML、Net 或 Content.Base，只依赖 Core。
 - **平台与表现**桌面端的客户端放在 `EdgeOfPlain.Client`：SFML 窗口、渲染、场景、客户端 mod 宿主和对局编排。移动端仍在计划内，但SFML3并不支持移动端，未来我可能使用其他框架去兼容。
 
 程序集引用关系如下，箭头表示直接引用：
@@ -33,7 +33,7 @@ tools/mapEditor ──► EdgeOfPlain.Content.Base, EdgeOfPlain.Core
 | `EdgeOfPlain.Core` | 定义与内容注册表、ECS 蓝图、模拟内核、固定点数学、快照、触发器、资源/模组加载、图形与输入抽象 | 不引用 SFML、Avalonia 或 LiteNetLib；测试可以直接引用 |
 | `EdgeOfPlain.Content.Base` | 默认地形、单位、建筑、炮塔、移动与死亡规则、示例 HUD，以及内容 TOML 和基础资源 | 通过模组扩展点接入 Core，是内置的“第一方模组”；同一个模组程序集可以同时包含 `Mod` 与 `ClientMod`，因此也引用 `Client.Api` |
 | `EdgeOfPlain.Net` | LiteNetLib 之上的房间、回合帧协议、客户端/服务端节点、快照传输与重同步 | 依赖 Core 的 `GameCore`、`GameContent` 和命令模型，不依赖 Client |
-| `EdgeOfPlain.Client.Api` | 客户端 mod 契约与 UI/HUD API：`ClientMod`、`ClientModContext`、`IClientHost`、UI 树与控件、主题、XML 标记、HUD 与富文本 | 不依赖 SFML、Net 或 Content.Base，只依赖 Core；程序集名是 `Client.Api`，类型命名空间仍是 `EdgeOfPlain.Client.*` |
+| `EdgeOfPlain.Client.Api` | 客户端 mod 契约与 UI/HUD API：`ClientMod`、`ClientModContext`、`IClientHost`、UI 树与控件、主题、XML 标记、HUD 与富文本 | 不依赖 SFML、Net 或 Content.Base，只依赖 Core；程序集名和类型命名空间都按 `EdgeOfPlain.Client.Api` 组织 |
 | `EdgeOfPlain.Client` | 程序组合根、SFML 实现、地图渲染管线、场景、客户端 mod 宿主（`ClientModHost`）、`MatchSession` / `MatchLoop` | 拥有窗口、线程和客户端资源的生命周期 |
 | `tools/mapEditor` | 地图与触发器编辑器，使用 Avalonia 和 MVVM | 复用 Core、Content.Base，不依赖客户端渲染 |
 | 测试工程 | 分 Core/Base/Net、Client、MapEditor 三组；客户端测试使用假窗口和假渲染目标 | 让不依赖显卡的逻辑可单独验证，注意，Client测试仍然需要设备拥有图形功能，但不依赖具体的图形设备，即使使用了一个虚拟的图形设备，也应当通过Client测试|

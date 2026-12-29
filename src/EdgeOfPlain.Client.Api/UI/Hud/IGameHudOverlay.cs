@@ -2,7 +2,7 @@ using System;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Time;
 
-namespace EdgeOfPlain.Client.UI.Hud;
+namespace EdgeOfPlain.Client.Api.UI.Hud;
 
 public interface IGameHudOverlay : IDisposable
 {

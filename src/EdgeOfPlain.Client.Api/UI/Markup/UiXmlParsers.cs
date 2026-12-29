@@ -7,7 +7,7 @@ using System.Reflection;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Localization;
 
-namespace EdgeOfPlain.Client.UI.Markup;
+namespace EdgeOfPlain.Client.Api.UI.Markup;
 
 public static class UiXmlParsers
 {

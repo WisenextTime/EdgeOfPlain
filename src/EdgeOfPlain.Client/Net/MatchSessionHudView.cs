@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EdgeOfPlain.Client.UI.Hud;
+using EdgeOfPlain.Client.Api.UI.Hud;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;

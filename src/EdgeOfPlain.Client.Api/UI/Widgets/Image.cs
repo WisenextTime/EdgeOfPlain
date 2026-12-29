@@ -3,7 +3,7 @@ using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Widgets;
+namespace EdgeOfPlain.Client.Api.UI.Widgets;
 
 public sealed class Image : UiElement
 {

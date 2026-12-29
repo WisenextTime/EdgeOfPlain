@@ -1,11 +1,11 @@
 using System;
 using System.Drawing;
 using System.Numerics;
-using EdgeOfPlain.Client.UI.Layouts;
+using EdgeOfPlain.Client.Api.UI.Layouts;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Widgets;
+namespace EdgeOfPlain.Client.Api.UI.Widgets;
 
 public sealed class ScrollView : UiElement
 {

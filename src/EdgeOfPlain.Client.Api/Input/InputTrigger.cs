@@ -1,4 +1,4 @@
-namespace EdgeOfPlain.Client.Input;
+namespace EdgeOfPlain.Client.Api.Input;
 
 public enum InputTrigger
 {

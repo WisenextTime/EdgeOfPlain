@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Client.Input;
-using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Hud;
-using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Client.Api.Input;
+using EdgeOfPlain.Client.Api.UI;
+using EdgeOfPlain.Client.Api.UI.Hud;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Resources;
@@ -11,7 +11,7 @@ using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Mods.Loading;
 
-namespace EdgeOfPlain.Client.Mods;
+namespace EdgeOfPlain.Client.Api.Mods;
 
 public sealed class ClientModContext : IDisposable
 {

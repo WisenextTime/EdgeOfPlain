@@ -1,7 +1,7 @@
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.UI.Widgets.Buttons;
+namespace EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 
 public sealed class ColoredButton() : UiButtonBase
 {

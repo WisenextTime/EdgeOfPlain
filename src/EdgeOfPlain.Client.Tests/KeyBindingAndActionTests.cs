@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using EdgeOfPlain.Client.Api.Input;
 using EdgeOfPlain.Client.Input;
+using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Resource;

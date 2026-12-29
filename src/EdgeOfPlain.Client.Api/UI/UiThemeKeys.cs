@@ -1,4 +1,4 @@
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public static class UiThemeKeys
 {

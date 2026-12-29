@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Client.UI.Widgets;
-using EdgeOfPlain.Client.UI.Widgets.Buttons;
+using EdgeOfPlain.Client.Api.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 
-namespace EdgeOfPlain.Client.UI.Markup;
+namespace EdgeOfPlain.Client.Api.UI.Markup;
 
 public sealed class UiBindings
 {

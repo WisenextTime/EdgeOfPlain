@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 using Tomlyn;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public sealed class UiThemeRegistry
 {

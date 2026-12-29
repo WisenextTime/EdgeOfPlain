@@ -1,4 +1,4 @@
-namespace EdgeOfPlain.Client.Rendering;
+namespace EdgeOfPlain.Client.Api.Rendering;
 
 public enum TextAlignment
 {

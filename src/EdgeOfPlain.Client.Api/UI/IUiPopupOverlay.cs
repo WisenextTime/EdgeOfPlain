@@ -1,7 +1,7 @@
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 internal interface IUiPopupOverlay
 {

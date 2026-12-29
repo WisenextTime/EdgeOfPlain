@@ -1,7 +1,7 @@
 using System;
 using EdgeOfPlain.Core.Mods;
 
-namespace EdgeOfPlain.Client.Mods;
+namespace EdgeOfPlain.Client.Api.Mods;
 
 public abstract class ClientMod : IDisposable
 {

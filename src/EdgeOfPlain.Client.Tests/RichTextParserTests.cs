@@ -1,5 +1,5 @@
 using System.Reflection;
-using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Xunit;
 

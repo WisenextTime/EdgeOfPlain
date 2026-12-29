@@ -5,7 +5,7 @@ using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 
-namespace EdgeOfPlain.Client.UI.Hud;
+namespace EdgeOfPlain.Client.Api.UI.Hud;
 
 public interface IMatchSessionView
 {

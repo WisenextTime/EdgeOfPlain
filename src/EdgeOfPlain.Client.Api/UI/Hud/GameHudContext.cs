@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using EdgeOfPlain.Client.Mods;
-using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Client.Api.Mods;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Scenes;
@@ -10,7 +10,7 @@ using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods.Loading;
 
-namespace EdgeOfPlain.Client.UI.Hud;
+namespace EdgeOfPlain.Client.Api.UI.Hud;
 
 public sealed class GameHudContext
 {

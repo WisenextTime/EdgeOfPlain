@@ -5,7 +5,7 @@ using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public readonly record struct PointerInput(
 	Vector2 Position,

@@ -1,7 +1,7 @@
-using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Hud;
-using EdgeOfPlain.Client.UI.Markup;
-using EdgeOfPlain.Client.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI;
+using EdgeOfPlain.Client.Api.UI.Hud;
+using EdgeOfPlain.Client.Api.UI.Markup;
+using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Core.Framework.Time;
 
 namespace EdgeOfPlain.Content.Base.UI;

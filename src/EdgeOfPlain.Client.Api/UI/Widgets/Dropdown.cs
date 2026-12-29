@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
-using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Api.Rendering;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI.Widgets;
+namespace EdgeOfPlain.Client.Api.UI.Widgets;
 
 public readonly record struct DropdownItem(string Text, object? Value = null, bool Enabled = true);
 

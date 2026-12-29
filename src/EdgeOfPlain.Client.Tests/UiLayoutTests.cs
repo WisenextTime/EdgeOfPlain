@@ -1,10 +1,11 @@
 using System;
 using System.Drawing;
 using System.Numerics;
+using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Layouts;
-using EdgeOfPlain.Client.UI.Widgets;
-using EdgeOfPlain.Client.UI.Widgets.Buttons;
+using EdgeOfPlain.Client.Api.UI.Layouts;
+using EdgeOfPlain.Client.Api.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Input;
 using Xunit;
 

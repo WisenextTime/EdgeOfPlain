@@ -6,7 +6,7 @@ using System.Numerics;
 using System.Text;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.Rendering.RichText;
+namespace EdgeOfPlain.Client.Api.Rendering.RichText;
 
 public readonly record struct RichTextTextRun(string Content, float X, float Y, ColorF Color);
 

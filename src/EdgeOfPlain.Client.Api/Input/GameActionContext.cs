@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using EdgeOfPlain.Client.Mods;
-using EdgeOfPlain.Client.UI.Hud;
+using EdgeOfPlain.Client.Api.Mods;
+using EdgeOfPlain.Client.Api.UI.Hud;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
@@ -11,7 +11,7 @@ using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 
-namespace EdgeOfPlain.Client.Input;
+namespace EdgeOfPlain.Client.Api.Input;
 
 public sealed class GameActionContext
 {

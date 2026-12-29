@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.Rendering.RichText;
+namespace EdgeOfPlain.Client.Api.Rendering.RichText;
 
 public static class RichTextParser
 {

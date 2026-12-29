@@ -4,7 +4,7 @@ using EdgeOfPlain.Core.Framework.Graphics;
 using Tomlyn.Serialization;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public class UiTheme
 {

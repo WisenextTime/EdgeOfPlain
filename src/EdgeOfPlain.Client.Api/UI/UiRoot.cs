@@ -3,7 +3,7 @@ using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public sealed class UiRoot : UiElement
 {

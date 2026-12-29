@@ -1,11 +1,11 @@
 using System;
-using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Framework.Time;
 using Microsoft.Extensions.Logging;
 
-namespace EdgeOfPlain.Client.UI.Hud;
+namespace EdgeOfPlain.Client.Api.UI.Hud;
 
 public abstract class XmlGameHud : IGameHud
 {

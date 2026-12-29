@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Core.Framework.Logging;
 using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;

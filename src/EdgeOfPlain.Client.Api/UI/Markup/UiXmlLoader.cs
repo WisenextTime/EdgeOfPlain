@@ -6,12 +6,12 @@ using System.Numerics;
 using System.Reflection;
 using System.Xml;
 using System.Xml.Linq;
-using EdgeOfPlain.Client.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Resources;
 
-namespace EdgeOfPlain.Client.UI.Markup;
+namespace EdgeOfPlain.Client.Api.UI.Markup;
 
 public sealed class UiXmlLoader
 {

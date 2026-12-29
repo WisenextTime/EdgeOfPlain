@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
+using EdgeOfPlain.Client.Api.UI;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Client.UI;
-using EdgeOfPlain.Client.UI.Widgets;
-using EdgeOfPlain.Client.UI.Widgets.Buttons;
+using EdgeOfPlain.Client.Api.UI.Widgets;
+using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using SFML.Graphics;
@@ -323,7 +325,7 @@ public sealed class UiPipelineTests : IDisposable
 	public void UiXmlLoaderPreservesExistingTreeWhenReloadFails(string invalidXml)
 	{
 		var root = new UiRoot();
-		var bindings = new UI.Markup.UiBindings();
+		var bindings = new UiBindings();
 		var clicked = 0;
 		bindings.OnClick("ok", () => clicked++);
 
@@ -363,9 +365,9 @@ public sealed class UiPipelineTests : IDisposable
 	{
 		public string NextXml { get; set; } = "<Ui><ColoredButton name=\"ok\" text=\"OK\" onClick=\"ping\"/></Ui>";
 		public UiElement? CurrentButton => Ui.Children.Count > 0 ? Ui.Children[0] : null;
-		public UI.Markup.UiBindings CurrentBindings => Bindings;
+		public UiBindings CurrentBindings => Bindings;
 
-		protected override void ConfigureBindings(UI.Markup.UiBindings bindings)
+		protected override void ConfigureBindings(UiBindings bindings)
 			=> bindings.OnClick("ping", static () => { });
 
 		protected override void BuildUi(UiRoot ui)
@@ -373,7 +375,7 @@ public sealed class UiPipelineTests : IDisposable
 
 		public void TriggerReload()
 		{
-			var nextBindings = new UI.Markup.UiBindings();
+			var nextBindings = new UiBindings();
 			ConfigureBindings(nextBindings);
 			Client.UiXml.LoadInto(Ui, NextXml, nextBindings);
 		}

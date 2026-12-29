@@ -1,10 +1,10 @@
 using System;
 using System.Numerics;
-using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.Api.Rendering;
+using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.UI.Widgets;
+namespace EdgeOfPlain.Client.Api.UI.Widgets;
 
 public class Label() : UiElement
 {

@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using EdgeOfPlain.Client.Api.Rendering;
 using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Client.Resource;
 using Xunit;
 

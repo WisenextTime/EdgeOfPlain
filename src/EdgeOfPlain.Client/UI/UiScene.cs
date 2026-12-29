@@ -1,7 +1,8 @@
 using System;
 using System.Numerics;
+using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.Rendering;
-using EdgeOfPlain.Client.UI.Markup;
+using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Logging;

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 
-namespace EdgeOfPlain.Client.UI.Markup;
+namespace EdgeOfPlain.Client.Api.UI.Markup;
 
 internal sealed class UiDevHotReloader : IDisposable
 {

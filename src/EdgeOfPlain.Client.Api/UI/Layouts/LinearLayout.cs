@@ -2,7 +2,7 @@ using System;
 using System.Numerics;
 using EdgeOfPlain.Core.Framework.Graphics;
 
-namespace EdgeOfPlain.Client.UI.Layouts;
+namespace EdgeOfPlain.Client.Api.UI.Layouts;
 
 public enum LayoutDirection
 {

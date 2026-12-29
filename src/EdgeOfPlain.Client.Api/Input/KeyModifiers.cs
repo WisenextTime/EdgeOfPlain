@@ -1,6 +1,6 @@
 using System;
 
-namespace EdgeOfPlain.Client.Input;
+namespace EdgeOfPlain.Client.Api.Input;
 
 [Flags]
 public enum KeyModifiers

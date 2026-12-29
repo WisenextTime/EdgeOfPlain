@@ -1,11 +1,11 @@
 using System;
 using System.Drawing;
 using System.Numerics;
-using EdgeOfPlain.Client.Rendering.RichText;
+using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Zio;
 
-namespace EdgeOfPlain.Client.UI;
+namespace EdgeOfPlain.Client.Api.UI;
 
 public sealed class UiTooltip
 {

@@ -5,7 +5,7 @@ using System.Linq;
 using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Game.Commands;
 
-namespace EdgeOfPlain.Client.Input;
+namespace EdgeOfPlain.Client.Api.Input;
 
 public delegate bool TryCreateActionCommand<TCommand>(GameActionContext context, out TCommand command)
 	where TCommand : struct, INetworkCommand;

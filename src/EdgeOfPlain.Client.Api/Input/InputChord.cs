@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using EdgeOfPlain.Core.Framework.Input;
 
-namespace EdgeOfPlain.Client.Input;
+namespace EdgeOfPlain.Client.Api.Input;
 
 public enum InputDeviceKind
 {
