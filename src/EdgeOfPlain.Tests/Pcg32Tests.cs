@@ -166,12 +166,12 @@ public sealed class Pcg32Tests
 	}
 
 	[Fact]
-	public void ChangeRespectsCertainProbabilities()
+	public void ChanceRespectsCertainProbabilities()
 	{
 		var rng = new Pcg32(12);
 
-		Assert.False(rng.Change(Fixed64.Zero));
-		Assert.True(rng.Change(Fixed64.One));
+		Assert.False(rng.Chance(Fixed64.Zero));
+		Assert.True(rng.Chance(Fixed64.One));
 	}
 
 	[Fact]

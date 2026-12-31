@@ -68,9 +68,12 @@ internal sealed class NetworkTestSession : IDisposable
 		PumpUntil(() => Second.PlayerId is not null, Nodes);
 		Server.SetAdministrator(administrator);
 		Server.StartMatch(new Map(2, 2));
-		PumpUntil(() => First.PendingMap is not null && Second.PendingMap is not null, Nodes);
-		var firstWorld = FirstCore.CreateWorld(WorldKey.Primary, GameMap.Build(First.PendingMap!.Value, Content));
-		var secondWorld = SecondCore.CreateWorld(WorldKey.Primary, GameMap.Build(Second.PendingMap!.Value, Content));
+		PumpUntil(() => First.PendingMap is not null && First.PendingWorldSeed is not null &&
+		                Second.PendingMap is not null && Second.PendingWorldSeed is not null, Nodes);
+		var firstWorld = FirstCore.CreateWorld(WorldKey.Primary, GameMap.Build(First.PendingMap!.Value, Content),
+			First.PendingWorldSeed!.Value);
+		var secondWorld = SecondCore.CreateWorld(WorldKey.Primary, GameMap.Build(Second.PendingMap!.Value, Content),
+			Second.PendingWorldSeed!.Value);
 		First.BindGameCore(FirstCore, Delta);
 		Second.BindGameCore(SecondCore, Delta);
 		First.MarkWorldReady(firstWorld);

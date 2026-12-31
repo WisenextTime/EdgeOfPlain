@@ -67,10 +67,13 @@ public sealed class NetTurnTests
 		Assert.Equal("Alice", first.Room.Players.Single(player => player.Id == first.PlayerId).Name);
 
 		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => first.PendingMap is not null && second.PendingMap is not null, server, first, second);
+		PumpUntil(() => first.PendingMap is not null && first.PendingWorldSeed is not null &&
+		                second.PendingMap is not null && second.PendingWorldSeed is not null, server, first, second);
 		Assert.False(server.IsStarted);
-		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content);
-		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content);
+		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content,
+			first.PendingWorldSeed!.Value);
+		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content,
+			second.PendingWorldSeed!.Value);
 		first.MarkWorldReady(firstWorld);
 		PumpFor(TimeSpan.FromMilliseconds(50), server, first, second);
 		Assert.False(server.IsStarted);
@@ -132,9 +135,12 @@ public sealed class NetTurnTests
 		PumpUntil(() => server.PlayerCount == 2 && first.PlayerId is not null && second.PlayerId is not null,
 			server, first, second);
 		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => first.PendingMap is not null && second.PendingMap is not null, server, first, second);
-		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content);
-		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content);
+		PumpUntil(() => first.PendingMap is not null && first.PendingWorldSeed is not null &&
+		                second.PendingMap is not null && second.PendingWorldSeed is not null, server, first, second);
+		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content,
+			first.PendingWorldSeed!.Value);
+		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content,
+			second.PendingWorldSeed!.Value);
 		first.MarkWorldReady(firstWorld);
 		second.MarkWorldReady(secondWorld);
 		PumpUntil(() => first.IsStarted && second.IsStarted, server, first, second);
@@ -180,10 +186,12 @@ public sealed class NetTurnTests
 			}
 
 			server.StartMatch(new Map(1, 1));
-			PumpUntil(() => clients.All(client => client.PendingMap is not null), server, nodes);
+			PumpUntil(() => clients.All(client => client.PendingMap is not null && client.PendingWorldSeed is not null),
+				server, nodes);
 			foreach (var client in clients)
 			{
-				var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
+				var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content,
+					client.PendingWorldSeed!.Value);
 				worlds.Add(world);
 				client.MarkWorldReady(world);
 			}
@@ -262,8 +270,9 @@ public sealed class NetTurnTests
 			PumpUntil(() => client.PlayerId is not null, server, client);
 			Assert.Equal(0, client.PlayerId);
 			server.StartMatch(new Map(1, 1));
-			PumpUntil(() => client.PendingMap is not null, server, client);
-			using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
+			PumpUntil(() => client.PendingMap is not null && client.PendingWorldSeed is not null, server, client);
+			using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content,
+				client.PendingWorldSeed!.Value);
 			client.MarkWorldReady(world);
 			PumpUntil(() => client.IsStarted, server, client);
 			client.Submit(1, new NetworkCommandInput(_content));
@@ -295,8 +304,9 @@ public sealed class NetTurnTests
 		Assert.Equal("Bot", bot.Name);
 
 		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => admin.PendingMap is not null, server, admin);
-		using var world = new GameWorld(GameMap.Build(admin.PendingMap!.Value, _content), _content);
+		PumpUntil(() => admin.PendingMap is not null && admin.PendingWorldSeed is not null, server, admin);
+		using var world = new GameWorld(GameMap.Build(admin.PendingMap!.Value, _content), _content,
+			admin.PendingWorldSeed!.Value);
 		admin.MarkWorldReady(world);
 		PumpUntil(() => admin.IsStarted, server, admin);
 
@@ -329,17 +339,60 @@ public sealed class NetTurnTests
 	}
 
 	[Fact]
-	public void MapCacheSuppliesMapsWithoutTransfer()
+	public void MapCacheSuppliesMapsWithoutTransferAndStillRequestsSeed()
 	{
 		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
 		using var client = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Alice");
 		client.MapCache = new StubMapCache(new Map(3, 2));
 		PumpUntil(() => client.PlayerId is not null, server, client);
-		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => client.PendingMap is not null, server, client);
+		var expectedSeed = new WorldRandomSeed(0x123456789ABCDEF0ul, 0x0FEDCBA987654321ul);
+		server.StartMatch(new Map(1, 1), expectedSeed);
+		PumpUntil(() => client.PendingMap is not null && client.PendingWorldSeed is not null, server, client);
 		Assert.NotNull(client.PendingMap);
 		Assert.Equal(3, client.PendingMap!.Value.Width);
 		Assert.Equal(2, client.PendingMap.Value.Height);
+		Assert.Equal(expectedSeed, client.PendingWorldSeed);
+	}
+
+	[Fact]
+	public void HostAssignsMatchingWorldSeedsAndRejectsMismatchedReadyWorld()
+	{
+		using var server = new ServerNetNode(_content, 0, checksum: _checksum);
+		using var first = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Alice");
+		using var second = new ClientNetNode(_content, "127.0.0.1", server.LocalPort, _checksum, "Bob");
+		PumpUntil(() => first.PlayerId is not null && second.PlayerId is not null, server, first, second);
+
+		server.StartMatch(new Map(1, 1));
+		PumpUntil(() => first.PendingMap is not null && first.PendingWorldSeed is not null &&
+		                second.PendingMap is not null && second.PendingWorldSeed is not null, server, first, second);
+
+		Assert.True(server.TryGetWorldSeed(WorldKey.Primary, out var hostSeed));
+		Assert.Equal(hostSeed, first.PendingWorldSeed!.Value);
+		Assert.Equal(hostSeed, second.PendingWorldSeed!.Value);
+
+		var wrongSeed = new WorldRandomSeed(hostSeed.Seed ^ 1ul, hostSeed.Sequence);
+		using var wrongWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content, wrongSeed);
+		Assert.Throws<ArgumentException>(() => first.MarkWorldReady(wrongWorld));
+
+		using var firstWorld = new GameWorld(GameMap.Build(first.PendingMap!.Value, _content), _content,
+			first.PendingWorldSeed!.Value);
+		using var secondWorld = new GameWorld(GameMap.Build(second.PendingMap!.Value, _content), _content,
+			second.PendingWorldSeed!.Value);
+		first.MarkWorldReady(firstWorld);
+		second.MarkWorldReady(secondWorld);
+		PumpUntil(() => first.IsStarted && second.IsStarted, server, first, second);
+
+		var secondaryKey = new WorldKey(2);
+		first.RequestWorldSeed(secondaryKey);
+		second.RequestWorldSeed(secondaryKey);
+		PumpUntil(() => first.TryGetWorldSeed(secondaryKey, out _) && second.TryGetWorldSeed(secondaryKey, out _),
+			server, first, second);
+
+		Assert.True(server.TryGetWorldSeed(secondaryKey, out var hostSecondarySeed));
+		Assert.True(first.TryGetWorldSeed(secondaryKey, out var firstSecondarySeed));
+		Assert.True(second.TryGetWorldSeed(secondaryKey, out var secondSecondarySeed));
+		Assert.Equal(hostSecondarySeed, firstSecondarySeed);
+		Assert.Equal(hostSecondarySeed, secondSecondarySeed);
 	}
 
 	private sealed class StubMapCache(Map source) : IMapCache

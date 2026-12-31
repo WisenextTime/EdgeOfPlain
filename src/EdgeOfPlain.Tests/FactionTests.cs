@@ -260,13 +260,16 @@ public sealed class FactionTests
 		// Start match and confirm GameCore.Players receives synced factions.
 		server.StartMatch(new Map(2, 2));
 		NetworkTestSession.PumpUntil((host, guest),
-			static s => s.host.PendingMap is not null && s.guest.PendingMap is not null,
+			static s => s.host.PendingMap is not null && s.host.PendingWorldSeed is not null &&
+			            s.guest.PendingMap is not null && s.guest.PendingWorldSeed is not null,
 			server, host, guest);
 
 		using var hostCore = new GameCore(content);
 		using var guestCore = new GameCore(content);
-		var hostWorld = hostCore.CreateWorld(WorldKey.Primary, GameMap.Build(host.PendingMap!.Value, content));
-		var guestWorld = guestCore.CreateWorld(WorldKey.Primary, GameMap.Build(guest.PendingMap!.Value, content));
+		var hostWorld = hostCore.CreateWorld(WorldKey.Primary, GameMap.Build(host.PendingMap!.Value, content),
+			host.PendingWorldSeed!.Value);
+		var guestWorld = guestCore.CreateWorld(WorldKey.Primary, GameMap.Build(guest.PendingMap!.Value, content),
+			guest.PendingWorldSeed!.Value);
 		host.BindGameCore(hostCore, NetworkTestSession.Delta);
 		guest.BindGameCore(guestCore, NetworkTestSession.Delta);
 		host.MarkWorldReady(hostWorld);

@@ -23,6 +23,7 @@ public sealed class ServerNetNode : INetNode
 {
 	private const int BadPacketWindow = 10;
 	private const int BadPacketsToKick = 5;
+	private const int MaxWorldSeeds = 64;
 	private static readonly byte[] _emptyPayload = [.. "\0\0"u8];
 
 	private sealed class Slot(int id, string name, int team, RoomPlayerKind kind, string? factionId)
@@ -46,6 +47,7 @@ public sealed class ServerNetNode : INetNode
 	private readonly HashSet<int> _ready = [];
 	private readonly Dictionary<NetPeer, long> _pending = [];
 	private readonly Dictionary<int, byte[]> _hashes = [];
+	private readonly Dictionary<WorldKey, WorldRandomSeed> _worldSeeds = [];
 	private readonly GameContent _content;
 	private readonly NetworkOptions _options;
 	private readonly ServerSyncCoordinator _sync;
@@ -141,7 +143,7 @@ public sealed class ServerNetNode : INetNode
 		return _sync.BeginSynchronizeAsync(cancellationToken);
 	}
 
-	public void StartMatch(Map map)
+	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null)
 	{
 		ThrowIfDisposed();
 		if (Room.State != BattleRoomState.Lobby || ActivePlayerCount == 0)
@@ -151,6 +153,8 @@ public sealed class ServerNetNode : INetNode
 		if (bytes.Length > Room.Options.MaxMapBytes)
 			throw new ArgumentOutOfRangeException(nameof(map), "Map is too large for this room.");
 
+		_worldSeeds.Clear();
+		_worldSeeds[WorldKey.Primary] = randomSeed ?? WorldRandomSeed.CreateRandom();
 		_mapBytes = bytes;
 		_mapChecksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 		_mapId = $"map-{_mapChecksum[..16]}";
@@ -158,6 +162,8 @@ public sealed class ServerNetNode : INetNode
 		_phaseStarted = _options.TimeProvider.GetTimestamp();
 		Broadcast(TurnProtocol.MapInfo(WorldKey.Primary, _mapId, _mapChecksum));
 	}
+
+	public bool TryGetWorldSeed(WorldKey key, out WorldRandomSeed seed) => _worldSeeds.TryGetValue(key, out seed);
 
 	private void OnConnected(NetPeer peer)
 	{
@@ -197,6 +203,11 @@ public sealed class ServerNetNode : INetNode
 				case TurnMessage.MapDataRequest when Room.State == BattleRoomState.Loading &&
 				                                     _byPeer.ContainsKey(peer):
 					SendMapData(peer, reader);
+					break;
+				case TurnMessage.WorldSeedRequest when (Room.State == BattleRoomState.Loading || IsStarted ||
+				                                       Room.State == BattleRoomState.Synchronizing) &&
+				                                       _byPeer.ContainsKey(peer):
+					SendWorldSeed(peer, reader);
 					break;
 				case TurnMessage.StateHash when (IsStarted || Room.State == BattleRoomState.Synchronizing) &&
 				                                _byPeer.ContainsKey(peer):
@@ -287,6 +298,19 @@ public sealed class ServerNetNode : INetNode
 		var key = TurnProtocol.ReadMapDataRequest(reader);
 		TurnProtocol.Require(key == WorldKey.Primary);
 		peer.Send(TurnProtocol.MapData(key, _mapBytes, Room.Options), TurnProtocol.Channel, TurnProtocol.Delivery);
+	}
+
+	private void SendWorldSeed(NetPeer peer, NetPacketReader reader)
+	{
+		var key = TurnProtocol.ReadWorldSeedRequest(reader);
+		if (!_worldSeeds.TryGetValue(key, out var seed))
+		{
+			TurnProtocol.Require(Room.State != BattleRoomState.Loading || key == WorldKey.Primary);
+			TurnProtocol.Require(_worldSeeds.Count < MaxWorldSeeds);
+			seed = WorldRandomSeed.CreateRandom();
+			_worldSeeds.Add(key, seed);
+		}
+		peer.Send(TurnProtocol.WorldSeed(key, seed), TurnProtocol.Channel, TurnProtocol.Delivery);
 	}
 
 	private void TryBeginTurns()
@@ -498,6 +522,7 @@ public sealed class ServerNetNode : INetNode
 		_slots.Clear();
 		_submissions.Clear();
 		_hashes.Clear();
+		_worldSeeds.Clear();
 		_ready.Clear();
 		NextTick = TurnProtocol.FirstTick;
 		Room.Reset();
@@ -552,6 +577,7 @@ public sealed class ServerNetNode : INetNode
 		_slots.Clear();
 		_submissions.Clear();
 		_hashes.Clear();
+		_worldSeeds.Clear();
 		_ready.Clear();
 		NextTick = TurnProtocol.FirstTick;
 		Room.Reset();

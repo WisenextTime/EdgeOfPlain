@@ -98,4 +98,53 @@ public sealed class TurnProtocolTests
 		var transmission = Net.Synchronization.SnapshotTransmission.Create(1, new byte[16], maxSnapshotBytes: 16);
 		Assert.NotNull(transmission);
 	}
+
+	[Fact]
+	public void WorldSeedRequestAndResponseRoundTripAndRejectMalformedPackets()
+	{
+		var key = new Core.Game.Worlds.WorldKey(3);
+		var seed = new Core.Game.Worlds.WorldRandomSeed(0x0102030405060708ul, 0x1112131415161718ul);
+
+		var reqWriter = TurnProtocol.WorldSeedRequest(key);
+		var reqReader = new NetDataReader(reqWriter.Data, 1, reqWriter.Length);
+		Assert.Equal(key, TurnProtocol.ReadWorldSeedRequest(reqReader));
+
+		var seedWriter = TurnProtocol.WorldSeed(key, seed);
+		var seedReader = new NetDataReader(seedWriter.Data, 1, seedWriter.Length);
+		var (readKey, readSeed) = TurnProtocol.ReadWorldSeed(seedReader);
+		Assert.Equal(key, readKey);
+		Assert.Equal(seed, readSeed);
+
+		var badKeyReq = new NetDataWriter();
+		badKeyReq.Put(0);
+		Assert.Throws<InvalidDataException>(() =>
+			TurnProtocol.ReadWorldSeedRequest(new NetDataReader(badKeyReq.Data, 0, badKeyReq.Length)));
+
+		var trailingReq = new NetDataWriter();
+		trailingReq.Put(1);
+		trailingReq.Put((byte)0);
+		Assert.Throws<InvalidDataException>(() =>
+			TurnProtocol.ReadWorldSeedRequest(new NetDataReader(trailingReq.Data, 0, trailingReq.Length)));
+
+		var truncatedSeed = new NetDataWriter();
+		truncatedSeed.Put(1);
+		truncatedSeed.Put(42ul);
+		Assert.Throws<InvalidDataException>(() =>
+			TurnProtocol.ReadWorldSeed(new NetDataReader(truncatedSeed.Data, 0, truncatedSeed.Length)));
+
+		var badKeySeed = new NetDataWriter();
+		badKeySeed.Put(-1);
+		badKeySeed.Put(1ul);
+		badKeySeed.Put(2ul);
+		Assert.Throws<InvalidDataException>(() =>
+			TurnProtocol.ReadWorldSeed(new NetDataReader(badKeySeed.Data, 0, badKeySeed.Length)));
+
+		var trailingSeed = new NetDataWriter();
+		trailingSeed.Put(1);
+		trailingSeed.Put(1ul);
+		trailingSeed.Put(2ul);
+		trailingSeed.Put((byte)0);
+		Assert.Throws<InvalidDataException>(() =>
+			TurnProtocol.ReadWorldSeed(new NetDataReader(trailingSeed.Data, 0, trailingSeed.Length)));
+	}
 }

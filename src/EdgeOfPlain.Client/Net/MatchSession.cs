@@ -68,10 +68,10 @@ public sealed class MatchSession : IDisposable
 
 	public bool IsStarted => Client.IsStarted;
 
-	public void StartMatch(Map map)
+	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null)
 	{
 		if (Server is null) throw new InvalidOperationException("Only the room creator can start the match.");
-		Server.StartMatch(map);
+		Server.StartMatch(map, randomSeed);
 	}
 
 	public void Poll()
@@ -82,12 +82,12 @@ public sealed class MatchSession : IDisposable
 		Server?.PollEvents();
 		Client.PollEvents();
 
-		if (Core is null && Client.PendingMap is { } map)
+		if (Core is null && Client.PendingMap is { } map && Client.PendingWorldSeed is { } randomSeed)
 		{
 			GameMap ??= GameMap.Build(map, Content);
 			Core = new GameCore(Content);
 			MapKey = Client.PendingMapKey ?? WorldKey.Primary;
-			var world = Core.CreateWorld(MapKey.Value, GameMap);
+			var world = Core.CreateWorld(MapKey.Value, GameMap, randomSeed);
 			Client.BindGameCore(Core, GameLoop.DefaultFixedStep);
 			Client.MarkWorldReady(world);
 		}

@@ -25,16 +25,28 @@ public class GameWorld : IDisposable
 	private readonly List<(object Key, IFrameSystem System)> _frameSystems = [];
 	private int _frameSystemsVersion = -1;
 
-	public GameWorld(GameMap map, GameContent content) : this(map, content, WorldKey.Primary)
+	public GameWorld(GameMap map, GameContent content)
+		: this(map, content, WorldKey.Primary, null, WorldRandomSeed.Default)
+	{
+	}
+
+	public GameWorld(GameMap map, GameContent content, WorldRandomSeed randomSeed)
+		: this(map, content, WorldKey.Primary, null, randomSeed)
 	{
 	}
 
 	public GameWorld(GameMap map, GameContent content, WorldKey key)
-		: this(map, content, key, null)
+		: this(map, content, key, null, WorldRandomSeed.Default)
 	{
 	}
 
-	internal GameWorld(GameMap map, GameContent content, WorldKey key, ResourceManager? resourceManager)
+	public GameWorld(GameMap map, GameContent content, WorldKey key, WorldRandomSeed randomSeed)
+		: this(map, content, key, null, randomSeed)
+	{
+	}
+
+	internal GameWorld(GameMap map, GameContent content, WorldKey key, ResourceManager? resourceManager,
+		WorldRandomSeed? randomSeed = null)
 	{
 		Map = map ?? throw new ArgumentNullException(nameof(map));
 		Content = content ?? throw new ArgumentNullException(nameof(content));
@@ -48,11 +60,13 @@ public class GameWorld : IDisposable
 		Resources = new WorldResources(_resourceManager);
 		Dispatcher = new CommandDispatcher(Commands);
 		Triggers = new TriggerRuntime(Map.Program);
+		Random = new WorldRandom(randomSeed ?? WorldRandomSeed.Default);
 
 		RegisterService(Pathfinding);
 		RegisterService(Units);
 		RegisterService(Resources);
 		RegisterService(Triggers);
+		RegisterService(Random);
 	}
 
 	public WorldKey Key { get; }
@@ -64,6 +78,8 @@ public class GameWorld : IDisposable
 	public long Tick { get; private set; }
 	public long LastSimulationId { get; private set; }
 	public TriggerRuntime Triggers { get; private set; }
+
+	public WorldRandom Random { get; private set; }
 
 	public World World { get; private set; } = World.Create();
 
@@ -310,6 +326,7 @@ public class GameWorld : IDisposable
 		Tick = state.Tick;
 		LastSimulationId = state.LastSimulationId;
 		Triggers = state.Triggers;
+		Random = state.Random;
 		Commands.Clear();
 		_frameSystems.Clear();
 		_frameSystemsVersion = -1;

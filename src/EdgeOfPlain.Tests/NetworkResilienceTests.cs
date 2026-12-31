@@ -150,8 +150,9 @@ public sealed class NetworkResilienceTests
 		using var attacker = new RawClient(server.LocalPort, true);
 		PumpUntil(() => client.PlayerId is not null && attacker.Joined, server, client, attacker);
 		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => client.PendingMap is not null, server, client, attacker);
-		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
+		PumpUntil(() => client.PendingMap is not null && client.PendingWorldSeed is not null, server, client, attacker);
+		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content,
+			client.PendingWorldSeed!.Value);
 		client.MarkWorldReady(world);
 		PumpUntil(() => client.IsStarted && attacker.Started, server, client, attacker);
 
@@ -195,8 +196,9 @@ public sealed class NetworkResilienceTests
 		using var attacker = new RawClient(server.LocalPort, true);
 		PumpUntil(() => client.PlayerId is not null && attacker.Joined, server, client, attacker);
 		server.StartMatch(new Map(1, 1));
-		PumpUntil(() => client.PendingMap is not null, server, client, attacker);
-		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content);
+		PumpUntil(() => client.PendingMap is not null && client.PendingWorldSeed is not null, server, client, attacker);
+		using var world = new GameWorld(GameMap.Build(client.PendingMap!.Value, _content), _content,
+			client.PendingWorldSeed!.Value);
 		client.MarkWorldReady(world);
 		PumpUntil(() => client.IsStarted && attacker.Started, server, client, attacker);
 

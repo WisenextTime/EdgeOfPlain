@@ -39,6 +39,8 @@ internal enum TurnMessage : byte
 	PlayerRemoved = 23,
 	AiInput = 24,
 	AssignFaction = 25,
+	WorldSeedRequest = 26,
+	WorldSeed = 27,
 }
 
 internal static class TurnProtocol
@@ -205,6 +207,40 @@ internal static class TurnProtocol
 		var key = new WorldKey(reader.GetInt());
 		Require(key.IsValid);
 		return key;
+	}
+
+	public static NetDataWriter WorldSeedRequest(WorldKey key)
+	{
+		var writer = Create(TurnMessage.WorldSeedRequest);
+		writer.Put(key.Value);
+		return writer;
+	}
+
+	public static WorldKey ReadWorldSeedRequest(NetDataReader reader)
+	{
+		Require(reader.AvailableBytes == sizeof(int));
+		var key = new WorldKey(reader.GetInt());
+		Require(key.IsValid);
+		return key;
+	}
+
+	public static NetDataWriter WorldSeed(WorldKey key, WorldRandomSeed seed)
+	{
+		var writer = Create(TurnMessage.WorldSeed);
+		writer.Put(key.Value);
+		writer.Put(seed.Seed);
+		writer.Put(seed.Sequence);
+		return writer;
+	}
+
+	public static (WorldKey Key, WorldRandomSeed Seed) ReadWorldSeed(NetDataReader reader)
+	{
+		Require(reader.AvailableBytes == sizeof(int) + 2 * sizeof(ulong));
+		var key = new WorldKey(reader.GetInt());
+		Require(key.IsValid);
+		var seed = reader.GetULong();
+		var sequence = reader.GetULong();
+		return (key, new WorldRandomSeed(seed, sequence));
 	}
 
 	public static NetDataWriter MapData(WorldKey key, ReadOnlySpan<byte> bytes, BattleRoomOptions options)

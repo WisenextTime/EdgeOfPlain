@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Resources;
+using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Core.Game.Worlds;
@@ -60,11 +61,17 @@ public sealed class GameCore : IDisposable, ICommandSink
 		Players.TryGet(playerId, out player);
 
 	public GameWorld CreateWorld(WorldKey key, GameMap map)
+		=> CreateWorld(key, map, WorldRandomSeed.Default);
+
+	public GameWorld CreateWorld(WorldKey key, GameMap map, ulong seed, ulong sequence = Pcg32.DefaultSequence)
+		=> CreateWorld(key, map, new WorldRandomSeed(seed, sequence));
+
+	public GameWorld CreateWorld(WorldKey key, GameMap map, WorldRandomSeed randomSeed)
 	{
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
 		if (_byKey.ContainsKey(key)) throw new InvalidOperationException($"World '{key}' already exists.");
 
-		var world = new GameWorld(map, Content, key, Resources) { IsPaused = IsPaused };
+		var world = new GameWorld(map, Content, key, Resources, randomSeed) { IsPaused = IsPaused };
 		_byKey.Add(key, world);
 		_worlds.Add(world);
 		return world;

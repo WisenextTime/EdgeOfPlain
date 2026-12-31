@@ -299,6 +299,11 @@ public sealed class SynchronizationTests
 							TurnProtocol.MapData(WorldKey.Primary, mapBytes, options),
 							TurnProtocol.Channel, TurnProtocol.Delivery);
 						break;
+					case TurnMessage.WorldSeedRequest:
+						clientPeer!.Send(
+							TurnProtocol.WorldSeed(TurnProtocol.ReadWorldSeedRequest(reader), WorldRandomSeed.Default),
+							TurnProtocol.Channel, TurnProtocol.Delivery);
+						break;
 					case TurnMessage.Ready:
 						if (!sentStart)
 						{
@@ -334,8 +339,10 @@ public sealed class SynchronizationTests
 		{
 			using var client = new Net.Client.ClientNetNode(content, "127.0.0.1", fakeServer.LocalPort, checksum, "Alice");
 			using var core = new GameCore(content);
-			PumpUntil(() => receivedJoin && client.PendingMap is not null, new ManagerNode(fakeServer), client);
-			var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(client.PendingMap!.Value, content));
+			PumpUntil(() => receivedJoin && client.PendingMap is not null && client.PendingWorldSeed is not null,
+				new ManagerNode(fakeServer), client);
+			var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(client.PendingMap!.Value, content),
+				client.PendingWorldSeed!.Value);
 			client.BindGameCore(core, FixedMathSharp.Fixed64.FromRaw(1));
 			client.MarkWorldReady(world);
 

@@ -21,6 +21,7 @@ public sealed class ClientNetNode : INetNode
 	private readonly EventBasedNetListener _listener = new();
 	private readonly NetManager _manager;
 	private readonly Queue<TurnFrame> _frames = new();
+	private readonly Dictionary<WorldKey, WorldRandomSeed> _worldSeeds = [];
 	private NetPeer? _server;
 	private long _nextFrameTick = TurnProtocol.FirstTick;
 	private long _nextSubmitTick = TurnProtocol.FirstTick;
@@ -115,6 +116,11 @@ public sealed class ClientNetNode : INetNode
 
 	public WorldKey? PendingMapKey { get; private set; }
 
+	public WorldRandomSeed? PendingWorldSeed
+		=> PendingMapKey is { } key && _worldSeeds.TryGetValue(key, out var seed) ? seed : null;
+
+	public bool TryGetWorldSeed(WorldKey key, out WorldRandomSeed seed) => _worldSeeds.TryGetValue(key, out seed);
+
 	public (WorldKey Key, string MapId, string Checksum)? PendingMapInfo
 		=> PendingMapKey is null ? null : _pendingMapInfo;
 	public IMapCache? MapCache { get; set; }
@@ -144,6 +150,16 @@ public sealed class ClientNetNode : INetNode
 		_server.Send(TurnProtocol.MapDataRequest(key), TurnProtocol.Channel, TurnProtocol.Delivery);
 	}
 
+	public void RequestWorldSeed(WorldKey key)
+	{
+		ThrowIfDisposed();
+		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
+		if (_server is null) throw new InvalidOperationException("The client is not connected.");
+		if (Room.State is not (BattleRoomState.Loading or BattleRoomState.Running or BattleRoomState.Synchronizing))
+			throw new InvalidOperationException("World random seeds can only be requested during loading or gameplay.");
+		_server.Send(TurnProtocol.WorldSeedRequest(key), TurnProtocol.Channel, TurnProtocol.Delivery);
+	}
+
 	public void MarkWorldReady(GameWorld world)
 	{
 		ThrowIfDisposed();
@@ -152,6 +168,10 @@ public sealed class ClientNetNode : INetNode
 			throw new InvalidOperationException("No map is waiting for world creation.");
 		if (world.Key != PendingMapKey)
 			throw new ArgumentException("World key does not match the requested map.", nameof(world));
+		if (PendingWorldSeed is not { } expectedSeed)
+			throw new InvalidOperationException("No world random seed has been received from the host.");
+		if (world.Random.Initial != expectedSeed)
+			throw new ArgumentException("World random seed does not match the seed assigned by the host.", nameof(world));
 		if (world.Map.Width != map.Width || world.Map.Height != map.Height)
 			throw new ArgumentException("World dimensions do not match the received map.", nameof(world));
 		for (var y = 0; y < map.Height; y++)
@@ -360,8 +380,10 @@ public sealed class ClientNetNode : INetNode
 					PendingMapKey = info.Key;
 					_pendingMapInfo = info;
 					PendingMap = null;
+					_worldSeeds.Remove(info.Key);
 					Room.State = BattleRoomState.Loading;
 					_loadingStarted = _options.TimeProvider.GetTimestamp();
+					_server!.Send(TurnProtocol.WorldSeedRequest(info.Key), TurnProtocol.Channel, TurnProtocol.Delivery);
 					if (MapCache is { } cache && cache.TryGet(info.Key, info.MapId, info.Checksum, out var cached))
 					{
 						PendingMap = cached;
@@ -370,6 +392,12 @@ public sealed class ClientNetNode : INetNode
 					{
 						_server!.Send(TurnProtocol.MapDataRequest(info.Key), TurnProtocol.Channel, TurnProtocol.Delivery);
 					}
+					break;
+				case TurnMessage.WorldSeed when PlayerId is not null &&
+				                                Room.State is BattleRoomState.Loading or BattleRoomState.Running
+					                                or BattleRoomState.Synchronizing:
+					var (seedKey, seed) = TurnProtocol.ReadWorldSeed(reader);
+					_worldSeeds[seedKey] = seed;
 					break;
 				case TurnMessage.MapData when Room.State == BattleRoomState.Loading && PendingMapKey is { } key:
 					var data = TurnProtocol.ReadMapData(reader, Room.Options, _content.Schema);
@@ -457,6 +485,7 @@ public sealed class ClientNetNode : INetNode
 		PendingMapKey = null;
 		_pendingMapInfo = default;
 		PendingMap = null;
+		_worldSeeds.Clear();
 		_frames.Clear();
 		_nextFrameTick = TurnProtocol.FirstTick;
 		_nextSubmitTick = TurnProtocol.FirstTick;

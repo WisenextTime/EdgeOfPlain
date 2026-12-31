@@ -9,9 +9,11 @@ public struct Pcg32
 	private ulong _state;
 	private ulong _inc;
 
+	public const ulong DefaultSeed = 0ul;
+	public const ulong DefaultSequence = 54ul;
 	private const ulong Multiplier = 6364136223846793005ul;
 
-	public Pcg32(ulong seed, ulong sequence = 54ul)
+	public Pcg32(ulong seed, ulong sequence = DefaultSequence)
 	{
 		_state = 0ul;
 		_inc = sequence << 1 | 1ul;
@@ -32,7 +34,7 @@ public struct Pcg32
 	public Fixed64 NextFixed() => Fixed64.FromRaw(NextUint());
 
 	public Fixed64 RangeFixed(Fixed64 min, Fixed64 max) => min + NextFixed() * (max - min);
-	public bool Change(Fixed64 p) => p > NextFixed();
+	public bool Chance(Fixed64 p) => p > NextFixed();
 
 	public int Range(int min, int max)
 	{
