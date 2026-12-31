@@ -103,6 +103,36 @@ public sealed class ColorFTests
 		Assert.Equal(new ColorF(0, 0, 255, 255), ColorF.Blue);
 		Assert.Equal(new ColorF(0, 0, 0, 0), ColorF.Transparent);
 	}
+
+	[Fact]
+	public void FactionColors_CoversNeutralAndSixteenDistinctOpaquePlayers()
+	{
+		var colors = ColorF.FactionColors;
+
+		Assert.Equal(17, colors.Count);
+		Assert.True(colors.ContainsKey(-1));
+		for (var i = 0; i < 16; i++)
+			Assert.True(colors.ContainsKey(i));
+
+		Assert.All(colors.Values, static color => Assert.Equal((byte)255, color.A));
+		Assert.Equal(colors.Count, colors.Values.Distinct().Count());
+	}
+
+	[Fact]
+	public void GetFactionColor_HandlesNeutralPlayersAndFallbacks()
+	{
+		var colors = ColorF.FactionColors;
+
+		Assert.Equal(colors[-1], ColorF.GetFactionColor(-1));
+		Assert.Equal(colors[-1], ColorF.GetFactionColor(-2));
+		Assert.Equal(colors[-1], ColorF.GetFactionColor(-99));
+
+		for (var i = 0; i < 16; i++)
+			Assert.Equal(colors[i], ColorF.GetFactionColor(i));
+
+		Assert.Equal(colors[0], ColorF.GetFactionColor(16));
+		Assert.Equal(colors[1], ColorF.GetFactionColor(17));
+	}
 }
 
 public sealed class GlobalsTests

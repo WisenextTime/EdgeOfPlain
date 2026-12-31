@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Threading;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Client.Api.Input;
-using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Net;
@@ -145,10 +144,14 @@ public sealed class GameSceneInteractionTests : IDisposable
 	[Fact]
 	public void MouseWheelZoomsClampsAndAnchorsWorldPointUnderCursor()
 	{
-		var (_, clientMods, _, scene, _, _) = StartGameScene();
+		var (_, clientMods, match, scene, _, _) = StartGameScene();
 		try
 		{
+			var mapBounds = match.GameMap!.Bounds;
 			var viewport = new Vector2(_window.Size.Width, _window.Size.Height);
+			var expectedMinZoom = MathF.Min(viewport.X / mapBounds.Width, viewport.Y / mapBounds.Height);
+			Assert.Equal(expectedMinZoom, scene.MinZoom, 4);
+
 			var cursor = new Vector2(300f, 200f);
 			var initialCamera = _client.WorldCamera.Current;
 			var worldBefore = initialCamera.ScreenToWorld(cursor, viewport);
@@ -174,13 +177,22 @@ public sealed class GameSceneInteractionTests : IDisposable
 			scene.HandleInput(clampMax);
 			Assert.Equal(scene.MaxZoom, _client.WorldCamera.Current.Zoom, 4);
 
-			// Clamp to MinZoom
+			// Clamp to MinZoom (fits full map in viewport and centers camera)
 			var clampMin = new InputState();
 			clampMin.BeginFrame();
 			clampMin.OnMouseMoved(cursor.X, cursor.Y);
 			clampMin.OnScroll(-100f);
 			scene.HandleInput(clampMin);
-			Assert.Equal(scene.MinZoom, _client.WorldCamera.Current.Zoom, 4);
+			var minCamera = _client.WorldCamera.Current;
+			Assert.Equal(expectedMinZoom, minCamera.Zoom, 4);
+			Assert.Equal(mapBounds.Width / 2f, minCamera.Position.X, 2);
+			Assert.Equal(mapBounds.Height / 2f, minCamera.Position.Y, 2);
+
+			var minWorldBounds = minCamera.WorldBounds(viewport);
+			Assert.True(minWorldBounds.Left <= mapBounds.Left + 0.01f);
+			Assert.True(minWorldBounds.Right >= mapBounds.Right - 0.01f);
+			Assert.True(minWorldBounds.Top <= mapBounds.Top + 0.01f);
+			Assert.True(minWorldBounds.Bottom >= mapBounds.Bottom - 0.01f);
 		}
 		finally
 		{
@@ -196,8 +208,10 @@ public sealed class GameSceneInteractionTests : IDisposable
 		try
 		{
 			var mapBounds = match.GameMap!.Bounds;
+			var viewport = new Vector2(_window.Size.Width, _window.Size.Height);
 			_client.WorldCamera.Set(new Camera2D(new Vector2(mapBounds.Width / 2f, mapBounds.Height / 2f), Zoom: 2f));
 			var startPosition = _client.WorldCamera.Current.Position;
+			var halfView = _client.WorldCamera.Current.WorldSize(viewport) / 2f;
 
 			var input = new InputState();
 			input.BeginFrame();
@@ -215,12 +229,25 @@ public sealed class GameSceneInteractionTests : IDisposable
 			Assert.Equal(startPosition.X - 50f, panned.X, 2);
 			Assert.Equal(startPosition.Y - 30f, panned.Y, 2);
 
-			// Drag huge distance to verify clamping to map bounds (0..mapBounds.Right/Bottom).
+			// Drag huge distance toward top-left to verify camera viewport stays within map bounds.
 			input.BeginFrame();
 			input.OnMouseMoved(10000f, 10000f);
 			scene.HandleInput(input);
-			Assert.Equal(mapBounds.Left, _client.WorldCamera.Current.Position.X, 2);
-			Assert.Equal(mapBounds.Top, _client.WorldCamera.Current.Position.Y, 2);
+			Assert.Equal(mapBounds.Left + halfView.X, _client.WorldCamera.Current.Position.X, 2);
+			Assert.Equal(mapBounds.Top + halfView.Y, _client.WorldCamera.Current.Position.Y, 2);
+			var topLeftBounds = _client.WorldCamera.Current.WorldBounds(viewport);
+			Assert.Equal(mapBounds.Left, topLeftBounds.Left, 2);
+			Assert.Equal(mapBounds.Top, topLeftBounds.Top, 2);
+
+			// Drag huge distance toward bottom-right to verify bottom/right viewport edges stay within map bounds.
+			input.BeginFrame();
+			input.OnMouseMoved(-10000f, -10000f);
+			scene.HandleInput(input);
+			Assert.Equal(mapBounds.Right - halfView.X, _client.WorldCamera.Current.Position.X, 2);
+			Assert.Equal(mapBounds.Bottom - halfView.Y, _client.WorldCamera.Current.Position.Y, 2);
+			var bottomRightBounds = _client.WorldCamera.Current.WorldBounds(viewport);
+			Assert.Equal(mapBounds.Right, bottomRightBounds.Right, 2);
+			Assert.Equal(mapBounds.Bottom, bottomRightBounds.Bottom, 2);
 
 			// Release stops panning.
 			input.BeginFrame();
@@ -233,6 +260,125 @@ public sealed class GameSceneInteractionTests : IDisposable
 			input.OnMouseMoved(100f, 100f);
 			scene.HandleInput(input);
 			Assert.Equal(releasedPos, _client.WorldCamera.Current.Position);
+		}
+		finally
+		{
+			scene.Exit();
+			clientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void MinZoomAdaptsToWideAndSmallMapsAndClampsInitialCamera()
+	{
+		// Wide map: 128x32 tiles -> 4096x1024 on 1280x720 viewport -> fit zoom limited by width (1280/4096)
+		var (_, wideClientMods, _, wideScene, _, _) = StartGameScene(mapWidth: 128, mapHeight: 32);
+		try
+		{
+			var expectedWideMinZoom = 1280f / 4096f;
+			Assert.Equal(expectedWideMinZoom, wideScene.MinZoom, 4);
+
+			var zoomOut = new InputState();
+			zoomOut.BeginFrame();
+			zoomOut.OnMouseMoved(640f, 360f);
+			zoomOut.OnScroll(-100f);
+			wideScene.HandleInput(zoomOut);
+
+			var wideCamera = _client.WorldCamera.Current;
+			Assert.Equal(expectedWideMinZoom, wideCamera.Zoom, 4);
+			Assert.Equal(2048f, wideCamera.Position.X, 2);
+			Assert.Equal(512f, wideCamera.Position.Y, 2);
+		}
+		finally
+		{
+			wideScene.Exit();
+			wideClientMods.Dispose();
+		}
+
+		// Small map: 16x16 tiles -> 512x512 on 1280x720 viewport -> initial zoom clamped up to 720/512
+		var (_, smallClientMods, _, smallScene, _, _) = StartGameScene(mapWidth: 16, mapHeight: 16);
+		try
+		{
+			var expectedSmallMinZoom = 720f / 512f;
+			Assert.Equal(expectedSmallMinZoom, smallScene.MinZoom, 4);
+
+			var smallCamera = _client.WorldCamera.Current;
+			Assert.Equal(expectedSmallMinZoom, smallCamera.Zoom, 4);
+			Assert.Equal(256f, smallCamera.Position.X, 2);
+			Assert.Equal(256f, smallCamera.Position.Y, 2);
+		}
+		finally
+		{
+			smallScene.Exit();
+			smallClientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void CameraPanCentersOversizedAxisAndClampsUndersizedAxis()
+	{
+		// 64x64 map (2048x2048) on 1280x720 viewport at zoom=0.5 -> WorldSize is 2560x1440.
+		// X exceeds map width so stays centered at 1024; Y is smaller so clamps to [720, 1328].
+		var (_, clientMods, match, scene, _, _) = StartGameScene(mapWidth: 64, mapHeight: 64);
+		try
+		{
+			var mapBounds = match.GameMap!.Bounds;
+			var viewport = new Vector2(_window.Size.Width, _window.Size.Height);
+			_client.WorldCamera.Set(new Camera2D(new Vector2(1024f, 1024f), Zoom: 0.5f));
+
+			var input = new InputState();
+			input.BeginFrame();
+			input.OnMouseMoved(640f, 360f);
+			input.OnMouseButtonDown(MouseButton.Right);
+			Assert.True(scene.HandleInput(input));
+
+			// Pan far toward top-left
+			input.BeginFrame();
+			input.OnMouseMoved(10000f, 10000f);
+			scene.HandleInput(input);
+			var topCamera = _client.WorldCamera.Current;
+			Assert.Equal(1024f, topCamera.Position.X, 2);
+			Assert.Equal(720f, topCamera.Position.Y, 2);
+			Assert.Equal(mapBounds.Top, topCamera.WorldBounds(viewport).Top, 2);
+
+			// Pan far toward bottom-right
+			input.BeginFrame();
+			input.OnMouseMoved(-10000f, -10000f);
+			scene.HandleInput(input);
+			var bottomCamera = _client.WorldCamera.Current;
+			Assert.Equal(1024f, bottomCamera.Position.X, 2);
+			Assert.Equal(1328f, bottomCamera.Position.Y, 2);
+			Assert.Equal(mapBounds.Bottom, bottomCamera.WorldBounds(viewport).Bottom, 2);
+		}
+		finally
+		{
+			scene.Exit();
+			clientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void WindowResizeUpdatesMinZoomAndReclampsCamera()
+	{
+		var (_, clientMods, _, scene, _, _) = StartGameScene(mapWidth: 64, mapHeight: 64);
+		try
+		{
+			var zoomOut = new InputState();
+			zoomOut.BeginFrame();
+			zoomOut.OnMouseMoved(640f, 360f);
+			zoomOut.OnScroll(-100f);
+			scene.HandleInput(zoomOut);
+			Assert.Equal(720f / 2048f, _client.WorldCamera.Current.Zoom, 4);
+
+			_window.Size = new Size(1920, 1080);
+			scene.Update(new LogicTime(1, GameLoop.DefaultFixedStep, Fixed64.Zero), new InputState());
+
+			var expectedMinZoom = 1080f / 2048f;
+			Assert.Equal(expectedMinZoom, scene.MinZoom, 4);
+			var camera = _client.WorldCamera.Current;
+			Assert.Equal(expectedMinZoom, camera.Zoom, 4);
+			Assert.Equal(1024f, camera.Position.X, 2);
+			Assert.Equal(1024f, camera.Position.Y, 2);
 		}
 		finally
 		{

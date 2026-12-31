@@ -7,7 +7,6 @@ using Arch.Core;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
@@ -44,6 +43,7 @@ public sealed class TestMapScene : Scene
 	private readonly ProjectileRenderer _projectileRenderer = new();
 
 	private MapRenderPipeline? _pipeline;
+	private float _mapRenderTime;
 	private SpriteBatch? _uiSprites;
 	private SpriteBatch? _unitSprites;
 	private UiRoot? _ui;
@@ -111,7 +111,7 @@ public sealed class TestMapScene : Scene
 		if (input.WasKeyPressed(Key.Num1) || input.WasKeyPressed(Key.Numpad1))
 			QueueSpawn(world, input, ownerPlayerId: _session.Client.PlayerId ?? 0, team: 0);
 		if (input.WasKeyPressed(Key.Num2) || input.WasKeyPressed(Key.Numpad2))
-			QueueSpawn(world, input, ownerPlayerId: _session.Client.PlayerId == 2 ? 3 : 2, team: 2);
+			QueueSpawn(world, input, ownerPlayerId: _session.Client.PlayerId == 1 ? 2 : 1, team: 1);
 		if (input.WasMouseButtonPressed(MouseButton.Right)) QueueDelete(world, input);
 
 		return true;
@@ -133,7 +133,8 @@ public sealed class TestMapScene : Scene
 
 		if (_pipeline is not null)
 		{
-			_pipeline.Begin(camera);
+			_mapRenderTime += (float)time.FrameDelta;
+			_pipeline.Begin(camera, _mapRenderTime);
 			_pipeline.End();
 		}
 

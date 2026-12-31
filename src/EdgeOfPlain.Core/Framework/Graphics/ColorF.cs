@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Globalization;
 using Tomlyn.Serialization;
 
@@ -102,6 +104,43 @@ public readonly record struct ColorF(byte R, byte G, byte B, byte A)
 
 	public static ColorF TianyiBlue => new(102, 204, 255, 255);
 	public static ColorF AlingRed => new(238, 0, 0, 255);
+
+	public const int NeutralFactionColorId = -1;
+	public const int PlayerFactionColorCount = 16;
+
+	public static FrozenDictionary<int, ColorF> FactionColors { get; } = CreateFactionColors();
+
+	public static ColorF GetFactionColor(int playerId)
+	{
+		if (FactionColors.TryGetValue(playerId, out var color))
+			return color;
+
+		return playerId < 0
+			? FactionColors[NeutralFactionColorId]
+			: FactionColors[playerId % PlayerFactionColorCount];
+	}
+
+	private static FrozenDictionary<int, ColorF> CreateFactionColors()
+		=> new Dictionary<int, ColorF>
+		{
+			[NeutralFactionColorId] = new(140, 150, 162, 255), // #8C96A2 Neutral Slate Gray
+			[0] = new(46, 139, 255, 255),                      // #2E8BFF Azure Blue
+			[1] = new(240, 50, 60, 255),                       // #F0323C Crimson Red
+			[2] = new(255, 208, 38, 255),                      // #FFD026 Amber Gold
+			[3] = new(34, 212, 90, 255),                       // #22D45A Emerald Green
+			[4] = new(255, 120, 31, 255),                      // #FF781F Tangerine Orange
+			[5] = new(28, 232, 240, 255),                      // #1CE8F0 Electric Cyan
+			[6] = new(156, 77, 255, 255),                      // #9C4DFF Royal Violet
+			[7] = new(255, 79, 168, 255),                      // #FF4FA8 Hot Rose
+			[8] = new(166, 240, 40, 255),                      // #A6F028 Chartreuse Lime
+			[9] = new(15, 148, 156, 255),                      // #0F949C Deep Teal
+			[10] = new(158, 20, 56, 255),                      // #9E1438 Burgundy Wine
+			[11] = new(255, 148, 130, 255),                    // #FF9482 Coral Peach
+			[12] = new(184, 115, 51, 255),                     // #B87333 Bronze Copper
+			[13] = new(223, 60, 232, 255),                     // #DF3CE8 Vivid Orchid
+			[14] = new(108, 245, 194, 255),                    // #6CF5C2 Mint Seafoam
+			[15] = new(240, 244, 250, 255),                    // #F0F4FA Pearl White
+		}.ToFrozenDictionary();
 
 	public static ColorF FromRgb(uint rgb) => new(
 		(byte)(rgb >> 16 & 0xFF),

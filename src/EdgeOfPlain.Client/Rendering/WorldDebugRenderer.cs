@@ -2,13 +2,9 @@ using System;
 using System.Numerics;
 using Arch.Core;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Content.Base.Animations;
-using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Core.Framework.Graphics;
-using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Worlds;
-using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
 using SFML.Graphics;
 using SFML.System;
@@ -21,9 +17,7 @@ namespace EdgeOfPlain.Client.Rendering;
 public sealed class WorldDebugRenderer(IRenderTarget target)
 {
 	private const uint UnitLayer = 10;
-	private const float UnitVisualSize = 40f;
 
-	private static readonly Vector2 _unitOrigin = new(UnitVisualSize / 2f, UnitVisualSize / 2f);
 	private static readonly Vector2[] _radiusCircle = CreateRadiusCircle();
 	private static readonly SfColor _collisionColor = new(80, 230, 120, 220);
 	private static readonly SfColor _disabledCollisionColor = new(150, 150, 150, 170);
@@ -31,6 +25,7 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 	private static readonly SfColor _goalColor = new(255, 210, 70, 255);
 
 	private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
+	private readonly UnitRenderer _unitRenderer = new();
 	private Vertex[] _debugVertices = new Vertex[1024];
 	private int _debugVertexCount;
 
@@ -45,55 +40,7 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 		ArgumentNullException.ThrowIfNull(sprites);
 		ArgumentNullException.ThrowIfNull(world);
 
-		var description = new QueryDescription().WithAll<TransformComponent, HealthComponent>();
-		world.Content.TryGetExtension<AnimationCatalog>(out var animations);
-		var animOffset = alpha * (stepDuration ?? GameLoop.DefaultFixedStep);
-
-		sprites.Begin(camera);
-
-		if (unitTexture is not null)
-		{
-			world.World.Query(description, (Entity entity, ref TransformComponent transform) =>
-			{
-				var position = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
-				var rotation = AngleExtension.LerpAngle(transform.PreviousRotation, transform.Rotation, alpha);
-
-				if (animations is not null &&
-				    entity.TryGet<AnimationComponent>(out var anim) &&
-				    animations.TryGet(anim.AnimationSetId, out var animBp) &&
-				    animBp.TryResolveSprite(in anim, animOffset, out var spriteAnimation, out var animationTime))
-				{
-					sprites.Draw(
-						new RenderMetadata
-						{
-							Texture = unitTexture,
-							Layer = UnitLayer,
-							Animation = spriteAnimation,
-							AnimationTime = animationTime,
-							Size = new Vector2(animBp.FrameWidth, animBp.FrameHeight),
-							Origin = new Vector2(animBp.FrameWidth / 2f, animBp.FrameHeight / 2f),
-							Rotation = (float)rotation,
-						},
-						(float)position.X,
-						(float)position.Y);
-					return;
-				}
-
-				sprites.Draw(
-					new RenderMetadata
-					{
-						Texture = unitTexture,
-						Layer = UnitLayer,
-						Size = new Vector2(UnitVisualSize),
-						Origin = _unitOrigin,
-						Rotation = (float)rotation,
-					},
-					(float)position.X,
-					(float)position.Y);
-			});
-		}
-
-		sprites.End();
+		_unitRenderer.Draw(sprites, world, camera, alpha, unitTexture, stepDuration);
 		DrawOverlays(world, camera, alpha);
 	}
 

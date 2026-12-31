@@ -7,6 +7,7 @@ using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Core.Framework.Graphics;
 using FixedMathSharp;
+using Zio;
 
 namespace EdgeOfPlain.Content.Base.Animations;
 
@@ -65,10 +66,11 @@ public sealed class AnimationBlueprint
 {
 	private readonly Dictionary<string, CompiledAnimationClip> _clips;
 
-	internal AnimationBlueprint(int id, string key, AnimationTrait definition)
+	internal AnimationBlueprint(int id, string key, AnimationTrait definition, UPath? texturePath = null)
 	{
 		Id = id;
 		Key = key;
+		TexturePath = texturePath;
 		FrameWidth = definition.FrameWidth;
 		FrameHeight = definition.FrameHeight;
 
@@ -123,6 +125,8 @@ public sealed class AnimationBlueprint
 	public int Id { get; }
 
 	public string Key { get; }
+
+	public UPath? TexturePath { get; }
 
 	public int FrameWidth { get; }
 
@@ -183,7 +187,7 @@ public sealed class AnimationCatalog
 		}
 	}
 
-	public int Register(string key, AnimationTrait trait)
+	public int Register(string key, AnimationTrait trait, UPath? texturePath = null)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(key);
 		ArgumentNullException.ThrowIfNull(trait);
@@ -193,7 +197,7 @@ public sealed class AnimationCatalog
 			if (_idByKey.TryGetValue(key, out var existingId)) return existingId;
 
 			var id = _byId.Count + 1;
-			var blueprint = new AnimationBlueprint(id, key, trait);
+			var blueprint = new AnimationBlueprint(id, key, trait, texturePath);
 			_byId.Add(blueprint);
 			_idByKey.Add(key, id);
 			return id;

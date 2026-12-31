@@ -9,7 +9,6 @@ using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Hud;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
@@ -19,6 +18,7 @@ using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
+using FixedMathSharp;
 using SFML.System;
 
 namespace EdgeOfPlain.Client.Scenes;
@@ -45,7 +45,11 @@ public class GameScene : Scene
 	private readonly MatchLoop _loop;
 	private readonly MatchSessionHudView _matchView;
 	private readonly WorldSelectionRenderer _selectionRenderer;
+	private readonly UnitRenderer _unitRenderer = new();
+	private readonly ProjectileRenderer _projectileRenderer = new();
 	private MapRenderPipeline? _pipeline;
+	private float _mapRenderTime;
+	private SpriteBatch? _worldSprites;
 	private bool _subscribed;
 	private bool _exited;
 	private bool _cameraInitialized;
@@ -86,7 +90,7 @@ public class GameScene : Scene
 		if (_isMultiWorld) _currentWorld = WorldKey.Primary;
 	}
 
-	public float MinZoom { get; set; } = DefaultMinZoom;
+	public float MinZoom => ComputeMinZoom(GetViewportSize());
 
 	public float MaxZoom { get; set; } = DefaultMaxZoom;
 
@@ -134,6 +138,7 @@ public class GameScene : Scene
 		}
 
 		_hudSprites = new SpriteBatch(_client.Ui, _client.Assets, _client.Fonts);
+		_worldSprites = new SpriteBatch(_client.RenderTarget, _client.Assets, _client.Fonts);
 		EnsureCameraInitialized();
 		RebuildHud();
 	}
@@ -143,6 +148,7 @@ public class GameScene : Scene
 		_loop.Poll();
 		_loop.Step(time);
 		EnsureCameraInitialized();
+		EnsureCameraClamped();
 		PruneSelectedUnits();
 
 		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
@@ -192,6 +198,7 @@ public class GameScene : Scene
 			return hudHandled;
 
 		EnsureCameraInitialized();
+		EnsureCameraClamped();
 
 		var worldHandled = false;
 
@@ -237,6 +244,7 @@ public class GameScene : Scene
 		_loop.Poll();
 		_loop.Step(GameLoop.DefaultFixedStep);
 		EnsurePipeline();
+		EnsureCameraClamped();
 
 		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
 		var nextFactionId = _matchView.LocalFactionId;
@@ -248,11 +256,22 @@ public class GameScene : Scene
 
 		if (_pipeline is not null)
 		{
+			_mapRenderTime += (float)time.FrameDelta;
 			var camera = _client.WorldCamera.Evaluate((float)time.Alpha);
 			_client.Window.Camera = camera;
-			_pipeline.Begin(camera);
+			_pipeline.Begin(camera, _mapRenderTime);
 			_pipeline.End();
-			_selectionRenderer.Draw(camera, _loop.World, _selectedUnits, SelectionBoxWorld);
+
+			var alpha = FixedMath.Clamp(time.Alpha, Fixed64.Zero, Fixed64.One);
+			if (_loop.World is { } world && _worldSprites is not null)
+			{
+				_worldSprites.Begin(camera);
+				_unitRenderer.DrawUnits(_worldSprites, world, alpha);
+				_projectileRenderer.DrawProjectiles(_worldSprites, world, alpha);
+				_worldSprites.End();
+			}
+
+			_selectionRenderer.Draw(camera, _loop.World, _selectedUnits, SelectionBoxWorld, alpha);
 		}
 
 		if (_handledHudInputThisFrame)
@@ -300,11 +319,15 @@ public class GameScene : Scene
 
 		_hudSprites?.Dispose();
 		_hudSprites = null;
+		_worldSprites?.Dispose();
+		_worldSprites = null;
 		_hudRoot.ResetTooltip();
 		_handledHudInputThisFrame = false;
 
 		_pipeline?.Dispose();
 		_pipeline = null;
+		_unitRenderer.Reset();
+		_projectileRenderer.Reset();
 		_selectionRenderer.Reset();
 		_selectedUnits.Clear();
 		_isBoxSelecting = false;
@@ -319,6 +342,8 @@ public class GameScene : Scene
 	{
 		_pipeline?.Dispose();
 		_pipeline = null;
+		_unitRenderer.Reset();
+		_projectileRenderer.Reset();
 		_selectionRenderer.Reset();
 		_selectedUnits.Clear();
 		_isBoxSelecting = false;
@@ -476,15 +501,43 @@ public class GameScene : Scene
 	{
 		if (_cameraInitialized || _session.GameMap is not { } map) return;
 
-		_client.WorldCamera.Reset(new Camera2D(new Vector2(map.Bounds.Width / 2f, map.Bounds.Height / 2f)));
+		var center = new Vector2(
+			map.Bounds.X + map.Bounds.Width / 2f,
+			map.Bounds.Y + map.Bounds.Height / 2f);
+		_client.WorldCamera.Reset(ClampCamera(new Camera2D(center), GetViewportSize()));
 		_cameraInitialized = true;
+	}
+
+	private void EnsureCameraClamped()
+	{
+		if (!_cameraInitialized || _session.GameMap is null) return;
+
+		var viewport = GetViewportSize();
+		if (viewport is not { X: > 0f, Y: > 0f }) return;
+
+		var current = _client.WorldCamera.Current;
+		var clamped = ClampCamera(current, viewport);
+		if (clamped != current)
+			_client.WorldCamera.Set(clamped);
+	}
+
+	private float ComputeMinZoom(Vector2 viewport)
+	{
+		if (_session.GameMap is { Bounds: { Width: > 0f, Height: > 0f } bounds } &&
+		    viewport is { X: > 0f, Y: > 0f })
+		{
+			var fitZoom = MathF.Min(viewport.X / bounds.Width, viewport.Y / bounds.Height);
+			return MathF.Max(Camera2D.MinZoom, fitZoom);
+		}
+
+		return MathF.Max(Camera2D.MinZoom, DefaultMinZoom);
 	}
 
 	private void HandleCameraZoom(IInputState input)
 	{
 		var camera = _client.WorldCamera.Current;
 		var viewport = GetViewportSize();
-		var minZoom = MathF.Max(Camera2D.MinZoom, MinZoom);
+		var minZoom = ComputeMinZoom(viewport);
 		var maxZoom = MathF.Max(minZoom, MaxZoom);
 		var factor = MathF.Pow(ZoomStepFactor, input.ScrollDelta);
 		var nextZoom = Math.Clamp(camera.Zoom * factor, minZoom, maxZoom);
@@ -501,7 +554,7 @@ public class GameScene : Scene
 			nextCamera = nextCamera with { Position = nextCamera.Position + (anchorWorld - nextWorldAtPointer) };
 		}
 
-		_client.WorldCamera.Set(ClampCameraPosition(nextCamera));
+		_client.WorldCamera.Set(ClampCamera(nextCamera, viewport));
 	}
 
 	private bool HandleCameraPan(IInputState input, bool hudHandled)
@@ -523,7 +576,7 @@ public class GameScene : Scene
 			var previousWorld = camera.ScreenToWorld(_lastPanScreenPosition, viewport);
 			var currentWorld = camera.ScreenToWorld(input.MousePosition, viewport);
 			var nextCamera = camera with { Position = camera.Position + (previousWorld - currentWorld) };
-			_client.WorldCamera.Set(ClampCameraPosition(nextCamera));
+			_client.WorldCamera.Set(ClampCamera(nextCamera, viewport));
 		}
 
 		_lastPanScreenPosition = input.MousePosition;
@@ -683,17 +736,26 @@ public class GameScene : Scene
 			: camera.Position;
 	}
 
-	private Camera2D ClampCameraPosition(Camera2D camera)
+	private Camera2D ClampCamera(Camera2D camera, Vector2 viewport)
 	{
 		if (_session.GameMap is not { } map) return camera;
 
 		var bounds = map.Bounds;
-		return camera with
+		if (viewport is not { X: > 0f, Y: > 0f })
 		{
-			Position = new Vector2(
-				Math.Clamp(camera.Position.X, bounds.Left, bounds.Right),
-				Math.Clamp(camera.Position.Y, bounds.Top, bounds.Bottom)),
-		};
+			return camera with
+			{
+				Position = new Vector2(
+					Math.Clamp(camera.Position.X, bounds.Left, bounds.Right),
+					Math.Clamp(camera.Position.Y, bounds.Top, bounds.Bottom)),
+			};
+		}
+
+		var minZoom = ComputeMinZoom(viewport);
+		var maxZoom = MathF.Max(minZoom, MaxZoom);
+		var clampedZoom = Math.Clamp(camera.Zoom, minZoom, maxZoom);
+		var clamped = clampedZoom == camera.Zoom ? camera : camera with { Zoom = clampedZoom };
+		return clamped.ClampTo(bounds, viewport);
 	}
 
 	private static RectangleF NormalizeRect(Vector2 start, Vector2 end)
