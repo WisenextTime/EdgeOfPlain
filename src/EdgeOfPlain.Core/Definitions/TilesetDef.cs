@@ -24,6 +24,8 @@ public class TilesetDef(string id) : ContentDef(id)
 	public int VerticalSpacing { get; set; } = 0;
 
 	public Dictionary<string, TileData> TileData { get; set; } = [];
+	public int[]? PaletteTiles { get; set; }
+	public List<TileTransitionDef> Transitions { get; set; } = [];
 }
 
 public struct TileData
@@ -40,6 +42,13 @@ public struct TileData
 		set;
 	}
 
+	public string Group
+	{
+		get => field ?? "";
+		set;
+	}
+
 	public int[]? Animation { get; set; }
 	public int[]? Random { get; set; }
+	public AutoTileDef? AutoTile { get; set; }
 }

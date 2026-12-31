@@ -1,0 +1,6 @@
+type = "tileRenderer"
+
+id = "shoreOverlay"
+shaderPath = "Shaders/shoreOverlay.glsl"
+useZoom = true
+useTime = true

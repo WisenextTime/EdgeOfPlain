@@ -13,6 +13,9 @@ public class TileRendererDef(string id) : ContentDef(id)
 	[TomlIgnore]
 	public UPath ShaderKey => ResolveResourcePath(ShaderPath);
 
+	public bool UseZoom { get; set; }
+	public bool UseTime { get; set; }
+
 	public Dictionary<string, ShaderUniform> Uniforms = [];
 }
 

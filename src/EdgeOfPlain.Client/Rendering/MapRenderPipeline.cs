@@ -57,13 +57,16 @@ public sealed class TileMaterial(TextureData textureData, IRenderTarget target, 
 	}
 
 	public void AddTile(int tileX, int tileY, MapTile tile)
+		=> AddTileUv(tileX, tileY, tile.Uv);
+
+	public void AddTileUv(int tileX, int tileY, RectangleF localUv)
 	{
 		var tileSize = GameMap.TileSize;
 		var left = tileX * (float)tileSize;
 		var top = tileY * (float)tileSize;
 		var right = left + tileSize;
 		var bottom = top + tileSize;
-		var uv = MapUv(tile.Uv);
+		var uv = MapUv(localUv);
 
 		AddVertex(right, top, uv.Right, uv.Top);
 		AddVertex(right, bottom, uv.Right, uv.Bottom);
@@ -116,10 +119,20 @@ public sealed class TileMaterial(TextureData textureData, IRenderTarget target, 
 
 public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 {
+	private sealed class OverlayPass(int priority, string rendererId, TileRenderer renderer)
+	{
+		public int Priority { get; } = priority;
+		public string RendererId { get; } = rendererId;
+		public TileRenderer Renderer { get; } = renderer;
+	}
+
 	private readonly IRenderTarget _target;
+	private readonly ClientAssetCatalog _assets;
 	private readonly List<TileRenderer> _renderers;
 	private readonly Dictionary<string, TileRenderer> _renderersById;
 	private readonly TileRenderer _defaultRenderer;
+	private readonly List<OverlayPass> _overlayPasses = [];
+	private readonly Dictionary<(int Priority, string RendererId), OverlayPass> _overlayPassesByKey = [];
 
 	public MapRenderPipeline(GameMap map, ClientContext context)
 		: this(map,
@@ -133,46 +146,64 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 		ArgumentNullException.ThrowIfNull(map);
 
 		_target = target ?? throw new ArgumentNullException(nameof(target));
-		ArgumentNullException.ThrowIfNull(assets);
+		_assets = assets ?? throw new ArgumentNullException(nameof(assets));
 		_renderers = new List<TileRenderer>(map.Renderers.Count);
 		_renderersById = new Dictionary<string, TileRenderer>(StringComparer.Ordinal);
 
 		foreach (var definition in map.Renderers)
 		{
-			var renderer = new TileRenderer(definition, _target, assets);
+			var renderer = new TileRenderer(definition, _target, _assets);
 			_renderers.Add(renderer);
 			_renderersById.Add(definition.Id, renderer);
 		}
 
-		_defaultRenderer = new TileRenderer(null, _target, assets);
+		_defaultRenderer = new TileRenderer(null, _target, _assets);
 		Build(map);
 	}
 
 	public IReadOnlyList<TileRenderer> Renderers => _renderers;
+	public int OverlayPassCount => _overlayPasses.Count;
 
-	public void Begin(Camera2D? camera2D)
+	public void Begin(Camera2D? camera2D) => Begin(camera2D, 0f);
+
+	public void Begin(Camera2D? camera2D, float elapsedSeconds)
 	{
 		ApplyCamera(camera2D);
 
-		foreach (var renderer in _renderers)
-			renderer.Begin(camera2D);
-		_defaultRenderer.Begin(camera2D);
+		for (var i = 0; i < _renderers.Count; i++)
+			_renderers[i].Begin(camera2D, elapsedSeconds);
+		_defaultRenderer.Begin(camera2D, elapsedSeconds);
+
+		for (var i = 0; i < _overlayPasses.Count; i++)
+			_overlayPasses[i].Renderer.Begin(camera2D, elapsedSeconds);
 	}
 
 	public void End()
 	{
-		foreach (var renderer in _renderers)
-			renderer.End();
+		for (var i = 0; i < _renderers.Count; i++)
+			_renderers[i].End();
 		_defaultRenderer.End();
+
+		for (var i = 0; i < _overlayPasses.Count; i++)
+			_overlayPasses[i].Renderer.End();
 	}
 
 	private void Build(GameMap map)
 	{
+		var overlays = new List<MapTileOverlay>();
+		var activeOverlays = new List<OverlayPass>();
+
 		foreach (var mapChunk in map.Chunks)
 		{
 			foreach (var renderer in _renderers)
 				renderer.BeginChunk(mapChunk.Position, mapChunk.Bounds);
 			_defaultRenderer.BeginChunk(mapChunk.Position, mapChunk.Bounds);
+			activeOverlays.Clear();
+			for (var i = 0; i < _overlayPasses.Count; i++)
+			{
+				_overlayPasses[i].Renderer.BeginChunk(mapChunk.Position, mapChunk.Bounds);
+				activeOverlays.Add(_overlayPasses[i]);
+			}
 
 			for (var localY = 0; localY < mapChunk.Rows; localY++)
 			for (var localX = 0; localX < mapChunk.Columns; localX++)
@@ -185,16 +216,55 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 
 				var renderer = ResolveRenderer(tile);
 				renderer.AddTile(tileX, tileY, tile);
+
+				map.GetTileOverlays(tileX, tileY, overlays);
+				for (var i = 0; i < overlays.Count; i++)
+				{
+					var overlay = overlays[i];
+					var pass = GetOrCreateOverlayPass(overlay.Priority, overlay.Renderer, mapChunk, activeOverlays);
+					pass.Renderer.AddOverlay(tileX, tileY, overlay.Tileset, overlay.Uv);
+				}
 			}
 
 			foreach (var renderer in _renderers)
 				renderer.EndChunk();
 			_defaultRenderer.EndChunk();
+			for (var i = 0; i < activeOverlays.Count; i++)
+				activeOverlays[i].Renderer.EndChunk();
 		}
+
+		_overlayPasses.Sort(static (left, right) =>
+		{
+			var byPriority = left.Priority.CompareTo(right.Priority);
+			return byPriority != 0 ? byPriority : string.CompareOrdinal(left.RendererId, right.RendererId);
+		});
 
 		foreach (var renderer in _renderers)
 			renderer.Upload();
 		_defaultRenderer.Upload();
+		for (var i = 0; i < _overlayPasses.Count; i++)
+			_overlayPasses[i].Renderer.Upload();
+	}
+
+	private OverlayPass GetOrCreateOverlayPass(
+		int priority,
+		TileRendererDef? definition,
+		MapChunk currentChunk,
+		List<OverlayPass> activeOverlays)
+	{
+		var rendererId = definition?.Id ?? string.Empty;
+		var key = (priority, rendererId);
+		if (_overlayPassesByKey.TryGetValue(key, out var existing))
+			return existing;
+
+		var renderer = new TileRenderer(definition, _target, _assets);
+		renderer.BeginChunk(currentChunk.Position, currentChunk.Bounds);
+
+		var pass = new OverlayPass(priority, rendererId, renderer);
+		_overlayPassesByKey.Add(key, pass);
+		_overlayPasses.Add(pass);
+		activeOverlays.Add(pass);
+		return pass;
 	}
 
 	private TileRenderer ResolveRenderer(MapTile tile)
@@ -227,6 +297,8 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 		foreach (var renderer in _renderers)
 			renderer.Dispose();
 		_defaultRenderer.Dispose();
+		for (var i = 0; i < _overlayPasses.Count; i++)
+			_overlayPasses[i].Renderer.Dispose();
 	}
 }
 
@@ -282,13 +354,26 @@ public sealed class TileRenderer : IDisposable
 		if (tile.Tileset is null)
 			throw new InvalidOperationException($"Tile ({tileX},{tileY}) has no tileset material.");
 
-		var textureKey = TextureData.NormalizeKey(tile.Tileset.TextureKey);
+		var material = GetOrCreateMaterial(tileX, tileY, tile.Tileset);
+		material.AddTile(tileX, tileY, tile);
+	}
+
+	public void AddOverlay(int tileX, int tileY, MapTileset tileset, RectangleF uv)
+	{
+		ArgumentNullException.ThrowIfNull(tileset);
+		var material = GetOrCreateMaterial(tileX, tileY, tileset);
+		material.AddTileUv(tileX, tileY, uv);
+	}
+
+	private TileMaterial GetOrCreateMaterial(int tileX, int tileY, MapTileset tileset)
+	{
+		var textureKey = TextureData.NormalizeKey(tileset.TextureKey);
 
 		if (!_materialsByTexture.TryGetValue(textureKey, out var material))
 		{
 			if (!_assets.TryGet<TextureData>(textureKey, out var texture))
 				throw new InvalidOperationException(
-					$"Tileset '{tile.Tileset.Definition.Id}' references missing texture '{textureKey}'.");
+					$"Tileset '{tileset.Definition.Id}' references missing texture '{textureKey}'.");
 
 			material = new TileMaterial(texture, _target, _assets);
 			material.BeginChunk(_chunkPosition, _chunkBounds);
@@ -297,7 +382,7 @@ public sealed class TileRenderer : IDisposable
 			_materials.Add(material);
 		}
 
-		material.AddTile(tileX, tileY, tile);
+		return material;
 	}
 
 	public void Upload()
@@ -306,7 +391,7 @@ public sealed class TileRenderer : IDisposable
 			material.Upload();
 	}
 
-	public void Begin(Camera2D? camera2D)
+	public void Begin(Camera2D? camera2D, float elapsedSeconds = 0f)
 	{
 		var pixels = new Vector2(_target.Size.X, _target.Size.Y);
 		_cameraBounds = camera2D?.CullingBounds(pixels);
@@ -318,8 +403,11 @@ public sealed class TileRenderer : IDisposable
 			shader.SetUniform("u_cameraSize", new Vec2(world.X, world.Y));
 			shader.SetUniform("u_cameraRotation", camera.Rotation);
 
-			if (Definition?.Id is null or "randomTileColor")
+			if (Definition is null || Definition.UseZoom || Definition.Id == "randomTileColor")
 				shader.SetUniform("u_zoom", camera.Zoom);
+
+			if (Definition is { UseTime: true })
+				shader.SetUniform("u_time", elapsedSeconds);
 		}
 
 		foreach (var material in _materials)

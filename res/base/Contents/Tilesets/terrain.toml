@@ -1,0 +1,276 @@
+type = "tileset"
+
+id = "terrain"
+width = 1024
+height = 736
+texture = "Textures/Tiles/terrain#main"
+paletteTiles = [0, 8, 16, 24, 32, 40, 48, 49, 50, 51, 64, 128, 192, 256, 52, 53, 54, 55]
+
+[tileData."0"]
+# default ground terrain
+renderer = "terrainTile"
+group = "rock"
+random = [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7]
+
+[tileData."8"]
+# default ground terrain
+renderer = "terrainTile"
+group = "grass"
+random = [8, 8, 9, 9, 10, 10, 11, 11, 12, 13, 14, 15]
+
+[tileData."16"]
+# default ground terrain
+renderer = "terrainTile"
+group = "sand"
+random = [16, 16, 17, 17, 18, 18, 19, 19, 20, 21, 22, 23]
+
+[tileData."24"]
+# default ground terrain
+renderer = "terrainTile"
+group = "snow"
+random = [24, 24, 25, 25, 26, 26, 27, 27, 28, 29, 30, 31]
+
+[tileData."32"]
+terrain = "water"
+renderer = "waterTile"
+group = "water"
+random = [32, 32, 33, 33, 34, 34, 35, 35, 36, 37, 38, 39]
+
+[tileData."40"]
+terrain = "lava"
+renderer = "lavaTile"
+group = "lava"
+random = [40, 40, 41, 41, 42, 42, 43, 43, 44, 45, 46, 47]
+
+[tileData."48"]
+# default ground terrain (walkable high ground)
+renderer = "terrainTile"
+group = "rockHigh"
+random = [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7]
+
+[tileData."49"]
+# default ground terrain (walkable high ground)
+renderer = "terrainTile"
+group = "grassHigh"
+random = [8, 8, 9, 9, 10, 10, 11, 11, 12, 13, 14, 15]
+
+[tileData."50"]
+# default ground terrain (walkable high ground)
+renderer = "terrainTile"
+group = "sandHigh"
+random = [16, 16, 17, 17, 18, 18, 19, 19, 20, 21, 22, 23]
+
+[tileData."51"]
+# default ground terrain (walkable high ground)
+renderer = "terrainTile"
+group = "snowHigh"
+random = [24, 24, 25, 25, 26, 26, 27, 27, 28, 29, 30, 31]
+
+[tileData."64"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "rockCliff"
+
+[tileData."64".autoTile]
+mode = "Blob47"
+baseTile = 64
+connectTo = ["rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [110, 110, 110, 111]
+taperBaseTile = 112
+taperOnGroups = ["rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."128"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "grassCliff"
+
+[tileData."128".autoTile]
+mode = "Blob47"
+baseTile = 128
+connectTo = ["rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [174, 174, 174, 175]
+taperBaseTile = 176
+taperOnGroups = ["rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."192"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "sandCliff"
+
+[tileData."192".autoTile]
+mode = "Blob47"
+baseTile = 192
+connectTo = ["rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [238, 238, 238, 239]
+taperBaseTile = 240
+taperOnGroups = ["rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."256"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "snowCliff"
+
+[tileData."256".autoTile]
+mode = "Blob47"
+baseTile = 256
+connectTo = ["rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [302, 302, 302, 303]
+taperBaseTile = 304
+taperOnGroups = ["rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."52"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "rockCoastCliff"
+
+[tileData."52".autoTile]
+mode = "Blob47"
+baseTile = 64
+connectTo = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [110, 110, 110, 111]
+taperBaseTile = 112
+taperOnGroups = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."53"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "grassCoastCliff"
+
+[tileData."53".autoTile]
+mode = "Blob47"
+baseTile = 128
+connectTo = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [174, 174, 174, 175]
+taperBaseTile = 176
+taperOnGroups = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."54"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "sandCoastCliff"
+
+[tileData."54".autoTile]
+mode = "Blob47"
+baseTile = 192
+connectTo = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [238, 238, 238, 239]
+taperBaseTile = 240
+taperOnGroups = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[tileData."55"]
+terrain = "cliff"
+renderer = "terrainTile"
+group = "snowCoastCliff"
+
+[tileData."55".autoTile]
+mode = "Blob47"
+baseTile = 256
+connectTo = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+clampToEdge = true
+interiorRandom = [302, 302, 302, 303]
+taperBaseTile = 304
+taperOnGroups = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh"]
+taperRenderer = "terrainTile"
+
+[[transitions]]
+sourceGroups = ["sand", "sandHigh"]
+targetGroups = ["rock", "rockHigh"]
+baseTile = 320
+priority = 10
+renderer = "terrainTile"
+
+[[transitions]]
+sourceGroups = ["grass", "grassHigh"]
+targetGroups = ["rock", "rockHigh", "sand", "sandHigh"]
+baseTile = 352
+priority = 20
+renderer = "terrainTile"
+
+[[transitions]]
+sourceGroups = ["snow", "snowHigh"]
+targetGroups = ["rock", "rockHigh", "sand", "sandHigh", "grass", "grassHigh"]
+baseTile = 384
+priority = 30
+renderer = "terrainTile"
+
+[[transitions]]
+sourceGroups = ["rockCliff", "rockCoastCliff"]
+targetGroups = ["water"]
+baseTile = 544
+priority = 35
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["grassCliff", "grassCoastCliff"]
+targetGroups = ["water"]
+baseTile = 576
+priority = 36
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["sandCliff", "sandCoastCliff"]
+targetGroups = ["water"]
+baseTile = 608
+priority = 37
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["snowCliff", "snowCoastCliff"]
+targetGroups = ["water"]
+baseTile = 640
+priority = 38
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["rock", "rockHigh"]
+targetGroups = ["water"]
+baseTile = 416
+priority = 40
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["grass", "grassHigh"]
+targetGroups = ["water"]
+baseTile = 448
+priority = 41
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["sand", "sandHigh"]
+targetGroups = ["water"]
+baseTile = 480
+priority = 42
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["snow", "snowHigh"]
+targetGroups = ["water"]
+baseTile = 512
+priority = 43
+renderer = "shoreOverlay"
+
+[[transitions]]
+sourceGroups = ["rockCliff", "grassCliff", "sandCliff", "snowCliff"]
+targetGroups = ["rock", "grass", "sand", "snow"]
+baseTile = 672
+priority = 60
+
+[[transitions]]
+sourceGroups = ["rock", "grass", "sand", "snow", "rockHigh", "grassHigh", "sandHigh", "snowHigh", "rockCliff", "grassCliff", "sandCliff", "snowCliff", "rockCoastCliff", "grassCoastCliff", "sandCoastCliff", "snowCoastCliff"]
+targetGroups = ["lava"]
+baseTile = 704
+priority = 70

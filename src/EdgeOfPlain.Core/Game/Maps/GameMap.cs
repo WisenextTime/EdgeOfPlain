@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -18,9 +19,12 @@ public sealed class GameMap
 	private readonly ushort[,] _tiles;
 	private readonly MapTileset[] _tilesets;
 	private readonly TileRendererDef[] _renderers;
+	private readonly Dictionary<string, TileRendererDef> _renderersById;
 	private readonly RegionDef[] _regions;
 	private readonly TriggerDef[] _triggers;
 	private readonly VariableDef[] _variables;
+	private readonly Func<int, int, string?> _getGroupAt;
+	private readonly Func<int, int, bool> _isInside;
 	private Version _mapVersion = Map.DefaultMapVersion;
 	private ContentStore? _store;
 
@@ -38,9 +42,14 @@ public sealed class GameMap
 		_tiles = tiles;
 		_tilesets = tilesets;
 		_renderers = renderers;
+		_renderersById = new Dictionary<string, TileRendererDef>(renderers.Length, StringComparer.Ordinal);
+		for (var i = 0; i < renderers.Length; i++)
+			_renderersById.TryAdd(renderers[i].Id, renderers[i]);
 		_regions = regions;
 		_triggers = triggers;
 		_variables = variables;
+		_getGroupAt = GetGroupAt;
+		_isInside = IsInside;
 		Program = program;
 		Chunks = chunks;
 		ChunkSize = chunkSize;
@@ -143,6 +152,68 @@ public sealed class GameMap
 			TileSize,
 			TileSize);
 
+	[ThreadStatic]
+	private static List<ResolvedTileOverlay>? _overlayScratch;
+
+	public void GetTileOverlays(int tileX, int tileY, List<MapTileOverlay> destination)
+	{
+		ArgumentNullException.ThrowIfNull(destination);
+		destination.Clear();
+
+		if (!IsInside(tileX, tileY))
+			return;
+
+		var id = _tiles[tileX, tileY];
+		if (id == Map.EmptyGid)
+			return;
+
+		var index = FindTilesetIndex(_tilesets, id);
+		if (index < 0)
+			return;
+
+		var tileset = _tilesets[index];
+		var baseLocalId = tileset.LocalId(id);
+
+		var resolved = _overlayScratch ??= [];
+		AutoTileResolver.CollectOverlays(tileX, tileY, tileset, baseLocalId, _getGroupAt, _isInside, resolved);
+
+		for (var i = 0; i < resolved.Count; i++)
+		{
+			var item = resolved[i];
+			TileRendererDef? renderer = null;
+			if (!string.IsNullOrWhiteSpace(item.Renderer))
+			{
+				renderer = _store!.Get<TileRendererDef>(item.Renderer, tileset.Definition) ??
+				           (_renderersById.TryGetValue(item.Renderer, out var cached) ? cached : null) ??
+				           throw new MapException($"Unknow renderer {item.Renderer}");
+			}
+
+			destination.Add(new MapTileOverlay(
+				tileset,
+				item.LocalId,
+				tileset.GetUv(item.LocalId),
+				renderer,
+				item.Priority));
+		}
+	}
+
+	private string? GetGroupAt(int tileX, int tileY)
+	{
+		if (!IsInside(tileX, tileY))
+			return null;
+
+		var id = _tiles[tileX, tileY];
+		if (id == Map.EmptyGid)
+			return null;
+
+		var index = FindTilesetIndex(_tilesets, id);
+		if (index < 0)
+			return null;
+
+		var tileset = _tilesets[index];
+		return tileset.GetGroup(tileset.LocalId(id));
+	}
+
 	private MapTile ResolveTile(int tileX, int tileY, ushort id)
 	{
 		if (id == Map.EmptyGid)
@@ -155,7 +226,7 @@ public sealed class GameMap
 		var tileset = _tilesets[index];
 		var baseLocalId = tileset.LocalId(id);
 		var tileData = tileset.GetTileData(baseLocalId);
-		var localId = SelectRandomVariant(tileX, tileY, baseLocalId, tileData.Random, tileset.TileCount);
+		var localId = AutoTileResolver.ResolveLocalId(tileX, tileY, tileset, baseLocalId, _getGroupAt, _isInside);
 		var column = localId % tileset.Columns;
 		var row = localId / tileset.Columns;
 
@@ -179,30 +250,6 @@ public sealed class GameMap
 			tileset.GetUv(localId),
 			terrain,
 			renderer);
-	}
-
-	private static int SelectRandomVariant(
-		int tileX,
-		int tileY,
-		int fallbackLocalId,
-		int[]? variants,
-		int tileCount)
-	{
-		if (variants is not { Length: > 0 })
-			return fallbackLocalId;
-
-		var hash = unchecked((uint)(tileX * 73856093) ^ (uint)(tileY * 19349663));
-		hash ^= hash >> 13;
-		hash *= 1274126177;
-		hash ^= hash >> 16;
-
-		var variant = variants[hash % (uint)variants.Length];
-
-		if ((uint)variant >= (uint)tileCount)
-			throw new InvalidOperationException(
-				$"Random tile variant {variant} is outside the tileset (tile count {tileCount}).");
-
-		return variant;
 	}
 
 	private static MapTileset[] BuildTilesets(List<TileSetData> sources, ContentStore store)
@@ -242,10 +289,30 @@ public sealed class GameMap
 		{
 			foreach (var tileData in tileset.TileDataValues)
 			{
-				if (string.IsNullOrWhiteSpace(tileData.Renderer)) continue;
+				if (!string.IsNullOrWhiteSpace(tileData.Renderer))
+				{
+					var renderer = store.Get<TileRendererDef>(tileData.Renderer, tileset.Definition)
+					               ?? throw new InvalidOperationException($"Tile renderer '{tileData.Renderer}' is not registered.");
 
-				var renderer = store.Get<TileRendererDef>(tileData.Renderer, tileset.Definition)
-				               ?? throw new InvalidOperationException($"Tile renderer '{tileData.Renderer}' is not registered.");
+					renderers.TryAdd(renderer.Key, renderer);
+				}
+
+				if (tileData.AutoTile is { TaperRenderer: { Length: > 0 } taperRendererId } && !string.IsNullOrWhiteSpace(taperRendererId))
+				{
+					var taperRenderer = store.Get<TileRendererDef>(taperRendererId, tileset.Definition)
+					                    ?? throw new InvalidOperationException($"Tile renderer '{taperRendererId}' is not registered.");
+
+					renderers.TryAdd(taperRenderer.Key, taperRenderer);
+				}
+			}
+
+			foreach (var transition in tileset.CompiledTransitions)
+			{
+				var rendererId = transition.Definition.Renderer;
+				if (string.IsNullOrWhiteSpace(rendererId)) continue;
+
+				var renderer = store.Get<TileRendererDef>(rendererId, tileset.Definition)
+				               ?? throw new InvalidOperationException($"Tile renderer '{rendererId}' is not registered.");
 
 				renderers.TryAdd(renderer.Key, renderer);
 			}
@@ -344,11 +411,22 @@ public readonly record struct MapTile(
 	public bool HasTileset => Tileset is not null;
 }
 
+public readonly record struct MapTileOverlay(
+	MapTileset Tileset,
+	int LocalId,
+	RectangleF Uv,
+	TileRendererDef? Renderer,
+	int Priority);
+
 public sealed class MapTileset
 {
+	private static readonly FrozenSet<string> _emptyGroups = FrozenSet<string>.Empty;
 	private readonly Dictionary<int, TileData> _tileData;
+	private readonly FrozenDictionary<int, FrozenSet<string>> _autoTileConnectSets;
+	private readonly FrozenDictionary<int, FrozenSet<string>> _autoTileTaperSets;
+	private readonly CompiledTransitionRule[] _compiledTransitions;
 
-	internal MapTileset(ushort firstGid, TilesetDef definition)
+	public MapTileset(ushort firstGid, TilesetDef definition)
 	{
 		FirstGid = firstGid;
 		Definition = definition;
@@ -376,6 +454,8 @@ public sealed class MapTileset
 			throw new InvalidOperationException($"Tileset '{definition.Id}' does not contain a complete tile.");
 
 		_tileData = new Dictionary<int, TileData>(definition.TileData.Count);
+		var connectSets = new Dictionary<int, FrozenSet<string>>();
+		var taperSets = new Dictionary<int, FrozenSet<string>>();
 
 		foreach (var pair in definition.TileData)
 		{
@@ -392,7 +472,108 @@ public sealed class MapTileset
 							$"but the tileset only contains {TileCount} tile(s).");
 				}
 
+			if (pair.Value.AutoTile is { Mode: not AutoTileMode.None } autoTile)
+			{
+				var requiredCount = autoTile.Mode == AutoTileMode.Cardinal16
+					? AutoTileBitmask.CardinalTileCount
+					: AutoTileBitmask.BlobTileCount;
+				if (autoTile.BaseTile < 0 || autoTile.BaseTile + requiredCount > TileCount)
+					throw new InvalidOperationException(
+						$"Tileset '{definition.Id}' tile {localId} autoTile range [{autoTile.BaseTile}, {autoTile.BaseTile + requiredCount - 1}] " +
+						$"is outside the tileset (tile count {TileCount}).");
+
+				if (autoTile.InteriorRandom is { } interior)
+					foreach (var variant in interior)
+					{
+						if ((uint)variant >= (uint)TileCount)
+							throw new InvalidOperationException(
+								$"Tileset '{definition.Id}' tile {localId} has autoTile interior variant {variant}, " +
+								$"but the tileset only contains {TileCount} tile(s).");
+					}
+
+				if (autoTile.ConnectTo is { Length: > 0 } configured)
+				{
+					connectSets[localId] = configured.ToFrozenSet(StringComparer.Ordinal);
+				}
+				else if (!string.IsNullOrEmpty(pair.Value.Group))
+				{
+					connectSets[localId] = new[] { pair.Value.Group }.ToFrozenSet(StringComparer.Ordinal);
+				}
+				else
+				{
+					connectSets[localId] = _emptyGroups;
+				}
+
+				if (autoTile.TaperBaseTile >= 0)
+				{
+					if (autoTile.TaperBaseTile + AutoTileBitmask.TaperTileCount > TileCount)
+						throw new InvalidOperationException(
+							$"Tileset '{definition.Id}' tile {localId} autoTile taper range [{autoTile.TaperBaseTile}, {autoTile.TaperBaseTile + AutoTileBitmask.TaperTileCount - 1}] " +
+							$"is outside the tileset (tile count {TileCount}).");
+
+					if (autoTile.TaperOnGroups is { Length: > 0 } taperConfigured)
+						taperSets[localId] = taperConfigured.ToFrozenSet(StringComparer.Ordinal);
+				}
+			}
+
 			_tileData[localId] = pair.Value;
+		}
+
+		_autoTileConnectSets = connectSets.ToFrozenDictionary();
+		_autoTileTaperSets = taperSets.ToFrozenDictionary();
+
+		if (definition.Transitions is { Count: > 0 } transitions)
+		{
+			var compiled = new List<CompiledTransitionRule>(transitions.Count);
+			for (var i = 0; i < transitions.Count; i++)
+			{
+				var transition = transitions[i];
+				if (transition.BaseTile < 0 || transition.BaseTile + AutoTileBitmask.TransitionTileCount > TileCount)
+					throw new InvalidOperationException(
+						$"Tileset '{definition.Id}' transition {i} range [{transition.BaseTile}, {transition.BaseTile + AutoTileBitmask.TransitionTileCount - 1}] " +
+						$"is outside the tileset (tile count {TileCount}).");
+
+				var sourceList = new List<string>();
+				if (transition.SourceGroups is { Length: > 0 })
+				{
+					foreach (var source in transition.SourceGroups)
+						if (!string.IsNullOrEmpty(source))
+							sourceList.Add(source);
+				}
+				else if (!string.IsNullOrEmpty(transition.SourceGroup))
+				{
+					sourceList.Add(transition.SourceGroup);
+				}
+
+				var targetList = new List<string>();
+				if (transition.TargetGroups is { Length: > 0 })
+				{
+					foreach (var target in transition.TargetGroups)
+						if (!string.IsNullOrEmpty(target))
+							targetList.Add(target);
+				}
+
+				if (sourceList.Count == 0 || targetList.Count == 0)
+					continue;
+
+				compiled.Add(new CompiledTransitionRule(
+					transition,
+					sourceList.ToFrozenSet(StringComparer.Ordinal),
+					targetList.ToFrozenSet(StringComparer.Ordinal),
+					i));
+			}
+
+			compiled.Sort(static (left, right) =>
+			{
+				var byPriority = left.Definition.Priority.CompareTo(right.Definition.Priority);
+				return byPriority != 0 ? byPriority : left.Order.CompareTo(right.Order);
+			});
+
+			_compiledTransitions = [.. compiled];
+		}
+		else
+		{
+			_compiledTransitions = [];
 		}
 	}
 
@@ -404,6 +585,7 @@ public sealed class MapTileset
 	public int TileHeight => Definition.TileHeight;
 	public int TileCount => Columns * Rows;
 	public IEnumerable<TileData> TileDataValues => _tileData.Values;
+	public CompiledTransitionRule[] CompiledTransitions => _compiledTransitions;
 
 	public UPath TextureKey => Definition.ResolveResourcePath(Definition.Texture);
 
@@ -413,6 +595,14 @@ public sealed class MapTileset
 	public int LocalId(ushort id) => id - FirstGid;
 
 	public TileData GetTileData(int localId) => _tileData.GetValueOrDefault(localId);
+
+	public string GetGroup(int localId) => _tileData.TryGetValue(localId, out var data) ? data.Group : "";
+
+	public FrozenSet<string> GetAutoTileConnectSet(int localId)
+		=> _autoTileConnectSets.TryGetValue(localId, out var set) ? set : _emptyGroups;
+
+	public FrozenSet<string> GetAutoTileTaperSet(int localId)
+		=> _autoTileTaperSets.TryGetValue(localId, out var set) ? set : _emptyGroups;
 
 	public RectangleF GetUv(int localId)
 	{
