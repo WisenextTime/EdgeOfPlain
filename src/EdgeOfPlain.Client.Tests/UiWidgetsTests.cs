@@ -4,14 +4,12 @@ using System.IO;
 using System.Numerics;
 using System.Reflection;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Layouts;
 using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Serialization;
-using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;
 using Tomlyn;
@@ -228,22 +226,24 @@ public sealed class UiWidgetsTests
 		Assert.Equal(9, dummyBatch.Draws.Count);
 
 		var mapBatch = new RecordingSpriteBatch(new StubMeasureBatch());
-		var map = new Map(4, 4);
-		map.Tiles[0, 0] = 6; // water
-		map.Tiles[1, 0] = 6; // water (same run)
-		map.Tiles[2, 0] = 1; // rock
-		map.Tiles[3, 0] = 5; // ground
-
 		var preview = new MapPreview(CreateTheme()) { ShowSelectionFrame = true };
 		preview.SetAnchored(Vector2.Zero, Vector2.Zero, new Vector2(200f, 200f));
 		preview.Layout(new Vector2(200f, 200f));
-		preview.SetMap(map);
 		preview.Draw(mapBatch);
 
-		Assert.True(preview.HasMap);
-		Assert.True(preview.SpanCount >= 4);
-		// Background + RLE spans + 9-slice selection frame
-		Assert.Equal(1 + preview.SpanCount + 9, mapBatch.Draws.Count);
+		Assert.False(preview.HasPreview);
+		// Background + fallback texture + 9-slice selection frame
+		Assert.Equal(1 + 1 + 9, mapBatch.Draws.Count);
+		Assert.Equal(MapPreview.DefaultFallbackTexture, mapBatch.Draws[1].Metadata.Texture);
+
+		var previewBatch = new RecordingSpriteBatch(new StubMeasureBatch());
+		var previewKey = new UPath("/assets/base/Map/testMap#main");
+		preview.SetPreview(previewKey, 1.5f);
+		preview.Draw(previewBatch);
+
+		Assert.True(preview.HasPreview);
+		Assert.Equal(1 + 1 + 9, previewBatch.Draws.Count);
+		Assert.Equal(previewKey, previewBatch.Draws[1].Metadata.Texture);
 	}
 
 	[Fact]

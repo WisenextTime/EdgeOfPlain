@@ -5,7 +5,7 @@ using System.Linq;
 using System.Numerics;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Api.Rendering;
-using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Client.Scenes.Tests;
 using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.UI;
@@ -33,18 +33,6 @@ public class SkirmishRoom : UiScene
 	private static readonly ColorF _mutedText = new(143, 164, 188, 255);
 	private static readonly ColorF _statusText = new(182, 200, 218, 255);
 	private static readonly ColorF _errorText = new(255, 118, 118, 255);
-
-	private static readonly ColorF[] _teamColors =
-	[
-		new(41, 197, 255, 255),
-		new(224, 72, 72, 255),
-		new(242, 162, 46, 255),
-		new(68, 198, 112, 255),
-		new(178, 108, 255, 255),
-		new(242, 218, 68, 255),
-		new(255, 116, 184, 255),
-		new(152, 178, 202, 255),
-	];
 
 	private readonly ClientContext _client;
 	private readonly SessionContext _sessionContext;
@@ -398,7 +386,7 @@ public class SkirmishRoom : UiScene
 		roleCell.SetAnchors(new Vector2(0.84f, 0f), new Vector2(1f, 1f));
 		roleCell.SetOffsets(new Vector2(4f, 0f), new Vector2(-12f, 0f));
 
-		var colorSwatch = new ColorRect(ResolveTeamColor(player.Team)) { Layer = 1 };
+		var colorSwatch = new ColorRect(ColorF.GetFactionColor(player.Id)) { Layer = 1 };
 		colorSwatch.SetAligned(HorizontalAlignment.Left, VerticalAlignment.Center, new Vector2(18f, 18f), new Vector2(6f, 0f));
 
 		var roleLabel = new Label
@@ -591,7 +579,7 @@ public class SkirmishRoom : UiScene
 		{
 			foreach (var file in fileSystem.EnumerateFiles("/assets", "*.toml", SearchOption.AllDirectories))
 			{
-				if (file.FullName.Contains("/Map/", StringComparison.OrdinalIgnoreCase))
+				if (file.FullName.Contains("/Map/Skirmish/", StringComparison.OrdinalIgnoreCase))
 					_mapPaths.Add(file);
 			}
 		}
@@ -607,7 +595,7 @@ public class SkirmishRoom : UiScene
 	private void LoadSelectedMap()
 	{
 		_selectedMap = null;
-		_mapPreview?.ClearMap();
+		_mapPreview?.ClearPreview();
 
 		if (_mapPaths.Count == 0)
 		{
@@ -620,14 +608,19 @@ public class SkirmishRoom : UiScene
 		{
 			var map = _client.RequiredSession.Assets.Load<Map>(path);
 			_selectedMap = map;
-			try
+
+			var extension = path.GetExtensionWithDot();
+			var withoutExt = string.IsNullOrEmpty(extension)
+				? path
+				: new UPath(path.FullName[..^extension.Length]);
+			var previewKey = TextureData.NormalizeKey(TextureData.MakeKey(withoutExt, "main"));
+			if (_client.Assets.TryGet<TextureData>(previewKey, out var previewData))
 			{
-				var gameMap = GameMap.Build(map, _client.RequiredSession.Content);
-				_mapPreview?.SetMap(gameMap);
+				_mapPreview?.SetPreview(previewKey, previewData.Size.X / MathF.Max(1f, previewData.Size.Y));
 			}
-			catch
+			else
 			{
-				_mapPreview?.SetMap(map);
+				_mapPreview?.ClearPreview();
 			}
 		}
 		catch (Exception exception)
@@ -687,7 +680,4 @@ public class SkirmishRoom : UiScene
 		var loc = _client.Session?.Content.Localization ?? LocalizationStore.DefaultFallback;
 		return arguments.Length == 0 ? loc.GetMessage(id) : loc.GetMessage(id, arguments);
 	}
-
-	private static ColorF ResolveTeamColor(int team)
-		=> team >= 0 ? _teamColors[team % _teamColors.Length] : _mutedText;
 }

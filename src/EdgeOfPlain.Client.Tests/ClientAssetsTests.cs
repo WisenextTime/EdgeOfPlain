@@ -26,6 +26,7 @@ public sealed class ClientAssetsTests
 		Assert.True(ClientAssets.Resources.FileExists(new UPath("/UI/mainMenu.ui.xml")));
 		Assert.True(ClientAssets.Resources.FileExists(new UPath("/UI/singleMenu.ui.xml")));
 		Assert.True(ClientAssets.Resources.FileExists(new UPath("/Textures/Ui/normal.png")));
+		Assert.True(ClientAssets.Resources.FileExists(new UPath("/Textures/Ui/mapPreviewDefault.png")));
 		Assert.True(ClientAssets.Resources.FileExists(new UPath("/Bundlers/en.ftl")));
 		Assert.True(ClientAssets.Resources.FileExists(new UPath("/Bundlers/zh-CN.ftl")));
 		Assert.False(ClientAssets.Resources.DirectoryExists(new UPath("/Preload")));

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using EdgeOfPlain.Client.Api.Mods;
 using EdgeOfPlain.Client.Mods;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
@@ -74,7 +73,7 @@ public static class Program
 			client,
 			new EngineHostOptions
 			{
-				BaseAssets = BaseAssets.Content,
+				BaseAssets = BaseAssets.CreateRuntimeContent(),
 				AdditionalNamespaces = new Dictionary<string, IFileSystem>
 				{
 					[ClientAssets.Namespace] = ClientAssets.Resources,
@@ -96,6 +95,7 @@ public static class Program
 				ConfigureResourcePipeline = (pipeline, files, assets, _) =>
 				{
 					TextureLoader.Register(pipeline, files, assets, client.Assets);
+					pipeline.TryRegister("Map", directory => TextureLoader.Load(directory, files, assets, client.Assets));
 					ThemeLoader.Register(pipeline, client.Themes, assets);
 					client.Shaders.Register(pipeline);
 				},
