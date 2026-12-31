@@ -57,6 +57,7 @@ public class BaseMod : Mod
 		context.Content.Schema.RegisterConverter(new TriggerComparisonConverter(context.Content.Localization));
 		context.AddTriggerCondition(new VariableCompareConditionCompiler());
 		context.AddTriggerAction(new SpawnUnitActionCompiler());
+		context.AddTriggerAction(new PlayerSpawnPointActionCompiler());
 		context.AddTriggerAction(new SetVariableActionCompiler());
 		context.AddTriggerAction(new CallTriggerActionCompiler());
 	}

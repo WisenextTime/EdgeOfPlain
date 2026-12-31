@@ -40,6 +40,21 @@
 		<UpToDateCheckInput Include="$(MergeAtlasTool)" Visible="false" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <Folder Include="..\..\resraw\base\Textures\Units\Union\Infantries\">
+	    <Link>Union\Infantries</Link>
+	  </Folder>
+	  <Folder Include="..\..\resraw\base\Textures\Units\Union\Vehicles\">
+	    <Link>Union\Vehicles</Link>
+	  </Folder>
+	  <Folder Include="..\..\res\base\Contents\Units\Union\Infantries\">
+	    <Link>Union\Infantries</Link>
+	  </Folder>
+	  <Folder Include="..\..\res\base\Map\Skirmish\">
+	    <Link>Map\Skirmish</Link>
+	  </Folder>
+	</ItemGroup>
+
 	<Target Name="UpdateResRawState">
 		<ItemGroup>
 			<_ResRawInput Include="$(ResRawDir)\**\*" />

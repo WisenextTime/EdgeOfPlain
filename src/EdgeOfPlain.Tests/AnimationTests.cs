@@ -131,7 +131,7 @@ public sealed class AnimationTests
 		content.Systems.RegisterFrameSystem(new ProjectileSystem());
 		content.Systems.RegisterFrameSystem(new EffectLifetimeSystem());
 
-		var toml = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/baseInfantry.toml"));
+		var toml = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/Infantries/baseInfantry.toml"));
 		var infantryDef = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, content.Schema));
 		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
 
@@ -154,7 +154,7 @@ public sealed class AnimationTests
 
 		var bp = animations.Get(infantry.Get<AnimationComponent>().AnimationSetId);
 
-		// First 0.1s tick: warmup (0.05s) completes and fires bullet from muzzle (109, 102.5).
+		// First 0.1s tick: no warmup, fires immediately from muzzle (109, 102.5).
 		core.Step((Fixed64)0.1);
 		var anim = infantry.Get<AnimationComponent>();
 		Assert.Equal(AnimationState.Attack, anim.State);
@@ -173,15 +173,18 @@ public sealed class AnimationTests
 		});
 		Assert.True(foundBullet);
 
-		// Advance until attack animation expires (0.15s) and bullet hits enemy.
+		// Tick 2: bullet #1 hits enemy (directDamage = 2, HP 50 -> 48) while infantry stays in Attack.
+		core.Step((Fixed64)0.1);
+		Assert.Equal(AnimationState.Attack, infantry.Get<AnimationComponent>().State);
+		Assert.Equal(48, enemy.Get<HealthComponent>().Health);
+
+		// Remove the target so continuous re-firing (delay = 0.1s) stops refreshing AttackRemaining.
+		world.DestroyEntity(enemy);
 		core.Step((Fixed64)0.1); // AttackRemaining: 0.05, still Attack
 		Assert.Equal(AnimationState.Attack, infantry.Get<AnimationComponent>().State);
 
 		core.Step((Fixed64)0.1); // AttackRemaining expires -> returns to Idle
 		Assert.Equal(AnimationState.Idle, infantry.Get<AnimationComponent>().State);
-
-		core.Step((Fixed64)0.1);
-		Assert.Equal(42, enemy.Get<HealthComponent>().Health);
 	}
 
 	[Fact]

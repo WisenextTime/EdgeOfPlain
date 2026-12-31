@@ -1,0 +1,89 @@
+mapVersion = "1.0.0"
+tiles = "7dwxDoQgEEBRWo7BpTmvxspSYwYceHnZGv27S5Rieimln58KAAAAAAAAAAAAAFyaBi9aqfW8lFpvSs2S98pz1Gob0ymillJNKa200korrbTSSiuttNJKK6200korrbTSSiuttNJKK620+rhi/L3lbTXmNzvq2ke3qsH/lbVa1eB9RSut/rwnrtcqbgWttNLK3q7VvGfR+zrZ352zvplrleFMJt9pj/MrrbTSSiuttNJKK6200korrbTSSiuttNJKK6200korrXaZ6aSVWWGxU+i0ytHNlMen34kOJrECAAAAAAAAAAAAAMx3AA=="
+width = 150
+height = 150
+[[tilesets]]
+tileSet = "terrain"
+firstGid = 1
+[[regions]]
+id = "player0"
+[regions.shape]
+position = [368, 2399]
+type = "point"
+
+[[regions]]
+id = "player1"
+[regions.shape]
+position = [4324, 2398]
+type = "point"
+
+[[regions]]
+id = "player2"
+[regions.shape]
+position = [400, 507]
+type = "point"
+
+[[regions]]
+id = "player3"
+[regions.shape]
+position = [4364, 591]
+type = "point"
+
+[[regions]]
+id = "player4"
+[regions.shape]
+position = [440, 4204]
+type = "point"
+
+[[regions]]
+id = "player5"
+[regions.shape]
+position = [4341, 4229]
+type = "point"
+[[triggers]]
+id = "player0"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player0", owner = 0, rotation = [1, 0], type = "playerSpawnPoint"}]
+
+[[triggers]]
+id = "player1"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player1", owner = 1, rotation = [-1, 0], type = "playerSpawnPoint"}]
+
+[[triggers]]
+id = "player2"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player2", owner = 2, rotation = [1, 0], type = "playerSpawnPoint"}]
+
+[[triggers]]
+id = "player3"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player3", owner = 3, rotation = [-1, 0], type = "playerSpawnPoint"}]
+
+[[triggers]]
+id = "player4"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player4", owner = 4, rotation = [1, 0], type = "playerSpawnPoint"}]
+
+[[triggers]]
+id = "player5"
+enabled = true
+mode = "once"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player5", owner = 5, rotation = [-1, 0], type = "playerSpawnPoint"}]

@@ -16,6 +16,10 @@ error-trigger-set-variable-undefined-variable = { $trigger } 的 setVariable 引
 error-trigger-set-variable-value-type-mismatch = { $trigger } 的 setVariable 值类型与变量 "{ $variable }" 的类型不一致。
 error-trigger-call-trigger-missing-trigger = { $trigger } 的 callTrigger 缺少 trigger。
 error-trigger-call-trigger-undefined-trigger = { $trigger } 的 callTrigger 引用了未定义触发器 "{ $target }"。
+error-trigger-player-spawn-owner-invalid = { $trigger } 的 playerSpawnPoint 指定了无效的玩家 "{ $owner }"，玩家 ID 必须为非负整数。
+error-trigger-player-spawn-missing-at = { $trigger } 的 playerSpawnPoint 缺少 at。
+error-trigger-player-spawn-undefined-region = { $trigger } 的 playerSpawnPoint 引用了未定义区域 "{ $at }"。
+error-trigger-player-spawn-region-not-point = { $trigger } 的 playerSpawnPoint 区域 "{ $at }" 必须是 point 形状。
 
 #factions
 base-faction-nns-name = 北九星联盟

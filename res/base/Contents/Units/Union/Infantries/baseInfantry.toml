@@ -3,7 +3,7 @@ type = "entity"
 id = "nns-baseInfantry"
 maxHealth = 50
 radius = 10
-texture = "Textures/Units/Union/union#infantry"
+texture = "Textures/Units/Union/union#Infantries/infantry"
 
 [[traits]]
 type = "movementTrait"
@@ -21,11 +21,10 @@ lockToHost = true
 canFireWhileMoving = false
 turnSpeed = 10.0
 range = 160.0
-warmupTime = 0.05
-delay = 0.6
+delay = 0.1
 
 [traits.turrets.projectile]
-directDamage = 8
+directDamage = 2
 texture = "Textures/Bullets/bullets#rifle"
 
 [traits.turrets.projectile.delivery]

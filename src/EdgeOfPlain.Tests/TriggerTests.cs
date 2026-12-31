@@ -42,6 +42,23 @@ public sealed class TriggerTests
 		_content.Store.Add(definition);
 	}
 
+	private void AddBuilding(string id, int maxHealth = 100)
+	{
+		var definition = TestBlueprints.Building(id, maxHealth);
+		definition.SourceMod = TestMods.Base;
+		_content.Store.Add(definition);
+	}
+
+	private void AddFaction(string id, string? baseUnit = null)
+	{
+		var definition = new FactionDef(id)
+		{
+			BaseUnit = baseUnit,
+			SourceMod = TestMods.Base,
+		};
+		_content.Store.Add(definition);
+	}
+
 	private static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
 
 	private static RegionDef PointRegion(string id, int x, int y) => new()
@@ -60,6 +77,16 @@ public sealed class TriggerTests
 		Entity = entity,
 		Owner = owner,
 		Rotation = (Fixed64)rotation,
+	};
+
+	private static PlayerSpawnPointActionDef PlayerSpawn(
+		string at = "spawn",
+		int owner = 0,
+		Vector2d? rotation = null) => new()
+	{
+		At = at,
+		Owner = owner,
+		Rotation = rotation ?? new Vector2d(Fixed64.One, Fixed64.Zero),
 	};
 
 	private static SetVariableActionDef Set(string variable, TriggerValue value) => new()
@@ -915,6 +942,208 @@ public sealed class TriggerTests
 		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "parent")).FiredCount);
 		Assert.Equal(1, retained.Triggers.GetState(TriggerIndex(retained, "worker")).FiredCount);
 		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+	}
+
+	[Fact]
+	public async Task PlayerSpawnPointRoundTripsTomlSpawnsFactionBaseAndPreservesSnapshot()
+	{
+		AddBuilding("alphaBase", maxHealth: 500);
+		AddBuilding("betaBase", maxHealth: 800);
+		AddFaction("alpha", baseUnit: "alphaBase");
+		AddFaction("beta", baseUnit: "betaBase");
+
+		var up = new Vector2d(Fixed64.Zero, -Fixed64.One);
+		var right = new Vector2d(Fixed64.One, Fixed64.Zero);
+
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("p0", 64, 96));
+		map.Regions.Add(PointRegion("p1", 192, 160));
+		map.Triggers.Add(MapStart("spawnPlayers",
+		[
+			PlayerSpawn("p0", owner: 0, rotation: up),
+			PlayerSpawn("p1", owner: 1),
+		], TriggerMode.Once));
+
+		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
+		Assert.Contains("type = \"playerSpawnPoint\"", toml);
+		Assert.Contains("at = \"p0\"", toml);
+		Assert.Contains("owner = 0", toml);
+		Assert.Contains("rotation = [0, -1]", toml);
+		Assert.Contains("at = \"p1\"", toml);
+		Assert.Contains("owner = 1", toml);
+
+		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		var actions = Assert.Single(restored.Triggers).Actions;
+		Assert.Equal(2, actions.Count);
+		var a0 = Assert.IsType<PlayerSpawnPointActionDef>(actions[0]);
+		Assert.Equal("p0", a0.At);
+		Assert.Equal(0, a0.Owner);
+		Assert.Equal(up, a0.Rotation);
+		var a1 = Assert.IsType<PlayerSpawnPointActionDef>(actions[1]);
+		Assert.Equal("p1", a1.At);
+		Assert.Equal(1, a1.Owner);
+		Assert.Equal(right, a1.Rotation);
+
+		const string missingOwner = """
+			width = 2
+			height = 2
+
+			[[regions]]
+			id = "p0"
+
+			[regions.shape]
+			type = "point"
+			position = [0, 0]
+
+			[[triggers]]
+			id = "t"
+
+			[[triggers.events]]
+			type = "mapStart"
+
+			[[triggers.actions]]
+			type = "playerSpawnPoint"
+			at = "p0"
+			""";
+		Assert.ThrowsAny<Exception>(() =>
+			TomlSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
+
+		const string missingAt = """
+			width = 2
+			height = 2
+
+			[[triggers]]
+			id = "t"
+
+			[[triggers.events]]
+			type = "mapStart"
+
+			[[triggers.actions]]
+			type = "playerSpawnPoint"
+			owner = 0
+			""";
+		Assert.ThrowsAny<Exception>(() =>
+			TomlSerializer.Deserialize<Map>(missingAt, _content.Schema.Options));
+
+		using var source = new GameCore(_content);
+		source.SetPlayerTeam(0, 0);
+		source.SetPlayerFaction(0, "base:faction/alpha");
+		source.SetPlayerTeam(1, 1);
+		source.SetPlayerFaction(1, "base:faction/beta");
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(restored, _content));
+		sourceWorld.Dispatcher.Register(new SpawnEntityApplier());
+
+		source.Step();
+
+		Assert.Equal(2, sourceWorld.World.Size);
+		var entities = new Entity[2];
+		var query = new QueryDescription();
+		sourceWorld.World.GetEntities(in query, entities);
+
+		var p0Entity = entities.Single(e => sourceWorld.World.Get<OwnerComponent>(e).PlayerId == 0);
+		var p1Entity = entities.Single(e => sourceWorld.World.Get<OwnerComponent>(e).PlayerId == 1);
+
+		var p0Transform = sourceWorld.World.Get<TransformComponent>(p0Entity);
+		Assert.Equal(new Vector2d((Fixed64)64, (Fixed64)96), p0Transform.Position);
+		Assert.Equal(FixedMath.Atan2(-Fixed64.One, Fixed64.Zero), p0Transform.Rotation);
+		Assert.Equal(500, sourceWorld.World.Get<HealthComponent>(p0Entity).MaxHealth);
+		Assert.Equal(0, source.GetPlayerTeam(0));
+
+		var p1Transform = sourceWorld.World.Get<TransformComponent>(p1Entity);
+		Assert.Equal(new Vector2d((Fixed64)192, (Fixed64)160), p1Transform.Position);
+		Assert.Equal(Fixed64.Zero, p1Transform.Rotation);
+		Assert.Equal(800, sourceWorld.World.Get<HealthComponent>(p1Entity).MaxHealth);
+		Assert.Equal(1, source.GetPlayerTeam(1));
+
+		source.Pause();
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, _content, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(_content);
+		var targetWorld = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), _content));
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+
+		targetWorld.Dispatcher.Register(new SpawnEntityApplier());
+		source.Resume();
+		target.Resume();
+		source.Step();
+		target.Step();
+
+		Assert.Equal(2, targetWorld.World.Size);
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+	}
+
+	[Fact]
+	public void PlayerSpawnPointSilentlySkipsMissingPlayerFactionOrBaseUnit()
+	{
+		AddBuilding("hq", maxHealth: 500);
+		AddFaction("noBase", baseUnit: null);
+		AddFaction("withBase", baseUnit: "hq");
+
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("spawnPlayers",
+		[
+			PlayerSpawn(),
+			PlayerSpawn(owner: 1),
+			PlayerSpawn(owner: 2),
+			PlayerSpawn(owner: 3),
+			PlayerSpawn(owner: 4, rotation: Vector2d.Zero),
+		]));
+
+		using var core = new GameCore(_content);
+		// Player 0 is absent from core.Players.
+		core.GetOrCreatePlayer(1); // FactionId = null.
+		core.SetPlayerFaction(2, "base:faction/missing");
+		core.SetPlayerFaction(3, "base:faction/noBase");
+		core.SetPlayerFaction(4, "base:faction/withBase");
+
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(map, _content));
+		world.Dispatcher.Register(new SpawnEntityApplier());
+
+		core.Step();
+
+		Assert.Equal(1, world.World.Size);
+		var entity = SingleEntity(world);
+		Assert.Equal(4, world.World.Get<OwnerComponent>(entity).PlayerId);
+		Assert.Equal(500, world.World.Get<HealthComponent>(entity).MaxHealth);
+		Assert.Equal(Fixed64.Zero, world.World.Get<TransformComponent>(entity).Rotation);
+	}
+
+	[Fact]
+	public void PlayerSpawnPointRejectsInvalidOwnerAndRegion()
+	{
+		var map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("negOne", [PlayerSpawn(owner: -1)]));
+		AssertBuildError(map, "玩家 ID 必须为非负整数");
+
+		map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("negTwo", [PlayerSpawn(owner: -2)]));
+		AssertBuildError(map, "玩家 ID 必须为非负整数");
+
+		map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("missingAt", [PlayerSpawn(at: "")]));
+		AssertBuildError(map, "缺少 at");
+
+		map = new Map(2, 2);
+		map.Regions.Add(PointRegion("spawn", 32, 32));
+		map.Triggers.Add(MapStart("undefinedAt", [PlayerSpawn(at: "missing")]));
+		AssertBuildError(map, "未定义区域");
+
+		map = new Map(2, 2);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "area",
+			Shape = new RectRegionShapeDef { Position = P(0, 0), Size = P(32, 32) },
+		});
+		map.Triggers.Add(MapStart("rectAt", [PlayerSpawn(at: "area")]));
+		AssertBuildError(map, "必须是 point");
 	}
 
 	[ContentTypeName("constantCondition")]

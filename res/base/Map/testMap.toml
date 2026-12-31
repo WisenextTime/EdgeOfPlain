@@ -5,3 +5,15 @@ height = 64
 [[tilesets]]
 tileSet = "testTile"
 firstGid = 1
+[[regions]]
+id = "player0"
+[regions.shape]
+position = [496, 496]
+type = "point"
+[[triggers]]
+id = "trigger1"
+enabled = true
+mode = "repeatable"
+events = [{type = "mapStart"}]
+conditions = []
+actions = [{at = "player0", owner = 0, rotation = [1, 0], type = "playerSpawnPoint"}]

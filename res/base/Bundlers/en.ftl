@@ -16,6 +16,10 @@ error-trigger-set-variable-undefined-variable = { $trigger } setVariable referen
 error-trigger-set-variable-value-type-mismatch = { $trigger } setVariable value type does not match variable "{ $variable }".
 error-trigger-call-trigger-missing-trigger = { $trigger } callTrigger is missing trigger.
 error-trigger-call-trigger-undefined-trigger = { $trigger } callTrigger references undefined trigger "{ $target }".
+error-trigger-player-spawn-owner-invalid = { $trigger } playerSpawnPoint has invalid owner "{ $owner }". Owner must be a non-negative player id.
+error-trigger-player-spawn-missing-at = { $trigger } playerSpawnPoint is missing at.
+error-trigger-player-spawn-undefined-region = { $trigger } playerSpawnPoint references undefined region "{ $at }".
+error-trigger-player-spawn-region-not-point = { $trigger } playerSpawnPoint region "{ $at }" must have the point shape.
 
 #factions
 base-faction-nns-name = Northern Nine-Star League
