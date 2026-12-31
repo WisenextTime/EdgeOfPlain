@@ -27,9 +27,11 @@ public partial class ModLoadErrorDialog : Window
         MessageText.Text = LocalizationService.Format("Dialog.ModLoadMessage", modDirectory);
         DetailsText.Text = FormatDetails(error);
 
-        if (uiScale > 0 && Math.Abs(uiScale - 1) > 0.0001)
+        var scale = UiScaleService.Clamp(uiScale);
+        Width = Math.Round(580 * scale);
+        if (Math.Abs(scale - 1) > 0.0001)
         {
-            ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
+            ScaleHost.LayoutTransform = new ScaleTransform(scale, scale);
         }
 
         OkButton.Click += (_, _) => Close();

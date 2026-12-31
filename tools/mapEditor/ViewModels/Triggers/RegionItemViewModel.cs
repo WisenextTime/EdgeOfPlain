@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Services;
@@ -6,10 +7,19 @@ using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.ViewModels.Triggers;
 
-/// <summary>One named area (point, rect or circle) in world units.</summary>
-public sealed class RegionItemViewModel(TriggerLayerViewModel layer, RegionDef def) : TriggerEditorItemViewModel(layer)
+/// <summary>One named area (point, rect, circle, or mod-defined shape) in world units.</summary>
+public sealed class RegionItemViewModel : TriggerEditorItemViewModel
 {
-    public RegionDef Def { get; } = def;
+    public RegionItemViewModel(TriggerLayerViewModel layer, RegionDef def)
+        : base(layer)
+    {
+        Def = def;
+        RebuildCustomShapeProperties();
+    }
+
+    public RegionDef Def { get; }
+
+    public ObservableCollection<DefPropertyViewModel> CustomShapeProperties { get; } = [];
 
     public string Id
     {
@@ -31,31 +41,52 @@ public sealed class RegionItemViewModel(TriggerLayerViewModel layer, RegionDef d
 
     public int ShapeIndex
     {
-        get => Def.Shape switch
+        get
         {
-            RectRegionShapeDef => 1,
-            CircleRegionShapeDef => 2,
-            _ => 0,
-        };
+            var options = Layer.Catalog.GetRegionShapes();
+            var currentType = Def.Shape.GetType();
+            for (var index = 0; index < options.Count; index++)
+            {
+                if (options[index].Type == currentType)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
         set
         {
-            if (value < 0 || value > 2 || value == ShapeIndex)
+            var options = Layer.Catalog.GetRegionShapes();
+            if (value < 0 || value >= options.Count || value == ShapeIndex)
             {
                 return;
             }
 
+            var targetType = options[value].Type;
             var position = Position;
-            Def.Shape = value switch
+            RegionShapeDef? next = targetType == typeof(PointRegionShapeDef)
+                ? new PointRegionShapeDef { Position = position }
+                : targetType == typeof(RectRegionShapeDef)
+                    ? new RectRegionShapeDef { Position = position, Size = new Vector2d((Fixed64)64, (Fixed64)64) }
+                    : targetType == typeof(CircleRegionShapeDef)
+                        ? new CircleRegionShapeDef { Position = position, Radius = (Fixed64)64 }
+                        : Activator.CreateInstance(targetType) as RegionShapeDef;
+
+            if (next is null)
             {
-                1 => new RectRegionShapeDef { Position = position, Size = new Vector2d((Fixed64)64, (Fixed64)64) },
-                2 => new CircleRegionShapeDef { Position = position, Radius = (Fixed64)64 },
-                _ => new PointRegionShapeDef { Position = position },
-            };
+                return;
+            }
+
+            Def.Shape = next;
+            RebuildCustomShapeProperties();
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsPoint));
             OnPropertyChanged(nameof(IsRect));
             OnPropertyChanged(nameof(IsCircle));
+            OnPropertyChanged(nameof(IsBuiltInShape));
+            OnPropertyChanged(nameof(IsCustomShape));
             OnPropertyChanged(nameof(PositionX));
             OnPropertyChanged(nameof(PositionY));
             OnPropertyChanged(nameof(SizeX));
@@ -67,11 +98,15 @@ public sealed class RegionItemViewModel(TriggerLayerViewModel layer, RegionDef d
         }
     }
 
-    public bool IsPoint => ShapeIndex == 0;
+    public bool IsPoint => Def.Shape is PointRegionShapeDef;
 
-    public bool IsRect => ShapeIndex == 1;
+    public bool IsRect => Def.Shape is RectRegionShapeDef;
 
-    public bool IsCircle => ShapeIndex == 2;
+    public bool IsCircle => Def.Shape is CircleRegionShapeDef;
+
+    public bool IsBuiltInShape => IsPoint || IsRect || IsCircle;
+
+    public bool IsCustomShape => !IsBuiltInShape;
 
     public decimal? PositionX
     {
@@ -164,13 +199,32 @@ public sealed class RegionItemViewModel(TriggerLayerViewModel layer, RegionDef d
         PointRegionShapeDef point => $"{Format(point.Position.X)}, {Format(point.Position.Y)}",
         RectRegionShapeDef rect => $"{Format(rect.Position.X)}, {Format(rect.Position.Y)} · {Format(rect.Size.X)} × {Format(rect.Size.Y)}",
         CircleRegionShapeDef circle => $"{Format(circle.Position.X)}, {Format(circle.Position.Y)} · r {Format(circle.Radius)}",
-        _ => string.Empty,
+        _ => Layer.Catalog.ShapeLabel(Def.Shape.GetType()),
     };
 
     public override void RefreshLocalization()
     {
         OnPropertyChanged(nameof(Display));
         OnPropertyChanged(nameof(Detail));
+        foreach (var property in CustomShapeProperties)
+        {
+            property.RefreshLocalization();
+        }
+    }
+
+    private void RebuildCustomShapeProperties()
+    {
+        CustomShapeProperties.Clear();
+        if (IsCustomShape)
+        {
+            foreach (var property in DefPropertyViewModel.ForTarget(
+                Def.Shape,
+                () => Layer.OnRegionGeometryChanged(this),
+                Layer.GetReferenceOptions))
+            {
+                CustomShapeProperties.Add(property);
+            }
+        }
     }
 
     /// <summary>Moves the region's anchor (or centre, for circles) to a new world position.</summary>

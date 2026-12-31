@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="EdgeOfPlain.MapEditor.Views.MapSizeDialog"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackgroundBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, sans-serif"
+        FontSize="12">
+	<LayoutTransformControl x:Name="ScaleHost">
+		<Border Padding="18" Background="{StaticResource SurfaceBrush}">
+			<StackPanel Spacing="12">
+				<Grid ColumnDefinitions="64,*" ColumnSpacing="8">
+					<TextBlock Text="{DynamicResource Dialog.Width}"
+					           Foreground="{StaticResource TextSecondaryBrush}"
+					           VerticalAlignment="Center" />
+					<NumericUpDown x:Name="WidthInput" Grid.Column="1"
+					               Minimum="1" Maximum="512" FormatString="0" Increment="8" />
+				</Grid>
+				<Grid ColumnDefinitions="64,*" ColumnSpacing="8">
+					<TextBlock Text="{DynamicResource Dialog.Height}"
+					           Foreground="{StaticResource TextSecondaryBrush}"
+					           VerticalAlignment="Center" />
+					<NumericUpDown x:Name="HeightInput" Grid.Column="1"
+					               Minimum="1" Maximum="512" FormatString="0" Increment="8" />
+				</Grid>
+				<StackPanel Spacing="6">
+					<TextBlock Text="{DynamicResource Dialog.Presets}"
+					           FontSize="11"
+					           Foreground="{StaticResource TextMutedBrush}" />
+					<UniformGrid Columns="4" ColumnSpacing="6">
+						<Button x:Name="Preset32Button" Theme="{StaticResource ToolButton}"
+						        Content="32×32" Height="26" Padding="4,0" FontSize="11"
+						        HorizontalContentAlignment="Center" />
+						<Button x:Name="Preset64Button" Theme="{StaticResource ToolButton}"
+						        Content="64×64" Height="26" Padding="4,0" FontSize="11"
+						        HorizontalContentAlignment="Center" />
+						<Button x:Name="Preset128Button" Theme="{StaticResource ToolButton}"
+						        Content="128×128" Height="26" Padding="4,0" FontSize="11"
+						        HorizontalContentAlignment="Center" />
+						<Button x:Name="Preset256Button" Theme="{StaticResource ToolButton}"
+						        Content="256×256" Height="26" Padding="4,0" FontSize="11"
+						        HorizontalContentAlignment="Center" />
+					</UniformGrid>
+				</StackPanel>
+				<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+					<Button x:Name="CancelButton"
+					        Theme="{StaticResource ToolButton}"
+					        Content="{DynamicResource Dialog.Cancel}"
+					        Height="28" MinWidth="72" />
+					<Button x:Name="OkButton"
+					        Theme="{StaticResource PrimaryButton}"
+					        Content="{DynamicResource Dialog.Ok}"
+					        Height="28" MinWidth="72"
+					        IsDefault="True" />
+				</StackPanel>
+			</StackPanel>
+		</Border>
+	</LayoutTransformControl>
+</Window>

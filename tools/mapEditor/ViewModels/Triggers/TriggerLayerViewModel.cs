@@ -232,6 +232,16 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         Validate();
     }
 
+    /// <summary>Refreshes catalog labels, reference pickers and validation after reloading content/mods.</summary>
+    public void RefreshAfterReload()
+    {
+        RebuildRegionOptions();
+        RebuildVariableOptions();
+        RebuildTriggerOptions();
+        RefreshReferenceProperties();
+        RefreshLocalization();
+    }
+
     [RelayCommand]
     private void SetSection(string? name)
     {
@@ -247,7 +257,11 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
     public void AddRegion(string? shapeKind)
     {
         IsPlacingRegion = false;
-        AddRegionWithShape(CreateRegionShape(NormalizeShapeKind(shapeKind), 0, 0));
+        var shape = CreateRegionShape(shapeKind ?? "point", 0, 0);
+        if (shape is not null)
+        {
+            AddRegionWithShape(shape);
+        }
     }
 
     /// <summary>Starts click-to-place mode; the canvas calls <see cref="PlaceRegionAt"/> on click.</summary>
@@ -271,7 +285,10 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
         var shape = CreateRegionShape(PendingRegionShapeKind, x, y);
         IsPlacingRegion = false;
         PendingRegionShapeKind = "point";
-        AddRegionWithShape(shape);
+        if (shape is not null)
+        {
+            AddRegionWithShape(shape);
+        }
     }
 
     public void SelectRegion(string? id)
@@ -302,28 +319,45 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
             ?.MoveTo(x, y);
     }
 
-    private static string NormalizeShapeKind(string? shapeKind) => shapeKind switch
-    {
-        "rect" => "rect",
-        "circle" => "circle",
-        _ => "point",
-    };
+    private static string NormalizeShapeKind(string? shapeKind)
+        => string.IsNullOrWhiteSpace(shapeKind) ? "point" : shapeKind;
 
-    private static RegionShapeDef CreateRegionShape(string shapeKind, double x, double y)
+    private RegionShapeDef? CreateRegionShape(string shapeKind, double x, double y)
     {
         var point = new Vector2d(
             (Fixed64)Math.Round((decimal)x, 2),
             (Fixed64)Math.Round((decimal)y, 2));
-        return shapeKind switch
+        switch (shapeKind)
         {
-            "rect" => new RectRegionShapeDef
+            case "rect":
+                return new RectRegionShapeDef
+                {
+                    Position = point - new Vector2d((Fixed64)32, (Fixed64)32),
+                    Size = new Vector2d((Fixed64)64, (Fixed64)64),
+                };
+            case "circle":
+                return new CircleRegionShapeDef { Position = point, Radius = (Fixed64)64 };
+            case "point":
+                return new PointRegionShapeDef { Position = point };
+            default:
             {
-                Position = point - new Vector2d((Fixed64)32, (Fixed64)32),
-                Size = new Vector2d((Fixed64)64, (Fixed64)64),
-            },
-            "circle" => new CircleRegionShapeDef { Position = point, Radius = (Fixed64)64 },
-            _ => new PointRegionShapeDef { Position = point },
-        };
+                var option = Catalog.GetRegionShapes()
+                    .FirstOrDefault(item => string.Equals(item.Discriminator, shapeKind, StringComparison.Ordinal));
+                if (option is null)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    return Activator.CreateInstance(option.Type) as RegionShapeDef;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
+        }
     }
 
     private void AddRegionWithShape(RegionShapeDef shape)
@@ -670,12 +704,7 @@ public sealed partial class TriggerLayerViewModel : ObservableObject
 
     private void RebuildLabels()
     {
-        Sync(RegionShapeLabels,
-        [
-            LocalizationService.Get("Trigger.Shape.Point"),
-            LocalizationService.Get("Trigger.Shape.Rect"),
-            LocalizationService.Get("Trigger.Shape.Circle"),
-        ]);
+        Sync(RegionShapeLabels, Catalog.GetRegionShapes().Select(option => option.Label));
         Sync(VariableTypeLabels,
         [
             LocalizationService.Get("Trigger.Type.Bool"),

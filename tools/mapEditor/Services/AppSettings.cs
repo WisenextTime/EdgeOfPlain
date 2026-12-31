@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
-/// <summary>User preferences that survive restarts: interface language and interface scale.</summary>
+/// <summary>User preferences that survive restarts: language, scale, chunk size, paths, and recent maps.</summary>
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
@@ -14,6 +15,18 @@ public sealed class AppSettings
 
     /// <summary>Scale factor applied to the whole window content (1.0 = 100%).</summary>
     public double UiScale { get; set; } = 1;
+
+    /// <summary>Interval in tiles between drawn chunk borders.</summary>
+    public int ChunkSize { get; set; } = 32;
+
+    /// <summary>Most recently opened map file paths (newest first).</summary>
+    public List<string> RecentMaps { get; set; } = [];
+
+    /// <summary>Optional custom directory containing mod zip packages.</summary>
+    public string? ModDirectory { get; set; }
+
+    /// <summary>Optional disk directory overlaid on top of embedded base content.</summary>
+    public string? ContentOverrideDirectory { get; set; }
 
     /// <summary>Where preferences are stored. Tests point this at a scratch file.</summary>
     public static string FilePath { get; set; } = Path.Combine(

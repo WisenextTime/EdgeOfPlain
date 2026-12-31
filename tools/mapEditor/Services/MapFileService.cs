@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using Tomlyn;
@@ -99,7 +100,12 @@ public static class MapFileService
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(fullPath, text);
+        using (var stream = new FileStream(fullPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read))
+        {
+            stream.SetLength(0);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.Write(text);
+        }
         document.FilePath = fullPath;
         document.IsDirty = false;
     }

@@ -22,22 +22,25 @@ public partial class App : Application
             // Preferences have to be applied before the first window is loaded, because the window XAML
             // resolves its texts through {DynamicResource} and its scale through the view model.
             var settings = AppSettings.Load();
+            UiScaleService.Apply(settings.UiScale);
             LocalizationService.Initialize(settings.Language);
 
-            if (!EditorSession.TryCreate(out var session, out var error))
+            if (!EditorSession.TryCreate(
+                    out var session,
+                    out var error,
+                    modDirectory: settings.ModDirectory,
+                    contentOverrideDirectory: settings.ContentOverrideDirectory))
             {
                 // A mod failure is fatal: tell the user, then leave once the dialog is dismissed.
                 var dialog = new ModLoadErrorDialog(
                     error!,
                     settings.UiScale,
-                    EditorSession.ResolveModDirectory(System.AppContext.BaseDirectory));
+                    settings.ModDirectory ?? EditorSession.ResolveModDirectory(System.AppContext.BaseDirectory));
                 desktop.MainWindow = dialog;
                 dialog.Closed += (_, _) => desktop.Shutdown(1);
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
-
-            desktop.Exit += (_, _) => session!.Dispose();
 
             var window = new MainWindow();
             var viewModel = new MainViewModel(
@@ -46,6 +49,7 @@ public partial class App : Application
                 settings,
                 new UnsavedChangesPrompt(window));
             window.DataContext = viewModel;
+            desktop.Exit += (_, _) => viewModel.DisposeSession();
 
             desktop.MainWindow = window;
 

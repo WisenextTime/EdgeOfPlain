@@ -9,4 +9,5 @@ public enum MapTool
     Pick,
     Line,
     Rectangle,
+    Ellipse,
 }

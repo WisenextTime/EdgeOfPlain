@@ -11,15 +11,12 @@ namespace EdgeOfPlain.MapEditor.Services;
 internal static class TileGeometry
 {
 	/// <summary>Tiles covered by a drag between two tiles for the given shape tool.</summary>
-	public static IEnumerable<IntPoint> Shape(IntPoint start, IntPoint end, MapTool tool, bool filled)
+	public static IEnumerable<IntPoint> Shape(IntPoint start, IntPoint end, MapTool tool, bool filled) => tool switch
 	{
-		if (tool != MapTool.Rectangle)
-		{
-			return Line(start, end);
-		}
-
-		return filled ? FilledRectangle(start, end) : RectangleOutline(start, end);
-	}
+		MapTool.Rectangle => filled ? FilledRectangle(start, end) : RectangleOutline(start, end),
+		MapTool.Ellipse => filled ? FilledEllipse(start, end) : EllipseOutline(start, end),
+		_ => Line(start, end),
+	};
 
 	/// <summary>Bresenham line between two tiles, both ends included.</summary>
 	public static IEnumerable<IntPoint> Line(IntPoint start, IntPoint end)
@@ -105,5 +102,85 @@ internal static class TileGeometry
 		{
 			yield return new IntPoint(x, y);
 		}
+	}
+
+	public static IEnumerable<IntPoint> FilledEllipse(IntPoint start, IntPoint end)
+	{
+		var left = Math.Min(start.X, end.X);
+		var right = Math.Max(start.X, end.X);
+		var top = Math.Min(start.Y, end.Y);
+		var bottom = Math.Max(start.Y, end.Y);
+
+		for (var y = top; y <= bottom; y++)
+		for (var x = left; x <= right; x++)
+		{
+			if (IsInsideEllipse(x, y, left, right, top, bottom))
+			{
+				yield return new IntPoint(x, y);
+			}
+		}
+	}
+
+	public static IEnumerable<IntPoint> EllipseOutline(IntPoint start, IntPoint end)
+	{
+		var left = Math.Min(start.X, end.X);
+		var right = Math.Max(start.X, end.X);
+		var top = Math.Min(start.Y, end.Y);
+		var bottom = Math.Max(start.Y, end.Y);
+
+		for (var y = top; y <= bottom; y++)
+		for (var x = left; x <= right; x++)
+		{
+			if (!IsInsideEllipse(x, y, left, right, top, bottom))
+			{
+				continue;
+			}
+
+			if (!IsInsideEllipse(x - 1, y, left, right, top, bottom)
+			    || !IsInsideEllipse(x + 1, y, left, right, top, bottom)
+			    || !IsInsideEllipse(x, y - 1, left, right, top, bottom)
+			    || !IsInsideEllipse(x, y + 1, left, right, top, bottom))
+			{
+				yield return new IntPoint(x, y);
+			}
+		}
+	}
+
+	public static IEnumerable<IntPoint> BrushFootprint(IntPoint center, int brushSize)
+	{
+		var size = Math.Max(1, brushSize);
+		if (size == 1)
+		{
+			yield return center;
+			yield break;
+		}
+
+		var offset = -(size / 2);
+		for (var dy = 0; dy < size; dy++)
+		for (var dx = 0; dx < size; dx++)
+		{
+			yield return new IntPoint(center.X + offset + dx, center.Y + offset + dy);
+		}
+	}
+
+	private static bool IsInsideEllipse(int x, int y, int left, int right, int top, int bottom)
+	{
+		if (x < left || x > right || y < top || y > bottom)
+		{
+			return false;
+		}
+
+		var rx = (right - left) / 2.0;
+		var ry = (bottom - top) / 2.0;
+		if (rx <= 0.5 || ry <= 0.5)
+		{
+			return true;
+		}
+
+		var cx = (left + right) / 2.0;
+		var cy = (top + bottom) / 2.0;
+		var nx = (x - cx) / rx;
+		var ny = (y - cy) / ry;
+		return nx * nx + ny * ny <= 1.0 + 1e-6;
 	}
 }

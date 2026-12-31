@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia;
@@ -23,15 +24,20 @@ public readonly record struct RegionMoveEventArgs(string RegionId, double X, dou
 /// <summary>Reports the world position where the user clicked to place a new region.</summary>
 public readonly record struct RegionPlacementEventArgs(double X, double Y);
 
-/// <summary>Tile coordinate (map space, not pixels).</summary>
+/// <summary>Reports the bounding dimensions (in tiles) of an active shape drag preview.</summary>
+public readonly record struct ShapePreviewEventArgs(bool Active, int Width, int Height);
 
 /// <summary>
-/// The map canvas: draws the tile grid, handles paint/erase/fill/pick/line/rectangle
+/// The map canvas: draws the tile grid, handles paint/erase/fill/pick/line/rectangle/ellipse
 /// and pan/zoom. It owns no state beyond the view camera and the current gesture.
 /// </summary>
 public sealed class TileCanvas : Control
 {
-    public const int ChunkSize = 32;
+    public const int DefaultChunkSize = 32;
+    public const int MinChunkSize = 2;
+    public const int MaxChunkSize = 256;
+    public const int MinBrushSize = 1;
+    public const int MaxBrushSize = 9;
     private const double MinZoom = 3;
     private const double MaxZoom = 128;
 
@@ -42,6 +48,7 @@ public sealed class TileCanvas : Control
     private static readonly IPen _gridPenDense = new Pen(new SolidColorBrush(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF)));
     private static readonly IPen _chunkPen = new Pen(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
     private static readonly IPen _hoverPen = new Pen(new SolidColorBrush(Color.Parse("#5CC0FF")), 1.5);
+    private static readonly IBrush _brushHoverFill = new SolidColorBrush(Color.FromArgb(0x28, 0x5C, 0xC0, 0xFF));
     private static readonly IBrush _previewFill = new SolidColorBrush(Color.FromArgb(0x55, 0x5C, 0xC0, 0xFF));
     private static readonly IPen _previewPen = new Pen(new SolidColorBrush(Color.FromArgb(0xCC, 0x5C, 0xC0, 0xFF)));
     private static readonly IBrush _missingTileBrush = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0x40, 0x80));
@@ -70,6 +77,17 @@ public sealed class TileCanvas : Control
     public static readonly StyledProperty<bool> ShowChunkBordersProperty =
         AvaloniaProperty.Register<TileCanvas, bool>(nameof(ShowChunkBorders), true);
 
+    public static readonly StyledProperty<int> ChunkSizeProperty =
+        AvaloniaProperty.Register<TileCanvas, int>(
+            nameof(ChunkSize), DefaultChunkSize, coerce: CoerceChunkSize);
+
+    public static readonly StyledProperty<bool> FillShapesProperty =
+        AvaloniaProperty.Register<TileCanvas, bool>(nameof(FillShapes));
+
+    public static readonly StyledProperty<int> BrushSizeProperty =
+        AvaloniaProperty.Register<TileCanvas, int>(
+            nameof(BrushSize), 1, coerce: CoerceBrushSize);
+
     public static readonly StyledProperty<bool> ShowRegionsProperty =
         AvaloniaProperty.Register<TileCanvas, bool>(nameof(ShowRegions), true);
 
@@ -79,6 +97,10 @@ public sealed class TileCanvas : Control
     /// <summary>Bumped by the editor whenever a region is added, removed or reshaped.</summary>
     public static readonly StyledProperty<int> RegionsVersionProperty =
         AvaloniaProperty.Register<TileCanvas, int>(nameof(RegionsVersion));
+
+    /// <summary>Bumped by the editor whenever tile contents or dimensions change externally (undo/redo/fill/resize).</summary>
+    public static readonly StyledProperty<int> TilesVersionProperty =
+        AvaloniaProperty.Register<TileCanvas, int>(nameof(TilesVersion));
 
     /// <summary>While true, left clicks place a new region instead of running the tile tool.</summary>
     public static readonly StyledProperty<bool> IsPlacingRegionProperty =
@@ -102,9 +124,13 @@ public sealed class TileCanvas : Control
             SelectedGidProperty,
             ShowGridProperty,
             ShowChunkBordersProperty,
+            ChunkSizeProperty,
+            FillShapesProperty,
+            BrushSizeProperty,
             ShowRegionsProperty,
             SelectedRegionIdProperty,
             RegionsVersionProperty,
+            TilesVersionProperty,
             IsPlacingRegionProperty,
             PendingRegionShapeKindProperty,
             ZoomProperty);
@@ -115,9 +141,12 @@ public sealed class TileCanvas : Control
     private IntPoint? _hover;
     private bool _painting;
     private IntPoint? _strokePrevious;
+    private readonly List<TileCellChange> _strokeChanges = [];
+    private readonly List<ResolvedTileOverlay> _overlayScratch = [];
     private IntPoint? _shapeStart;
     private IntPoint? _shapeEnd;
     private bool _panning;
+    private bool _spaceHeld;
     private bool _skipZoomAnchor;
     private Point _panAnchor;
     private Point _panOrigin;
@@ -131,6 +160,7 @@ public sealed class TileCanvas : Control
     private Point? _pointerPosition;
     private readonly Cursor _defaultCursor = new(StandardCursorType.Cross);
     private readonly Cursor _regionCursor = new(StandardCursorType.SizeAll);
+    private readonly Cursor _panCursor = new(StandardCursorType.Hand);
 
     public TileCanvas()
     {
@@ -144,7 +174,13 @@ public sealed class TileCanvas : Control
 
     public event EventHandler? MapEdited;
 
+    public event EventHandler<IReadOnlyList<TileCellChange>>? TileBatchCommitted;
+
     public event EventHandler<ushort>? GidPicked;
+
+    public event EventHandler<ushort>? GidQuickPicked;
+
+    public event EventHandler<ShapePreviewEventArgs>? ShapePreviewChanged;
 
     public event EventHandler<string>? RegionSelected;
 
@@ -184,6 +220,24 @@ public sealed class TileCanvas : Control
         set => SetValue(ShowChunkBordersProperty, value);
     }
 
+    public int ChunkSize
+    {
+        get => GetValue(ChunkSizeProperty);
+        set => SetValue(ChunkSizeProperty, value);
+    }
+
+    public bool FillShapes
+    {
+        get => GetValue(FillShapesProperty);
+        set => SetValue(FillShapesProperty, value);
+    }
+
+    public int BrushSize
+    {
+        get => GetValue(BrushSizeProperty);
+        set => SetValue(BrushSizeProperty, value);
+    }
+
     public bool ShowRegions
     {
         get => GetValue(ShowRegionsProperty);
@@ -200,6 +254,12 @@ public sealed class TileCanvas : Control
     {
         get => GetValue(RegionsVersionProperty);
         set => SetValue(RegionsVersionProperty, value);
+    }
+
+    public int TilesVersion
+    {
+        get => GetValue(TilesVersionProperty);
+        set => SetValue(TilesVersionProperty, value);
     }
 
     public bool IsPlacingRegion
@@ -262,14 +322,21 @@ public sealed class TileCanvas : Control
 
         if (change.Property == DocumentProperty)
         {
+            var hadShape = _shapeStart is not null;
             _needsFit = true;
             _hover = null;
             _painting = false;
+            _spaceHeld = false;
             _shapeStart = null;
             _shapeEnd = null;
             _draggingRegionId = null;
             _regionDragMoved = false;
             _pointerPosition = null;
+            if (hadShape)
+            {
+                ShapePreviewChanged?.Invoke(this, new ShapePreviewEventArgs(false, 0, 0));
+            }
+
             FitToView();
             InvalidateVisual();
             return;
@@ -376,6 +443,32 @@ public sealed class TileCanvas : Control
         var lastX = Math.Min(document.Width - 1, (int)Math.Ceiling((clip.Right - _origin.X) / zoom));
         var lastY = Math.Min(document.Height - 1, (int)Math.Ceiling((clip.Bottom - _origin.Y) / zoom));
 
+        string? GetGroupAt(int gx, int gy)
+        {
+            if (!document.IsInside(gx, gy))
+            {
+                return null;
+            }
+
+            var cellGid = document.Tiles[gx, gy];
+            if (cellGid == 0)
+            {
+                return null;
+            }
+
+            var cellTileset = document.Resolve(cellGid);
+            if (cellTileset is null)
+            {
+                return null;
+            }
+
+            return cellTileset.Compiled is { } compiled
+                ? compiled.GetGroup(compiled.LocalId(cellGid))
+                : cellTileset.GetTileData(cellTileset.LocalId(cellGid))?.Group;
+        }
+
+        bool IsInside(int gx, int gy) => document.IsInside(gx, gy);
+
         for (var y = firstY; y <= lastY; y++)
         for (var x = firstX; x <= lastX; x++)
         {
@@ -394,10 +487,28 @@ public sealed class TileCanvas : Control
                 continue;
             }
 
+            var baseLocalId = tileset.LocalId(gid);
+            var localId = tileset.Compiled is { } compiled
+                ? AutoTileResolver.ResolveLocalId(x, y, compiled, baseLocalId, GetGroupAt, IsInside)
+                : baseLocalId;
+
             context.DrawImage(
                 tileset.Image,
-                ToRect(tileset.SourceRect(tileset.LocalId(gid))),
+                ToRect(tileset.SourceRect(localId)),
                 destination);
+
+            if (tileset.Compiled is { } compiledOverlays)
+            {
+                AutoTileResolver.CollectOverlays(x, y, compiledOverlays, baseLocalId, GetGroupAt, IsInside, _overlayScratch);
+                for (var i = 0; i < _overlayScratch.Count; i++)
+                {
+                    var overlay = _overlayScratch[i];
+                    context.DrawImage(
+                        tileset.Image,
+                        ToRect(tileset.SourceRect(overlay.LocalId)),
+                        destination);
+                }
+            }
         }
     }
 
@@ -433,8 +544,9 @@ public sealed class TileCanvas : Control
     private void DrawChunkBorders(DrawingContext context, MapDocument document, Rect mapRect)
     {
         var zoom = Zoom;
+        var chunkSize = Math.Clamp(ChunkSize, MinChunkSize, MaxChunkSize);
 
-        for (var x = ChunkSize; x < document.Width; x += ChunkSize)
+        for (var x = chunkSize; x < document.Width; x += chunkSize)
         {
             var px = Math.Round(_origin.X + x * zoom) + 0.5;
             if (px < 0 || px > Bounds.Width)
@@ -445,7 +557,7 @@ public sealed class TileCanvas : Control
             context.DrawLine(_chunkPen, new Point(px, mapRect.Y), new Point(px, mapRect.Bottom));
         }
 
-        for (var y = ChunkSize; y < document.Height; y += ChunkSize)
+        for (var y = chunkSize; y < document.Height; y += chunkSize)
         {
             var py = Math.Round(_origin.Y + y * zoom) + 0.5;
             if (py < 0 || py > Bounds.Height)
@@ -684,6 +796,12 @@ public sealed class TileCanvas : Control
 
     private void UpdatePointerCursor(Point? point)
     {
+        if (_panning || _spaceHeld)
+        {
+            Cursor = _panCursor;
+            return;
+        }
+
         if (_draggingRegionId is not null)
         {
             Cursor = _regionCursor;
@@ -708,13 +826,36 @@ public sealed class TileCanvas : Control
             return;
         }
 
-        var rect = TileRect(hover);
-        if (rect.Width < 4)
+        var single = TileRect(hover);
+        if (single.Width < 4)
         {
             return;
         }
 
-        context.DrawRectangle(null, _hoverPen, rect.Deflate(0.5));
+        if (Tool is MapTool.Paint or MapTool.Erase && BrushSize > 1)
+        {
+            var offset = -(BrushSize / 2);
+            var minX = Math.Max(0, hover.X + offset);
+            var maxX = Math.Min(document.Width - 1, hover.X + offset + BrushSize - 1);
+            var minY = Math.Max(0, hover.Y + offset);
+            var maxY = Math.Min(document.Height - 1, hover.Y + offset + BrushSize - 1);
+
+            if (minX <= maxX && minY <= maxY)
+            {
+                var topLeft = TileRect(minX, minY);
+                var bottomRight = TileRect(maxX, maxY);
+                var footprint = new Rect(
+                    topLeft.X,
+                    topLeft.Y,
+                    bottomRight.Right - topLeft.X,
+                    bottomRight.Bottom - topLeft.Y);
+                context.FillRectangle(_brushHoverFill, footprint);
+                context.DrawRectangle(null, _hoverPen, footprint.Deflate(0.5));
+                return;
+            }
+        }
+
+        context.DrawRectangle(null, _hoverPen, single.Deflate(0.5));
     }
 
     private void DrawPreview(DrawingContext context)
@@ -775,21 +916,33 @@ public sealed class TileCanvas : Control
         var point = e.GetPosition(this);
         var properties = e.GetCurrentPoint(this).Properties;
 
-        if (properties.IsMiddleButtonPressed)
+        if (properties.IsMiddleButtonPressed || (properties.IsLeftButtonPressed && _spaceHeld))
         {
             _panning = true;
             _panAnchor = point;
             _panOrigin = _origin;
+            UpdatePointerCursor(point);
             e.Pointer.Capture(this);
             e.Handled = true;
             return;
         }
 
-        if (properties.IsRightButtonPressed && IsPlacingRegion)
+        if (properties.IsRightButtonPressed)
         {
-            RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
-            e.Handled = true;
-            return;
+            if (IsPlacingRegion)
+            {
+                RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
+                e.Handled = true;
+                return;
+            }
+
+            if (_shapeStart is not null)
+            {
+                CancelActiveShape();
+                e.Pointer.Capture(null);
+                e.Handled = true;
+                return;
+            }
         }
 
         if (!properties.IsLeftButtonPressed)
@@ -811,6 +964,17 @@ public sealed class TileCanvas : Control
             }
 
             e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            if (TileAt(point) is { } altTile && document.IsInside(altTile.X, altTile.Y))
+            {
+                GidQuickPicked?.Invoke(this, document.Get(altTile.X, altTile.Y));
+                e.Handled = true;
+            }
+
             return;
         }
 
@@ -844,6 +1008,7 @@ public sealed class TileCanvas : Control
             case MapTool.Paint:
             case MapTool.Erase:
                 _painting = true;
+                _strokeChanges.Clear();
                 _strokePrevious = tile;
                 ApplyBrush(document, tile);
                 break;
@@ -858,9 +1023,11 @@ public sealed class TileCanvas : Control
 
             case MapTool.Line:
             case MapTool.Rectangle:
+            case MapTool.Ellipse:
                 _shapeStart = tile;
                 _shapeEnd = tile;
-                _shapeFill = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                _shapeFill = FillShapes ^ e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                ShapePreviewChanged?.Invoke(this, new ShapePreviewEventArgs(true, 1, 1));
                 InvalidateVisual();
                 break;
         }
@@ -942,9 +1109,16 @@ public sealed class TileCanvas : Control
             return;
         }
 
-        if (_shapeStart is not null)
+        if (_shapeStart is { } start)
         {
             _shapeEnd = current;
+            _shapeFill = FillShapes ^ e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            ShapePreviewChanged?.Invoke(
+                this,
+                new ShapePreviewEventArgs(
+                    true,
+                    Math.Abs(current.X - start.X) + 1,
+                    Math.Abs(current.Y - start.Y) + 1));
             InvalidateVisual();
         }
     }
@@ -975,6 +1149,7 @@ public sealed class TileCanvas : Control
         if (_panning)
         {
             _panning = false;
+            UpdatePointerCursor(e.GetPosition(this));
             e.Pointer.Capture(null);
             return;
         }
@@ -984,25 +1159,44 @@ public sealed class TileCanvas : Control
             _painting = false;
             _strokePrevious = null;
             e.Pointer.Capture(null);
+            if (_strokeChanges.Count > 0)
+            {
+                var batch = _strokeChanges.ToArray();
+                _strokeChanges.Clear();
+                TileBatchCommitted?.Invoke(this, batch);
+            }
+
             MapEdited?.Invoke(this, EventArgs.Empty);
             return;
         }
 
         if (document is not null && _shapeStart is { } start && _shapeEnd is { } end)
         {
-            var changed = false;
+            var changes = new List<TileCellChange>();
+            var gid = Tool == MapTool.Erase ? (ushort)0 : (ushort)SelectedGid;
             foreach (var tile in TileGeometry.Shape(start, end, Tool, _shapeFill))
             {
-                changed |= SetTile(document, tile, Tool == MapTool.Erase ? (ushort)0 : (ushort)SelectedGid);
+                if (!document.IsInside(tile.X, tile.Y))
+                {
+                    continue;
+                }
+
+                var old = document.Get(tile.X, tile.Y);
+                if (SetTile(document, tile, gid))
+                {
+                    changes.Add(new TileCellChange(tile.X, tile.Y, old, gid));
+                }
             }
 
             _shapeStart = null;
             _shapeEnd = null;
             e.Pointer.Capture(null);
+            ShapePreviewChanged?.Invoke(this, new ShapePreviewEventArgs(false, 0, 0));
             InvalidateVisual();
 
-            if (changed)
+            if (changes.Count > 0)
             {
+                TileBatchCommitted?.Invoke(this, changes);
                 MapEdited?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -1046,14 +1240,65 @@ public sealed class TileCanvas : Control
         InvalidateVisual();
     }
 
+    public bool CancelActiveShape()
+    {
+        if (_shapeStart is null)
+        {
+            return false;
+        }
+
+        _shapeStart = null;
+        _shapeEnd = null;
+        ShapePreviewChanged?.Invoke(this, new ShapePreviewEventArgs(false, 0, 0));
+        InvalidateVisual();
+        return true;
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
 
-        if (e.Key == Key.Escape && IsPlacingRegion)
+        if (e.Key == Key.Space && !_spaceHeld)
         {
-            RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
+            _spaceHeld = true;
+            UpdatePointerCursor(_pointerPosition);
             e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (IsPlacingRegion)
+            {
+                RegionPlacementCancelled?.Invoke(this, EventArgs.Empty);
+                e.Handled = true;
+            }
+            else if (CancelActiveShape())
+            {
+                e.Handled = true;
+            }
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+
+        if (e.Key == Key.Space && _spaceHeld)
+        {
+            _spaceHeld = false;
+            UpdatePointerCursor(_pointerPosition);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        if (_spaceHeld)
+        {
+            _spaceHeld = false;
+            UpdatePointerCursor(null);
         }
     }
 
@@ -1088,13 +1333,25 @@ public sealed class TileCanvas : Control
 
     private void ApplyBrush(MapDocument document, IntPoint tile)
     {
-        if (!document.IsInside(tile.X, tile.Y))
+        var gid = Tool == MapTool.Erase ? (ushort)0 : (ushort)Math.Max(0, SelectedGid);
+        var anyChanged = false;
+
+        foreach (var cell in TileGeometry.BrushFootprint(tile, BrushSize))
         {
-            return;
+            if (!document.IsInside(cell.X, cell.Y))
+            {
+                continue;
+            }
+
+            var old = document.Get(cell.X, cell.Y);
+            if (SetTile(document, cell, gid))
+            {
+                _strokeChanges.Add(new TileCellChange(cell.X, cell.Y, old, gid));
+                anyChanged = true;
+            }
         }
 
-        var gid = Tool == MapTool.Erase ? (ushort)0 : (ushort)Math.Max(0, SelectedGid);
-        if (SetTile(document, tile, gid))
+        if (anyChanged)
         {
             InvalidateVisual();
         }
@@ -1105,17 +1362,57 @@ public sealed class TileCanvas : Control
 
     private void FloodFill(MapDocument document, IntPoint origin)
     {
-        if (!document.FloodFill(origin.X, origin.Y, (ushort)Math.Max(0, SelectedGid)))
+        if (!document.IsInside(origin.X, origin.Y))
+        {
+            return;
+        }
+
+        var target = document.Get(origin.X, origin.Y);
+        var gid = (ushort)Math.Max(0, SelectedGid);
+        if (target == gid)
+        {
+            return;
+        }
+
+        var changes = new List<TileCellChange>();
+        var pending = new Stack<(int X, int Y)>();
+        pending.Push((origin.X, origin.Y));
+
+        while (pending.Count > 0)
+        {
+            var (px, py) = pending.Pop();
+            if (!document.IsInside(px, py) || document.Get(px, py) != target)
+            {
+                continue;
+            }
+
+            document.Set(px, py, gid);
+            changes.Add(new TileCellChange(px, py, target, gid));
+
+            pending.Push((px + 1, py));
+            pending.Push((px - 1, py));
+            pending.Push((px, py + 1));
+            pending.Push((px, py - 1));
+        }
+
+        if (changes.Count == 0)
         {
             return;
         }
 
         InvalidateVisual();
+        TileBatchCommitted?.Invoke(this, changes);
         MapEdited?.Invoke(this, EventArgs.Empty);
     }
 
     private static double CoerceZoom(AvaloniaObject sender, double value)
         => double.IsFinite(value) ? Math.Clamp(value, MinZoom, MaxZoom) : 32d;
+
+    private static int CoerceChunkSize(AvaloniaObject sender, int value)
+        => Math.Clamp(value, MinChunkSize, MaxChunkSize);
+
+    private static int CoerceBrushSize(AvaloniaObject sender, int value)
+        => Math.Clamp(value, MinBrushSize, MaxBrushSize);
 
     private static Rect ToRect(PixelRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 }

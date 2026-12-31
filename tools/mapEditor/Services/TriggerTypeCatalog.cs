@@ -56,7 +56,7 @@ public sealed class TriggerTypeCatalog(EditorSession session)
         return type.Name;
     }
 
-    private static string Label(string keyPrefix, string discriminator, Type type)
+    private string Label(string keyPrefix, string discriminator, Type type)
     {
         var name = string.IsNullOrEmpty(discriminator)
             ? type.Name
@@ -64,6 +64,32 @@ public sealed class TriggerTypeCatalog(EditorSession session)
         var key = keyPrefix + name;
         var text = LocalizationService.Get(key);
         if (text != key) return text;
+
+        if (!string.IsNullOrEmpty(discriminator))
+        {
+            var kind = keyPrefix switch
+            {
+                "Trigger.Event." => "event",
+                "Trigger.Condition." => "condition",
+                "Trigger.Action." => "action",
+                "Trigger.Shape." => "shape",
+                _ => null,
+            };
+            if (kind is not null)
+            {
+                var modKey = $"trigger-{kind}-{discriminator}";
+                var targetLanguage = LocalizationService.CurrentCode == "zh-Hans" ? "zh-CN" : "en";
+                if (session.Content.Localization.TryGetBundle(targetLanguage, out var bundle) &&
+                    bundle.HasMessage(modKey))
+                {
+                    session.Content.Localization.SetLanguage(targetLanguage);
+                    var localized = session.Content.Localization.GetMessage(modKey);
+                    if (!string.IsNullOrEmpty(localized) && !string.Equals(localized, modKey, StringComparison.Ordinal))
+                        return localized;
+                }
+            }
+        }
+
         return string.IsNullOrEmpty(discriminator) ? type.Name : discriminator;
     }
 }

@@ -18,7 +18,7 @@
 	<sys:String x:Key="Menu.File.Save">保存</sys:String>
 	<sys:String x:Key="Menu.File.SaveAs">另存为…</sys:String>
 	<sys:String x:Key="Menu.File.Close">关闭地图</sys:String>
-	<sys:String x:Key="Menu.File.Export">导出图片…</sys:String>
+	<sys:String x:Key="Menu.File.Export">导出预览图…</sys:String>
 	<sys:String x:Key="Menu.File.Exit">退出</sys:String>
 
 	<sys:String x:Key="Menu.Edit">编辑</sys:String>
@@ -35,11 +35,17 @@
 	<sys:String x:Key="Menu.View.Fit">适应窗口</sys:String>
 	<sys:String x:Key="Menu.View.Grid">显示图块网格</sys:String>
 	<sys:String x:Key="Menu.View.Chunks">显示区块边界</sys:String>
+	<sys:String x:Key="Menu.View.ChunkSize">区块大小</sys:String>
+	<sys:String x:Key="Menu.View.TilesetPanel">显示图块集面板</sys:String>
+	<sys:String x:Key="Menu.View.TriggerPanel">显示触发层面板</sys:String>
 	<sys:String x:Key="Menu.View.UiScale">界面缩放</sys:String>
 
 	<sys:String x:Key="Menu.Tools">工具</sys:String>
 	<sys:String x:Key="Menu.Tools.AddTileset">向地图添加图块集…</sys:String>
+	<sys:String x:Key="Menu.Tools.TilesetEditor">图块集编辑器…</sys:String>
 	<sys:String x:Key="Menu.Tools.ContentRoot">设置内容根目录…</sys:String>
+	<sys:String x:Key="Menu.Tools.ModDirectory">设置模组目录…</sys:String>
+	<sys:String x:Key="Menu.Tools.ReloadContent">重新加载内容</sys:String>
 
 	<sys:String x:Key="Menu.Settings">设置</sys:String>
 	<sys:String x:Key="Menu.Settings.Language">语言</sys:String>
@@ -53,6 +59,7 @@
 	<sys:String x:Key="Start.New">新建地图…</sys:String>
 	<sys:String x:Key="Start.Open">打开地图…</sys:String>
 	<sys:String x:Key="Start.Recent">最近打开</sys:String>
+	<sys:String x:Key="Start.ClearRecent">清空</sys:String>
 	<sys:String x:Key="Start.ColumnName">名称</sys:String>
 	<sys:String x:Key="Start.ColumnPath">路径</sys:String>
 	<sys:String x:Key="Start.Empty">最近还没有打开过地图。</sys:String>
@@ -65,6 +72,19 @@
 	<sys:String x:Key="Editor.Pick">取色</sys:String>
 	<sys:String x:Key="Editor.Line">直线</sys:String>
 	<sys:String x:Key="Editor.Rectangle">矩形</sys:String>
+	<sys:String x:Key="Editor.Ellipse">椭圆</sys:String>
+	<sys:String x:Key="Editor.Filled">实心</sys:String>
+	<sys:String x:Key="Editor.FilledTooltip">填充矩形或椭圆内部（拖动时按住 Shift 可临时切换）</sys:String>
+	<sys:String x:Key="Editor.BrushSize">笔刷</sys:String>
+	<sys:String x:Key="Editor.BrushSizeTooltip">画笔尺寸（按 [ / ] 调整）</sys:String>
+	<sys:String x:Key="Editor.ChunkSizeTooltip">区块边界间隔（2–256 格）</sys:String>
+	<sys:String x:Key="Editor.PaintTooltip">绘制图块 (B / 1) · Alt+左键取色</sys:String>
+	<sys:String x:Key="Editor.EraseTooltip">擦除图块 (E / 2)</sys:String>
+	<sys:String x:Key="Editor.FillTooltip">区域填充 (G / 3)</sys:String>
+	<sys:String x:Key="Editor.PickTooltip">从地图吸取图块 (I / 4)</sys:String>
+	<sys:String x:Key="Editor.LineTooltip">绘制直线 (L / 5) · 右键或 Esc 取消</sys:String>
+	<sys:String x:Key="Editor.RectangleTooltip">绘制矩形 (R / 6) · Shift 切换实心</sys:String>
+	<sys:String x:Key="Editor.EllipseTooltip">绘制椭圆 (O / 7) · Shift 切换实心</sys:String>
 	<sys:String x:Key="Editor.Fit">适应</sys:String>
 	<sys:String x:Key="Editor.Grid">网格</sys:String>
 	<sys:String x:Key="Editor.Chunks">区块</sys:String>
@@ -93,14 +113,36 @@
 	<sys:String x:Key="Status.Closed">地图已关闭。</sys:String>
 	<sys:String x:Key="Status.SaveFailed">保存地图失败：{0}</sys:String>
 	<sys:String x:Key="Status.SaveCancelled">已取消保存：地图仍然打开。</sys:String>
+	<sys:String x:Key="Status.Exported">已导出预览图 {0}。</sys:String>
+	<sys:String x:Key="Status.ExportFailed">导出预览图失败：{0}</sys:String>
+	<sys:String x:Key="Status.Resized">地图已调整为 {0}×{1}。</sys:String>
+	<sys:String x:Key="Status.TilesetAdded">已添加图块集 {0}。</sys:String>
+	<sys:String x:Key="Status.TilesetRemoved">已移除图块集 {0}。</sys:String>
+	<sys:String x:Key="Status.NoMoreTilesets">所有已加载的图块集都在当前地图中。</sys:String>
+	<sys:String x:Key="Status.Reloaded">已重载 {0} 个模组，共 {1} 个图块集。</sys:String>
+	<sys:String x:Key="Status.ReloadFailed">重载失败：{0}</sys:String>
 	<sys:String x:Key="Status.LanguageChanged">界面语言：{0}</sys:String>
 	<sys:String x:Key="Status.UiScaleChanged">界面缩放：{0}</sys:String>
+	<sys:String x:Key="Status.ChunkSizeChanged">区块大小：{0}×{0}</sys:String>
+	<sys:String x:Key="Status.SettingsSaved">设置已保存。</sys:String>
 	<sys:String x:Key="Status.About">{0} {1} · Avalonia · {2}</sys:String>
 
 	<!-- File dialogs -->
 	<sys:String x:Key="Dialog.OpenTitle">打开地图</sys:String>
 	<sys:String x:Key="Dialog.SaveTitle">地图另存为</sys:String>
+	<sys:String x:Key="Dialog.ExportTitle">导出预览图</sys:String>
 	<sys:String x:Key="Dialog.MapFileType">Edge of Plain 地图</sys:String>
+	<sys:String x:Key="Dialog.PngFileType">PNG 图片</sys:String>
+	<sys:String x:Key="Dialog.TilesetFileType">图块集 TOML</sys:String>
+	<sys:String x:Key="Dialog.NewMapTitle">新建地图</sys:String>
+	<sys:String x:Key="Dialog.ResizeTitle">调整地图尺寸</sys:String>
+	<sys:String x:Key="Dialog.Width">宽度</sys:String>
+	<sys:String x:Key="Dialog.Height">高度</sys:String>
+	<sys:String x:Key="Dialog.Presets">预设</sys:String>
+	<sys:String x:Key="Dialog.SettingsTitle">设置</sys:String>
+	<sys:String x:Key="Dialog.TilesUnit">格</sys:String>
+	<sys:String x:Key="Dialog.ContentRootTitle">选择内容根目录 (res/base)</sys:String>
+	<sys:String x:Key="Dialog.ModDirectoryTitle">选择模组目录</sys:String>
 	<sys:String x:Key="Dialog.UnsavedTitle">未保存的更改</sys:String>
 	<sys:String x:Key="Dialog.UnsavedHeading">要保存对“{0}”的更改吗？</sys:String>
 	<sys:String x:Key="Dialog.UnsavedMessage">如果不保存，你的修改将会丢失。</sys:String>
@@ -161,6 +203,7 @@
 	<sys:String x:Key="Trigger.Action.SpawnUnit">生成单位</sys:String>
 	<sys:String x:Key="Trigger.Action.SetVariable">设置变量</sys:String>
 	<sys:String x:Key="Trigger.Action.CallTrigger">调用触发器</sys:String>
+	<sys:String x:Key="Trigger.Action.PlayerSpawnPoint">玩家出生点</sys:String>
 	<sys:String x:Key="Trigger.Shape.Point">点</sys:String>
 	<sys:String x:Key="Trigger.Shape.Rect">矩形</sys:String>
 	<sys:String x:Key="Trigger.Shape.Circle">圆</sys:String>
@@ -199,5 +242,32 @@
 	<sys:String x:Key="Trigger.Issue.CallMissingTrigger">触发器“{0}”的调用动作缺少目标触发器。</sys:String>
 	<sys:String x:Key="Trigger.Issue.CallUndefinedTrigger">触发器“{0}”调用了未定义的触发器“{1}”。</sys:String>
 	<sys:String x:Key="Trigger.Issue.CallCycle">触发器调用形成环：{0}</sys:String>
+
+	<!-- Tileset editor -->
+	<sys:String x:Key="Tileset.WindowTitle">图块集编辑器</sys:String>
+	<sys:String x:Key="Tileset.Open">打开</sys:String>
+	<sys:String x:Key="Tileset.OpenTitle">打开图块集</sys:String>
+	<sys:String x:Key="Tileset.SaveTitle">图块集另存为</sys:String>
+	<sys:String x:Key="Tileset.Properties">属性</sys:String>
+	<sys:String x:Key="Tileset.Texture">贴图</sys:String>
+	<sys:String x:Key="Tileset.AutoSize">自动尺寸</sys:String>
+	<sys:String x:Key="Tileset.Size">尺寸</sys:String>
+	<sys:String x:Key="Tileset.TileSize">图块</sys:String>
+	<sys:String x:Key="Tileset.MarginLr">边距 左/右</sys:String>
+	<sys:String x:Key="Tileset.MarginTb">边距 上/下</sys:String>
+	<sys:String x:Key="Tileset.Spacing">间距</sys:String>
+	<sys:String x:Key="Tileset.TileData">图块数据</sys:String>
+	<sys:String x:Key="Tileset.Terrain">地形</sys:String>
+	<sys:String x:Key="Tileset.Renderer">渲染器</sys:String>
+	<sys:String x:Key="Tileset.Random">随机</sys:String>
+	<sys:String x:Key="Tileset.Animation">动画</sys:String>
+	<sys:String x:Key="Tileset.StatusNew">新建图块集</sys:String>
+	<sys:String x:Key="Tileset.StatusLoaded">已加载 {0}</sys:String>
+	<sys:String x:Key="Tileset.StatusLoadedReadOnly">已加载 {0}（请另存为文件）</sys:String>
+	<sys:String x:Key="Tileset.StatusSaved">已保存 {0}</sys:String>
+	<sys:String x:Key="Tileset.StatusSavedReloaded">已保存 {0} 并重载</sys:String>
+	<sys:String x:Key="Tileset.StatusError">{0}</sys:String>
+	<sys:String x:Key="Tileset.ErrorIdRequired">图块集 ID 不能为空。</sys:String>
+	<sys:String x:Key="Tileset.ErrorTextureRequired">贴图路径不能为空。</sys:String>
 
 </ResourceDictionary>

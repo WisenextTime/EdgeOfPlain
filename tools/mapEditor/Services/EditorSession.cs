@@ -18,13 +18,22 @@ namespace EdgeOfPlain.MapEditor.Services;
 public sealed class EditorSession : IDisposable
 {
     private readonly IDisposable _logScope;
+    private readonly IFileSystem? _ownedBaseAssets;
 
-    private EditorSession(EngineSession engine, IDisposable logScope, string dataDirectory, string modDirectory)
+    private EditorSession(
+        EngineSession engine,
+        IDisposable logScope,
+        string dataDirectory,
+        string modDirectory,
+        string? contentOverrideDirectory,
+        IFileSystem? ownedBaseAssets)
     {
         Engine = engine;
         _logScope = logScope;
         DataDirectory = dataDirectory;
         ModDirectory = modDirectory;
+        ContentOverrideDirectory = contentOverrideDirectory;
+        _ownedBaseAssets = ownedBaseAssets;
         LoadedModIds = engine.LoadedMods.Select(mod => mod.ModInfo.Id).ToArray();
     }
 
@@ -40,12 +49,16 @@ public sealed class EditorSession : IDisposable
     /// <summary>The folder mod packages are read from; the exported layout places it next to the game.</summary>
     public string ModDirectory { get; }
 
+    /// <summary>Disk directory overlaid on top of embedded base assets, when active.</summary>
+    public string? ContentOverrideDirectory { get; }
+
     public IReadOnlyList<string> LoadedModIds { get; }
 
     public static EditorSession Create(
         string? dataDirectory = null,
         string? modDirectory = null,
-        bool loadModPackages = true)
+        bool loadModPackages = true,
+        string? contentOverrideDirectory = null)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (string.IsNullOrWhiteSpace(profile))
@@ -60,27 +73,69 @@ public sealed class EditorSession : IDisposable
             ?? Environment.GetEnvironmentVariable("EOP_EDITOR_MOD_DIR")
             ?? ResolveModDirectory(AppContext.BaseDirectory);
 
-        var engine = EngineHost.Load(new EngineHostOptions
+        var resolvedContentOverride = contentOverrideDirectory
+            ?? Environment.GetEnvironmentVariable("EOP_EDITOR_CONTENT_DIR");
+        if (string.IsNullOrWhiteSpace(resolvedContentOverride) || !Directory.Exists(resolvedContentOverride))
         {
-            BaseAssets = BaseAssets.Content,
-            DataDirectory = resolvedDataDirectory,
-            ModDirectory = resolvedModDirectory,
-            BuiltInMods = [new BaseMod()],
-            SharedAssemblies = ["EdgeOfPlain.Content.Base"],
-            LoadModPackages = loadModPackages,
-            SkippedModIds = [],
-            GameVersion = Globals.GameVersion,
-        });
-        var logScope = LogUtils.InitFileSystem(engine.Files.Root);
+#if DEBUG
+            resolvedContentOverride = BaseAssets.LocateDebugContentDirectory();
+#else
+            resolvedContentOverride = null;
+#endif
+        }
+        else
+        {
+            resolvedContentOverride = Path.GetFullPath(resolvedContentOverride);
+        }
 
-        return new EditorSession(engine, logScope, resolvedDataDirectory, resolvedModDirectory);
+        var baseAssets = BaseAssets.CreateRuntimeContent(resolvedContentOverride);
+        var ownedBaseAssets = ReferenceEquals(baseAssets, BaseAssets.Content) ? null : baseAssets;
+
+        EngineSession? engine = null;
+        try
+        {
+            engine = EngineHost.Load(new EngineHostOptions
+            {
+                BaseAssets = baseAssets,
+                DataDirectory = resolvedDataDirectory,
+                ModDirectory = resolvedModDirectory,
+                BuiltInMods = [new BaseMod()],
+                SharedAssemblies = ["EdgeOfPlain.Content.Base"],
+                LoadModPackages = loadModPackages,
+                SkippedModIds = [],
+                GameVersion = Globals.GameVersion,
+            });
+            var logScope = LogUtils.InitFileSystem(engine.Files.Root);
+
+            return new EditorSession(
+                engine,
+                logScope,
+                resolvedDataDirectory,
+                resolvedModDirectory,
+                resolvedContentOverride,
+                ownedBaseAssets);
+        }
+        catch
+        {
+            engine?.Dispose();
+            ownedBaseAssets?.Dispose();
+            throw;
+        }
     }
 
-    public static bool TryCreate(out EditorSession? session, out Exception? failure)
+    public static bool TryCreate(
+        out EditorSession? session,
+        out Exception? failure,
+        string? dataDirectory = null,
+        string? modDirectory = null,
+        string? contentOverrideDirectory = null)
     {
         try
         {
-            session = Create();
+            session = Create(
+                dataDirectory: dataDirectory,
+                modDirectory: modDirectory,
+                contentOverrideDirectory: contentOverrideDirectory);
             failure = null;
             return true;
         }
@@ -120,5 +175,6 @@ public sealed class EditorSession : IDisposable
     {
         _logScope.Dispose();
         Engine.Dispose();
+        _ownedBaseAssets?.Dispose();
     }
 }

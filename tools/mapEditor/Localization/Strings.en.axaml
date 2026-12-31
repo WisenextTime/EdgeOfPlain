@@ -18,7 +18,7 @@
 	<sys:String x:Key="Menu.File.Save">Save</sys:String>
 	<sys:String x:Key="Menu.File.SaveAs">Save as…</sys:String>
 	<sys:String x:Key="Menu.File.Close">Close map</sys:String>
-	<sys:String x:Key="Menu.File.Export">Export image…</sys:String>
+	<sys:String x:Key="Menu.File.Export">Export preview…</sys:String>
 	<sys:String x:Key="Menu.File.Exit">Exit</sys:String>
 
 	<sys:String x:Key="Menu.Edit">Edit</sys:String>
@@ -35,11 +35,17 @@
 	<sys:String x:Key="Menu.View.Fit">Fit map</sys:String>
 	<sys:String x:Key="Menu.View.Grid">Show tile grid</sys:String>
 	<sys:String x:Key="Menu.View.Chunks">Show chunk borders</sys:String>
+	<sys:String x:Key="Menu.View.ChunkSize">Chunk size</sys:String>
+	<sys:String x:Key="Menu.View.TilesetPanel">Show tilesets panel</sys:String>
+	<sys:String x:Key="Menu.View.TriggerPanel">Show trigger panel</sys:String>
 	<sys:String x:Key="Menu.View.UiScale">Interface scale</sys:String>
 
 	<sys:String x:Key="Menu.Tools">Tools</sys:String>
 	<sys:String x:Key="Menu.Tools.AddTileset">Add tileset to map…</sys:String>
+	<sys:String x:Key="Menu.Tools.TilesetEditor">Tileset editor…</sys:String>
 	<sys:String x:Key="Menu.Tools.ContentRoot">Set content root…</sys:String>
+	<sys:String x:Key="Menu.Tools.ModDirectory">Set mod folder…</sys:String>
+	<sys:String x:Key="Menu.Tools.ReloadContent">Reload content</sys:String>
 
 	<sys:String x:Key="Menu.Settings">Settings</sys:String>
 	<sys:String x:Key="Menu.Settings.Language">Language</sys:String>
@@ -53,6 +59,7 @@
 	<sys:String x:Key="Start.New">New map…</sys:String>
 	<sys:String x:Key="Start.Open">Open map…</sys:String>
 	<sys:String x:Key="Start.Recent">RECENT MAPS</sys:String>
+	<sys:String x:Key="Start.ClearRecent">Clear</sys:String>
 	<sys:String x:Key="Start.ColumnName">NAME</sys:String>
 	<sys:String x:Key="Start.ColumnPath">PATH</sys:String>
 	<sys:String x:Key="Start.Empty">No recent maps yet.</sys:String>
@@ -65,6 +72,19 @@
 	<sys:String x:Key="Editor.Pick">Pick</sys:String>
 	<sys:String x:Key="Editor.Line">Line</sys:String>
 	<sys:String x:Key="Editor.Rectangle">Rectangle</sys:String>
+	<sys:String x:Key="Editor.Ellipse">Ellipse</sys:String>
+	<sys:String x:Key="Editor.Filled">Filled</sys:String>
+	<sys:String x:Key="Editor.FilledTooltip">Fill rectangle or ellipse interior (Shift temporarily toggles while dragging)</sys:String>
+	<sys:String x:Key="Editor.BrushSize">Brush</sys:String>
+	<sys:String x:Key="Editor.BrushSizeTooltip">Brush size in tiles ([ / ] to adjust)</sys:String>
+	<sys:String x:Key="Editor.ChunkSizeTooltip">Chunk border interval in tiles (2–256)</sys:String>
+	<sys:String x:Key="Editor.PaintTooltip">Paint tiles (B / 1) · Alt+Click to pick</sys:String>
+	<sys:String x:Key="Editor.EraseTooltip">Erase tiles (E / 2)</sys:String>
+	<sys:String x:Key="Editor.FillTooltip">Flood fill area (G / 3)</sys:String>
+	<sys:String x:Key="Editor.PickTooltip">Pick tile from map (I / 4)</sys:String>
+	<sys:String x:Key="Editor.LineTooltip">Draw straight line (L / 5) · Right-click/Esc cancels</sys:String>
+	<sys:String x:Key="Editor.RectangleTooltip">Draw rectangle (R / 6) · Shift toggles filled</sys:String>
+	<sys:String x:Key="Editor.EllipseTooltip">Draw ellipse (O / 7) · Shift toggles filled</sys:String>
 	<sys:String x:Key="Editor.Fit">Fit</sys:String>
 	<sys:String x:Key="Editor.Grid">Grid</sys:String>
 	<sys:String x:Key="Editor.Chunks">Chunks</sys:String>
@@ -93,14 +113,36 @@
 	<sys:String x:Key="Status.Closed">Map closed.</sys:String>
 	<sys:String x:Key="Status.SaveFailed">Could not save the map: {0}</sys:String>
 	<sys:String x:Key="Status.SaveCancelled">Save cancelled — the map is still open.</sys:String>
+	<sys:String x:Key="Status.Exported">Exported preview {0}.</sys:String>
+	<sys:String x:Key="Status.ExportFailed">Could not export preview: {0}</sys:String>
+	<sys:String x:Key="Status.Resized">Resized map to {0}×{1}.</sys:String>
+	<sys:String x:Key="Status.TilesetAdded">Added tileset {0}.</sys:String>
+	<sys:String x:Key="Status.TilesetRemoved">Removed tileset {0}.</sys:String>
+	<sys:String x:Key="Status.NoMoreTilesets">All loaded tilesets are already in this map.</sys:String>
+	<sys:String x:Key="Status.Reloaded">Reloaded {0} mod(s), {1} tileset(s).</sys:String>
+	<sys:String x:Key="Status.ReloadFailed">Reload failed: {0}</sys:String>
 	<sys:String x:Key="Status.LanguageChanged">Language: {0}</sys:String>
 	<sys:String x:Key="Status.UiScaleChanged">Interface scale: {0}</sys:String>
+	<sys:String x:Key="Status.ChunkSizeChanged">Chunk size: {0}×{0}</sys:String>
+	<sys:String x:Key="Status.SettingsSaved">Settings saved.</sys:String>
 	<sys:String x:Key="Status.About">{0} {1} · Avalonia · {2}</sys:String>
 
 	<!-- File dialogs -->
 	<sys:String x:Key="Dialog.OpenTitle">Open map</sys:String>
 	<sys:String x:Key="Dialog.SaveTitle">Save map as</sys:String>
+	<sys:String x:Key="Dialog.ExportTitle">Export preview</sys:String>
 	<sys:String x:Key="Dialog.MapFileType">Edge of Plain map</sys:String>
+	<sys:String x:Key="Dialog.PngFileType">PNG image</sys:String>
+	<sys:String x:Key="Dialog.TilesetFileType">Tileset TOML</sys:String>
+	<sys:String x:Key="Dialog.NewMapTitle">New map</sys:String>
+	<sys:String x:Key="Dialog.ResizeTitle">Resize map</sys:String>
+	<sys:String x:Key="Dialog.Width">Width</sys:String>
+	<sys:String x:Key="Dialog.Height">Height</sys:String>
+	<sys:String x:Key="Dialog.Presets">Presets</sys:String>
+	<sys:String x:Key="Dialog.SettingsTitle">Settings</sys:String>
+	<sys:String x:Key="Dialog.TilesUnit">tiles</sys:String>
+	<sys:String x:Key="Dialog.ContentRootTitle">Select content root (res/base)</sys:String>
+	<sys:String x:Key="Dialog.ModDirectoryTitle">Select mod folder</sys:String>
 	<sys:String x:Key="Dialog.UnsavedTitle">Unsaved changes</sys:String>
 	<sys:String x:Key="Dialog.UnsavedHeading">Save changes to “{0}”?</sys:String>
 	<sys:String x:Key="Dialog.UnsavedMessage">Your edits will be lost if you don't save them.</sys:String>
@@ -161,6 +203,7 @@
 	<sys:String x:Key="Trigger.Action.SpawnUnit">Spawn unit</sys:String>
 	<sys:String x:Key="Trigger.Action.SetVariable">Set variable</sys:String>
 	<sys:String x:Key="Trigger.Action.CallTrigger">Call trigger</sys:String>
+	<sys:String x:Key="Trigger.Action.PlayerSpawnPoint">Player spawn point</sys:String>
 	<sys:String x:Key="Trigger.Shape.Point">Point</sys:String>
 	<sys:String x:Key="Trigger.Shape.Rect">Rectangle</sys:String>
 	<sys:String x:Key="Trigger.Shape.Circle">Circle</sys:String>
@@ -199,5 +242,32 @@
 	<sys:String x:Key="Trigger.Issue.CallMissingTrigger">Trigger '{0}' call action has no target trigger.</sys:String>
 	<sys:String x:Key="Trigger.Issue.CallUndefinedTrigger">Trigger '{0}' calls undefined trigger '{1}'.</sys:String>
 	<sys:String x:Key="Trigger.Issue.CallCycle">Trigger calls form a cycle: {0}</sys:String>
+
+	<!-- Tileset editor -->
+	<sys:String x:Key="Tileset.WindowTitle">Tileset editor</sys:String>
+	<sys:String x:Key="Tileset.Open">Open</sys:String>
+	<sys:String x:Key="Tileset.OpenTitle">Open tileset</sys:String>
+	<sys:String x:Key="Tileset.SaveTitle">Save tileset as</sys:String>
+	<sys:String x:Key="Tileset.Properties">PROPERTIES</sys:String>
+	<sys:String x:Key="Tileset.Texture">Texture</sys:String>
+	<sys:String x:Key="Tileset.AutoSize">Fit size</sys:String>
+	<sys:String x:Key="Tileset.Size">Size</sys:String>
+	<sys:String x:Key="Tileset.TileSize">Tile</sys:String>
+	<sys:String x:Key="Tileset.MarginLr">Margin L/R</sys:String>
+	<sys:String x:Key="Tileset.MarginTb">Margin T/B</sys:String>
+	<sys:String x:Key="Tileset.Spacing">Spacing</sys:String>
+	<sys:String x:Key="Tileset.TileData">TILE DATA</sys:String>
+	<sys:String x:Key="Tileset.Terrain">Terrain</sys:String>
+	<sys:String x:Key="Tileset.Renderer">Renderer</sys:String>
+	<sys:String x:Key="Tileset.Random">Random</sys:String>
+	<sys:String x:Key="Tileset.Animation">Animation</sys:String>
+	<sys:String x:Key="Tileset.StatusNew">New tileset</sys:String>
+	<sys:String x:Key="Tileset.StatusLoaded">Loaded {0}</sys:String>
+	<sys:String x:Key="Tileset.StatusLoadedReadOnly">Loaded {0} (Save as… to write)</sys:String>
+	<sys:String x:Key="Tileset.StatusSaved">Saved {0}</sys:String>
+	<sys:String x:Key="Tileset.StatusSavedReloaded">Saved {0} &amp; reloaded</sys:String>
+	<sys:String x:Key="Tileset.StatusError">{0}</sys:String>
+	<sys:String x:Key="Tileset.ErrorIdRequired">Tileset ID is required.</sys:String>
+	<sys:String x:Key="Tileset.ErrorTextureRequired">Texture path is required.</sys:String>
 
 </ResourceDictionary>

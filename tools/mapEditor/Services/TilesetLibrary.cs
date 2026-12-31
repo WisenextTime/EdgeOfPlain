@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
+using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using Zio;
 
@@ -38,8 +39,10 @@ public static class TilesetLibrary
             {
                 Terrain = value.Terrain,
                 Renderer = value.Renderer,
+                Group = value.Group,
                 Random = value.Random,
                 Animation = value.Animation,
+                AutoTile = value.AutoTile,
             };
         }
 
@@ -51,7 +54,7 @@ public static class TilesetLibrary
         {
             try
             {
-                (image, offsetX, offsetY) = LoadTexture(session, definition.ResolveResourcePath(definition.Texture));
+                (image, offsetX, offsetY, _, _) = LoadTexture(session, definition.ResolveResourcePath(definition.Texture));
             }
             catch (Exception)
             {
@@ -81,7 +84,22 @@ public static class TilesetLibrary
             HorizontalSpacing = Math.Max(0, definition.HorizontalSpacing),
             VerticalSpacing = Math.Max(0, definition.VerticalSpacing),
             TileData = tileData,
+            PaletteTiles = definition.PaletteTiles,
+            Transitions = definition.Transitions,
+            Compiled = TryCompile(1, definition),
         };
+    }
+
+    private static MapTileset? TryCompile(ushort firstGid, TilesetDef definition)
+    {
+        try
+        {
+            return new MapTileset(firstGid, definition);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -102,7 +120,9 @@ public static class TilesetLibrary
             .ToList();
     }
 
-    private static (Bitmap Image, int OffsetX, int OffsetY) LoadTexture(EditorSession session, UPath texturePath)
+    internal static (Bitmap Image, int OffsetX, int OffsetY, int Width, int Height) LoadTexture(
+        EditorSession session,
+        UPath texturePath)
     {
         var fullName = texturePath.FullName;
         var hash = fullName.IndexOf('#');
@@ -140,13 +160,14 @@ public static class TilesetLibrary
                     $"Sprite '{spriteId}' lies outside its page '{pagePath}' in atlas '{atlasPath}'.");
             }
 
-            return (image, sprite.X, sprite.Y);
+            return (image, sprite.X, sprite.Y, sprite.Width, sprite.Height);
         }
 
         var pngPath = keyBase + ".png";
         if (files.FileExists(new UPath(pngPath)))
         {
-            return (DecodeBitmap(session, new UPath(pngPath)), 0, 0);
+            var image = DecodeBitmap(session, new UPath(pngPath));
+            return (image, 0, 0, image.PixelSize.Width, image.PixelSize.Height);
         }
 
         throw new FileNotFoundException($"Texture '{texturePath}' was not found.");

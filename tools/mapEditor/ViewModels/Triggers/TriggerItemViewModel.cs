@@ -1,13 +1,12 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Reflection;
 using CommunityToolkit.Mvvm.Input;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
 using EdgeOfPlain.Content.Base.Triggers.Conditions;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Services;
-using FixedMathSharp;
 
 namespace EdgeOfPlain.MapEditor.ViewModels.Triggers;
 
@@ -141,6 +140,7 @@ public sealed partial class TriggerItemViewModel : TriggerEditorItemViewModel
             return;
         }
 
+        InitializeMapReferences(def);
         Def.Events.Add(def);
         Events.Add(new EventItemViewModel(this, def));
         NotifyCountsChanged();
@@ -179,6 +179,10 @@ public sealed partial class TriggerItemViewModel : TriggerEditorItemViewModel
         else
         {
             def = CreateDef<TriggerConditionDef>(type);
+            if (def is not null)
+            {
+                InitializeMapReferences(def);
+            }
         }
 
         if (def is null)
@@ -229,19 +233,13 @@ public sealed partial class TriggerItemViewModel : TriggerEditorItemViewModel
                 Value = variable is null ? TriggerValue.FromBool(false) : TriggerValueHelper.Default(variable.InitialValue.Type),
             };
         }
-        else if (type == typeof(CallTriggerActionDef))
-        {
-            var target = DefList().FirstOrDefault(item => !ReferenceEquals(item, Def));
-            def = new CallTriggerActionDef { Trigger = target?.Id ?? string.Empty };
-        }
-        else if (type == typeof(SpawnUnitActionDef))
-        {
-            var at = Layer.PointRegionIds.FirstOrDefault() ?? string.Empty;
-            def = new SpawnUnitActionDef { Entity = string.Empty, At = at, Owner = 0, Rotation = Fixed64.Zero };
-        }
         else
         {
             def = CreateDef<TriggerActionDef>(type);
+            if (def is not null)
+            {
+                InitializeMapReferences(def);
+            }
         }
 
         if (def is null)
@@ -263,7 +261,36 @@ public sealed partial class TriggerItemViewModel : TriggerEditorItemViewModel
         Layer.OnRowEdited();
     }
 
-    private IEnumerable<TriggerDef> DefList() => Layer.Document.Triggers;
+    private void InitializeMapReferences(object def)
+    {
+        foreach (var property in def.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || !property.CanWrite || property.PropertyType != typeof(string))
+            {
+                continue;
+            }
+
+            if (property.GetCustomAttribute<MapReferenceAttribute>() is not { } reference)
+            {
+                continue;
+            }
+
+            if (property.GetValue(def) is string current && !string.IsNullOrEmpty(current))
+            {
+                continue;
+            }
+
+            var options = Layer.GetReferenceOptions(reference.Kind);
+            var fallback = reference.Kind == MapReferenceKind.Trigger
+                ? options.FirstOrDefault(id => !string.Equals(id, Def.Id, StringComparison.Ordinal))
+                : options.FirstOrDefault();
+
+            if (!string.IsNullOrEmpty(fallback))
+            {
+                property.SetValue(def, fallback);
+            }
+        }
+    }
 
     private static T? CreateDef<T>(Type type) where T : class
     {

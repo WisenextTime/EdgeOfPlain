@@ -1,0 +1,69 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="EdgeOfPlain.MapEditor.Views.SettingsDialog"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackgroundBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, sans-serif"
+        FontSize="12">
+	<LayoutTransformControl x:Name="ScaleHost">
+		<Border Padding="20" Background="{StaticResource SurfaceBrush}">
+			<StackPanel Spacing="14">
+				<Grid ColumnDefinitions="100,*" ColumnSpacing="12">
+					<TextBlock Text="{DynamicResource Menu.Settings.Language}"
+					           Foreground="{StaticResource TextSecondaryBrush}"
+					           VerticalAlignment="Center" />
+					<ComboBox x:Name="LanguageInput" Grid.Column="1" HorizontalAlignment="Stretch" />
+				</Grid>
+
+				<Grid ColumnDefinitions="100,*" ColumnSpacing="12">
+					<TextBlock Text="{DynamicResource Menu.View.UiScale}"
+					           Foreground="{StaticResource TextSecondaryBrush}"
+					           VerticalAlignment="Center" />
+					<Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+						<Slider x:Name="UiScaleSlider"
+						        Minimum="80" Maximum="150"
+						        VerticalAlignment="Center" />
+						<NumericUpDown x:Name="UiScaleInput" Grid.Column="1"
+						               Width="140"
+						               Minimum="80" Maximum="150"
+						               Increment="5" FormatString="0" />
+						<TextBlock Grid.Column="2" Text="%"
+						           Foreground="{StaticResource TextSecondaryBrush}"
+						           VerticalAlignment="Center" />
+					</Grid>
+				</Grid>
+
+				<Grid ColumnDefinitions="100,*" ColumnSpacing="12">
+					<TextBlock Text="{DynamicResource Menu.View.ChunkSize}"
+					           Foreground="{StaticResource TextSecondaryBrush}"
+					           VerticalAlignment="Center" />
+					<Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+						<NumericUpDown x:Name="ChunkSizeInput"
+						               Minimum="2" Maximum="256"
+						               Increment="1" FormatString="0" />
+						<TextBlock Grid.Column="1"
+						           Text="{DynamicResource Dialog.TilesUnit}"
+						           Foreground="{StaticResource TextMutedBrush}"
+						           VerticalAlignment="Center" />
+					</Grid>
+				</Grid>
+
+				<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+					<Button x:Name="CancelButton"
+					        Theme="{StaticResource ToolButton}"
+					        Content="{DynamicResource Dialog.Cancel}"
+					        Height="28" MinWidth="76" />
+					<Button x:Name="OkButton"
+					        Theme="{StaticResource PrimaryButton}"
+					        Content="{DynamicResource Dialog.Ok}"
+					        Height="28" MinWidth="76"
+					        IsDefault="True" />
+				</StackPanel>
+			</StackPanel>
+		</Border>
+	</LayoutTransformControl>
+</Window>

@@ -13,31 +13,70 @@
 
 		<!-- ============ Tool strip ============ -->
 		<Border Grid.Row="0"
-		        Height="44"
+		        MinHeight="42"
+		        Padding="12,6"
 		        Background="{StaticResource SurfaceBrush}"
 		        BorderBrush="{StaticResource BorderSubtleBrush}"
 		        BorderThickness="0,0,0,1">
-			<Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,12,0">
+			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
 
-				<StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+				<WrapPanel Orientation="Horizontal" VerticalAlignment="Center" ItemSpacing="2" LineSpacing="4">
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Paint}"
+					              ToolTip.Tip="{DynamicResource Editor.PaintTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Paint"
 					              IsChecked="{Binding IsPaint, Mode=OneWay}" />
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Erase}"
+					              ToolTip.Tip="{DynamicResource Editor.EraseTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Erase"
 					              IsChecked="{Binding IsErase, Mode=OneWay}" />
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Fill}"
+					              ToolTip.Tip="{DynamicResource Editor.FillTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Fill"
 					              IsChecked="{Binding IsFill, Mode=OneWay}" />
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Pick}"
+					              ToolTip.Tip="{DynamicResource Editor.PickTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Pick"
 					              IsChecked="{Binding IsPick, Mode=OneWay}" />
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Line}"
+					              ToolTip.Tip="{DynamicResource Editor.LineTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Line"
 					              IsChecked="{Binding IsLine, Mode=OneWay}" />
 					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Rectangle}"
+					              ToolTip.Tip="{DynamicResource Editor.RectangleTooltip}"
 					              Command="{Binding SetToolCommand}" CommandParameter="Rectangle"
 					              IsChecked="{Binding IsRectangle, Mode=OneWay}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Ellipse}"
+					              ToolTip.Tip="{DynamicResource Editor.EllipseTooltip}"
+					              Command="{Binding SetToolCommand}" CommandParameter="Ellipse"
+					              IsChecked="{Binding IsEllipse, Mode=OneWay}" />
+
+					<Border Classes="sep" IsVisible="{Binding IsBrushTool}" />
+					<StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+					            IsVisible="{Binding IsBrushTool}">
+						<TextBlock Text="{DynamicResource Editor.BrushSize}"
+						           FontSize="12" Margin="0,0,4,0"
+						           Foreground="{StaticResource TextSecondaryBrush}"
+						           VerticalAlignment="Center" />
+						<Button Theme="{StaticResource ToolButton}" Content="−"
+						        Height="28" MinWidth="28" Padding="6,0"
+						        Command="{Binding DecreaseBrushSizeCommand}"
+						        ToolTip.Tip="{DynamicResource Editor.BrushSizeTooltip}" />
+						<Button Theme="{StaticResource ToolButton}" Content="{Binding BrushSizeText}"
+						        Height="28" MinWidth="46" Padding="6,0"
+						        FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+						        Command="{Binding ResetBrushSizeCommand}"
+						        ToolTip.Tip="{DynamicResource Editor.BrushSizeTooltip}" />
+						<Button Theme="{StaticResource ToolButton}" Content="+"
+						        Height="28" MinWidth="28" Padding="6,0"
+						        Command="{Binding IncreaseBrushSizeCommand}"
+						        ToolTip.Tip="{DynamicResource Editor.BrushSizeTooltip}" />
+					</StackPanel>
+
+					<Border Classes="sep" IsVisible="{Binding IsShapeFillable}" />
+					<ToggleButton Theme="{StaticResource ToolChip}" Content="{DynamicResource Editor.Filled}"
+					              ToolTip.Tip="{DynamicResource Editor.FilledTooltip}"
+					              IsChecked="{Binding FillShapes, Mode=TwoWay}"
+					              IsVisible="{Binding IsShapeFillable}" />
 
 					<Border Classes="sep" />
 
@@ -67,9 +106,9 @@
 					<CheckBox Content="{DynamicResource Trigger.RegionsTab}" IsChecked="{Binding ShowRegions}"
 					          FontSize="12" Margin="2,0"
 					          Foreground="{StaticResource TextSecondaryBrush}" />
-				</StackPanel>
+				</WrapPanel>
 
-				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+				<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
 					<TextBlock Classes="mono" Text="{Binding SelectedTileText}" VerticalAlignment="Center" />
 					<Button Theme="{StaticResource ToolButton}" Content="{DynamicResource Editor.Save}"
 					        Height="28" Padding="14,0"
@@ -79,24 +118,39 @@
 		</Border>
 
 		<!-- ============ Palette + canvas ============ -->
-		<Grid Grid.Row="1" ColumnDefinitions="252,*,356">
+		<Grid x:Name="WorkspaceGrid" Grid.Row="1" ColumnDefinitions="252,Auto,*,Auto,356">
 
-			<Border Grid.Column="0"
+			<Border x:Name="TilesetPanel"
+			        Grid.Column="0"
+			        IsVisible="{Binding ShowTilesetPanel}"
 			        Background="{StaticResource SurfaceBrush}"
 			        BorderBrush="{StaticResource BorderSubtleBrush}"
 			        BorderThickness="0,0,1,0">
 				<Grid RowDefinitions="Auto,*">
-					<TextBlock Grid.Row="0" Classes="sectionLabel" Text="{DynamicResource Editor.Tilesets}" Margin="14,12,14,8" />
+					<Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,10,10,6">
+						<TextBlock Classes="sectionLabel" Text="{DynamicResource Editor.Tilesets}" VerticalAlignment="Center" />
+						<Button Grid.Column="1" Theme="{StaticResource ToolButton}"
+						        Content="+" Height="22" MinWidth="24" Padding="5,0" FontSize="12"
+						        Click="OnAddTilesetClick" />
+					</Grid>
 
-					<ScrollViewer Grid.Row="1" Padding="14,0,14,14" HorizontalScrollBarVisibility="Disabled">
+					<ScrollViewer Grid.Row="1" Padding="12,0,12,12" HorizontalScrollBarVisibility="Disabled">
 						<ItemsControl ItemsSource="{Binding Tilesets}">
 							<ItemsControl.ItemTemplate>
 								<DataTemplate x:DataType="vm:TilesetPalette">
-									<StackPanel Margin="0,0,0,16" Spacing="6">
-										<TextBlock Text="{Binding Header}"
-										           FontSize="11.5" FontWeight="SemiBold"
-										           Foreground="{StaticResource TextPrimaryBrush}" />
-										<TextBlock Classes="meta" Text="{Binding Detail}" FontSize="10" />
+									<StackPanel Margin="0,0,0,12" Spacing="4">
+										<Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+											<TextBlock Text="{Binding Header}"
+											           FontSize="11.5" FontWeight="SemiBold"
+											           Foreground="{StaticResource TextPrimaryBrush}"
+											           VerticalAlignment="Center"
+											           TextTrimming="CharacterEllipsis" />
+											<TextBlock Grid.Column="1" Classes="meta" Text="{Binding Detail}" FontSize="10"
+											           VerticalAlignment="Center" />
+											<Button Grid.Column="2" Theme="{StaticResource ToolButton}"
+											        Content="×" Height="20" MinWidth="20" Padding="4,0" FontSize="11"
+											        Command="{Binding RemoveCommand}" />
+										</Grid>
 
 										<ItemsControl ItemsSource="{Binding Tiles}">
 											<ItemsControl.ItemsPanel>
@@ -126,22 +180,43 @@
 				</Grid>
 			</Border>
 
-			<Border Grid.Column="1" Background="#0A0E13" ClipToBounds="True">
+			<GridSplitter x:Name="LeftSplitter"
+			              Grid.Column="1"
+			              Width="4"
+			              ResizeDirection="Columns"
+			              Background="Transparent"
+			              IsVisible="{Binding ShowTilesetPanel}" />
+
+			<Border Grid.Column="2" Background="#0A0E13" ClipToBounds="True">
 				<controls:TileCanvas x:Name="Canvas"
 				                     Document="{Binding Document}"
 				                     Tool="{Binding Tool}"
 				                     SelectedGid="{Binding SelectedGid}"
 				                     ShowGrid="{Binding ShowGrid}"
 				                     ShowChunkBorders="{Binding ShowChunkBorders}"
+				                     ChunkSize="{Binding ChunkSize}"
+				                     FillShapes="{Binding FillShapes}"
+				                     BrushSize="{Binding BrushSize}"
 				                     ShowRegions="{Binding ShowRegions}"
 				                     SelectedRegionId="{Binding TriggerLayer.SelectedRegionId}"
 				                     RegionsVersion="{Binding RegionsVersion}"
+				                     TilesVersion="{Binding TilesVersion}"
 				                     IsPlacingRegion="{Binding TriggerLayer.IsPlacingRegion}"
 				                     PendingRegionShapeKind="{Binding TriggerLayer.PendingRegionShapeKind}"
 				                     Zoom="{Binding Zoom, Mode=TwoWay}" />
 			</Border>
 
-			<views:TriggerPanelView Grid.Column="2" DataContext="{Binding TriggerLayer}" />
+			<GridSplitter x:Name="RightSplitter"
+			              Grid.Column="3"
+			              Width="4"
+			              ResizeDirection="Columns"
+			              Background="Transparent"
+			              IsVisible="{Binding ShowTriggerPanel}" />
+
+			<Panel Grid.Column="4" IsVisible="{Binding ShowTriggerPanel}">
+				<views:TriggerPanelView x:Name="TriggerPanel"
+				                        DataContext="{Binding TriggerLayer}" />
+			</Panel>
 		</Grid>
 	</Grid>
 </UserControl>

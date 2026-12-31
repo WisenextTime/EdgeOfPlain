@@ -3,14 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
 using EdgeOfPlain.Content.Base.Triggers.Conditions;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
 using EdgeOfPlain.MapEditor.Services;
 using EdgeOfPlain.MapEditor.ViewModels;
 using FixedMathSharp;
 using Xunit;
+// ReSharper disable All
 
 [assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 
@@ -20,10 +23,13 @@ public sealed class MapEditorTests : IDisposable
 {
     private readonly string _tempRoot;
     private readonly EditorSession _session;
+    private readonly string _previousSettingsPath;
 
     public MapEditorTests()
     {
         _tempRoot = Path.Combine(Path.GetTempPath(), "EdgeOfPlain.MapEditorTests", Guid.NewGuid().ToString("N"));
+        _previousSettingsPath = AppSettings.FilePath;
+        AppSettings.FilePath = Path.Combine(_tempRoot, "settings.json");
         var dataDir = Path.Combine(_tempRoot, "data");
         var modDir = Path.Combine(_tempRoot, "mods");
         Directory.CreateDirectory(dataDir);
@@ -33,6 +39,7 @@ public sealed class MapEditorTests : IDisposable
 
     public void Dispose()
     {
+        AppSettings.FilePath = _previousSettingsPath;
         _session.Dispose();
         try
         {
@@ -323,6 +330,7 @@ public sealed class MapEditorTests : IDisposable
         Assert.True(HasReference(typeof(ExitEventDef), nameof(ExitEventDef.Region), MapReferenceKind.Region));
         Assert.True(HasReference(typeof(SpawnUnitActionDef), nameof(SpawnUnitActionDef.Entity), MapReferenceKind.Entity));
         Assert.True(HasReference(typeof(SpawnUnitActionDef), nameof(SpawnUnitActionDef.At), MapReferenceKind.PointRegion));
+        Assert.True(HasReference(typeof(PlayerSpawnPointActionDef), nameof(PlayerSpawnPointActionDef.At), MapReferenceKind.PointRegion));
         Assert.True(HasReference(typeof(CallTriggerActionDef), nameof(CallTriggerActionDef.Trigger), MapReferenceKind.Trigger));
         Assert.True(HasReference(typeof(SetVariableActionDef), nameof(SetVariableActionDef.Variable), MapReferenceKind.Variable));
         Assert.True(HasReference(typeof(VariableCompareConditionDef), nameof(VariableCompareConditionDef.Variable), MapReferenceKind.Variable));
@@ -480,5 +488,508 @@ public sealed class MapEditorTests : IDisposable
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task SaveFailureDoesNotCrashAndReportsStatusFailed()
+    {
+        var folder = Path.Combine(_tempRoot, "save-readonly");
+        var path = Path.Combine(folder, "map.toml");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), path);
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            var main = new MainViewModel(_session, new NullMapFilePicker(), new AppSettings());
+            await main.OpenPathAsync(path);
+            Assert.NotNull(main.Editor);
+            main.Editor.ReportEdited();
+
+            var failedEvents = new List<Exception>();
+            main.Editor.SaveFailed += (_, ex) => failedEvents.Add(ex);
+
+            await main.SaveCommand.ExecuteAsync(null);
+            Assert.True(main.Editor.IsDirty);
+            var error = Assert.IsType<UnauthorizedAccessException>(main.Editor.LastSaveError);
+            Assert.Single(failedEvents, error);
+            Assert.Equal(LocalizationService.Format("Status.SaveFailed", error.Message), main.StatusMessage);
+
+            await main.Editor.SaveCommand.ExecuteAsync(null);
+            Assert.True(main.Editor.IsDirty);
+            var secondError = Assert.IsType<UnauthorizedAccessException>(main.Editor.LastSaveError);
+            Assert.Equal(2, failedEvents.Count);
+            Assert.Equal(LocalizationService.Format("Status.SaveFailed", secondError.Message), main.StatusMessage);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveOverwritesHiddenFileWithoutUnauthorizedAccess()
+    {
+        var folder = Path.Combine(_tempRoot, "save-hidden");
+        var path = Path.Combine(folder, "map.toml");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), path);
+            File.SetAttributes(path, FileAttributes.Hidden);
+
+            var updated = MapDocument.CreateEmpty(6, 5);
+            MapFileService.Save(_session, updated, path);
+
+            var bytes = File.ReadAllBytes(path);
+            Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
+            var reloaded = MapFileService.Load(_session, path, loadTextures: false);
+            Assert.Equal(6, reloaded.Width);
+            Assert.Equal(5, reloaded.Height);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UndoRedoSupportsTileChangesFillClearAndResize()
+    {
+        var doc = MapDocument.CreateEmpty(4, 4);
+        var editor = new MapEditorViewModel(_session, doc);
+
+        editor.RecordTileBatch([new TileCellChange(1, 2, 0, 5)]);
+        doc.Set(1, 2, 5);
+        Assert.True(editor.CanUndo);
+        Assert.False(editor.CanRedo);
+
+        editor.SelectedGid = 3;
+        editor.FillSelectedCommand.Execute(null);
+        Assert.Equal((ushort)3, doc.Get(0, 0));
+        Assert.Equal((ushort)3, doc.Get(1, 2));
+
+        editor.ClearAllCommand.Execute(null);
+        Assert.Equal((ushort)0, doc.Get(0, 0));
+
+        Assert.True(editor.ResizeMap(6, 5));
+        Assert.Equal(6, doc.Width);
+        Assert.Equal(5, doc.Height);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(4, doc.Width);
+        Assert.Equal(4, doc.Height);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal((ushort)3, doc.Get(0, 0));
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal((ushort)5, doc.Get(1, 2));
+        Assert.Equal((ushort)0, doc.Get(0, 0));
+
+        editor.RedoCommand.Execute(null);
+        Assert.Equal((ushort)3, doc.Get(0, 0));
+        Assert.True(editor.CanRedo);
+    }
+
+    [Fact]
+    public void AddAndRemoveTilesetUpdatesGidsAndClearsRemovedCells()
+    {
+        var doc = MapDocument.CreateEmpty(4, 4);
+        var editor = new MapEditorViewModel(_session, doc);
+        var available = editor.ListAvailableTilesets();
+        Assert.NotEmpty(available);
+
+        var id = available[0];
+        Assert.True(editor.AddTileset(id, loadTextures: false));
+        Assert.Single(doc.Tilesets);
+        Assert.DoesNotContain(id, editor.ListAvailableTilesets());
+
+        var added = doc.Tilesets[0];
+        doc.Set(2, 1, added.Gid(0));
+        Assert.True(editor.RemoveTileset(added));
+        Assert.Empty(doc.Tilesets);
+        Assert.Equal((ushort)0, doc.Get(2, 1));
+        Assert.True(editor.CanUndo);
+    }
+
+    [Fact]
+    public void ActionItemViewModelVariableSetterUpdatesDef()
+    {
+        var doc = MapDocument.CreateEmpty(4, 4);
+        var varDef = new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) };
+        doc.Variables.Add(varDef);
+        var actionDef = new SetVariableActionDef
+        {
+            Variable = "old",
+            Value = TriggerValue.FromBool(true),
+        };
+        var triggerDef = new TriggerDef { Id = "t1", Actions = [actionDef] };
+        doc.Triggers.Add(triggerDef);
+
+        var editor = new MapEditorViewModel(_session, doc);
+        var actionVm = editor.TriggerLayer.Triggers[0].Actions[0];
+        actionVm.Variable = "flag";
+
+        Assert.Equal("flag", actionDef.Variable);
+        Assert.Equal("flag", actionVm.Variable);
+    }
+
+    [Fact]
+    public void TilesetFileServiceRoundTripsAndDebugOverlayLoadsNewTileset()
+    {
+        var folder = Path.Combine(_tempRoot, "overlay-tileset");
+        var dataDir = Path.Combine(folder, "data");
+        var modDir = Path.Combine(folder, "mods");
+        var contentDir = Path.Combine(folder, "content");
+        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "customTile.toml");
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(modDir);
+
+        try
+        {
+            var def = new TilesetDef("customTile")
+            {
+                Width = 128,
+                Height = 64,
+                Texture = "Textures/Tiles/testTile#main",
+                TileWidth = 32,
+                TileHeight = 32,
+                TileData =
+                {
+                    ["1"] = new TileData { Terrain = "water", Renderer = "randomTileColor", Random = [1, 2], Animation = [1, 3] },
+                },
+            };
+
+            TilesetFileService.Save(def, tilesetPath);
+
+            using var overlaySession = EditorSession.Create(dataDir, modDir, loadModPackages: false, contentOverrideDirectory: contentDir);
+            var ids = TilesetLibrary.ListIds(overlaySession);
+            Assert.Contains("customTile", ids);
+
+            var loaded = TilesetFileService.LoadFromStore(overlaySession, "customTile");
+            Assert.Equal("customTile", loaded.Id);
+            Assert.Equal(128, loaded.Width);
+            Assert.Equal(64, loaded.Height);
+            Assert.Equal("water", loaded.TileData["1"].Terrain);
+            Assert.Equal("randomTileColor", loaded.TileData["1"].Renderer);
+            Assert.Equal([1, 2], loaded.TileData["1"].Random!);
+            Assert.Equal([1, 3], loaded.TileData["1"].Animation!);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MapPreviewExporterExtractsBuiltInAndCustomModSpawnPoints()
+    {
+        var doc = MapDocument.CreateEmpty(8, 8);
+        doc.Regions.Add(new RegionDef
+        {
+            Id = "spawn_p1",
+            Shape = new PointRegionShapeDef { Position = new Vector2d((Fixed64)64, (Fixed64)96) },
+        });
+        doc.Regions.Add(new RegionDef
+        {
+            Id = "spawn_p2",
+            Shape = new PointRegionShapeDef { Position = new Vector2d((Fixed64)192, (Fixed64)160) },
+        });
+        doc.Triggers.Add(new TriggerDef
+        {
+            Id = "spawns",
+            Actions =
+            [
+                new PlayerSpawnPointActionDef { At = "spawn_p1", Owner = 0 },
+                new FakeModSpawnPointActionDef { At = "spawn_p2", Team = 2 },
+            ],
+        });
+
+        var markers = MapPreviewExporter.ExtractSpawnPoints(doc);
+        Assert.Equal(2, markers.Count);
+        Assert.Equal(new SpawnPointMarker(0, 64, 96), markers[0]);
+        Assert.Equal(new SpawnPointMarker(2, 192, 160), markers[1]);
+    }
+
+    [Fact]
+    public void TilesetFileServiceRoundTripsAutoTilePaletteAndTransitions()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, $"test-autotile-ts-{Guid.NewGuid():N}");
+        var dataDir = Path.Combine(folder, "data");
+        var modDir = Path.Combine(folder, "mods");
+        var contentDir = Path.Combine(folder, "content");
+        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "autoCustom.toml");
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(modDir);
+
+        try
+        {
+            var def = new TilesetDef("autoCustom")
+            {
+                Width = 1024,
+                Height = 128,
+                Texture = "Textures/Tiles/terrain#main",
+                PaletteTiles = [0, 64],
+                TileData =
+                {
+                    ["0"] = new TileData { Terrain = "ground", Group = "rock" },
+                    ["64"] = new TileData
+                    {
+                        Terrain = "cliff",
+                        Group = "rockCliff",
+                        AutoTile = new AutoTileDef
+                        {
+                            Mode = AutoTileMode.Blob47,
+                            BaseTile = 64,
+                            ConnectTo = ["rockCliff"],
+                            ClampToEdge = false,
+                            InteriorRandom = [110, 111],
+                            TaperBaseTile = 112,
+                            TaperOnGroups = ["rock"],
+                            TaperRenderer = "terrainTile",
+                        },
+                    },
+                },
+                Transitions =
+                [
+                    new TileTransitionDef
+                    {
+                        SourceGroups = ["rockCliff"],
+                        TargetGroups = ["rock"],
+                        BaseTile = 64,
+                        Priority = 60,
+                        Renderer = "shoreOverlay",
+                    },
+                ],
+            };
+
+            TilesetFileService.Save(def, tilesetPath);
+
+            using var overlaySession = EditorSession.Create(dataDir, modDir, loadModPackages: false, contentOverrideDirectory: contentDir);
+            var loaded = TilesetFileService.LoadFromStore(overlaySession, "autoCustom");
+            Assert.Equal([0, 64], loaded.PaletteTiles!);
+            Assert.Equal("rock", loaded.TileData["0"].Group);
+            var auto = loaded.TileData["64"].AutoTile;
+            Assert.NotNull(auto);
+            Assert.Equal(AutoTileMode.Blob47, auto.Mode);
+            Assert.Equal(64, auto.BaseTile);
+            Assert.Equal(["rockCliff"], auto.ConnectTo!);
+            Assert.False(auto.ClampToEdge);
+            Assert.Equal([110, 111], auto.InteriorRandom!);
+            Assert.Equal(112, auto.TaperBaseTile);
+            Assert.Equal(["rock"], auto.TaperOnGroups!);
+            Assert.Equal("terrainTile", auto.TaperRenderer);
+            Assert.Single(loaded.Transitions);
+            Assert.Equal(["rockCliff"], loaded.Transitions[0].SourceGroups!);
+            Assert.Equal(["rock"], loaded.Transitions[0].TargetGroups);
+            Assert.Equal(60, loaded.Transitions[0].Priority);
+            Assert.Equal("shoreOverlay", loaded.Transitions[0].Renderer);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TerrainShowcaseMapLoadsWithFilteredPalette()
+    {
+        var root = MapFileService.LocateRepositoryContentRoot();
+        Assert.NotNull(root);
+        var path = Path.Combine(root, "Map", "terrainShowcase.toml");
+        Assert.True(File.Exists(path));
+
+        var document = MapFileService.Load(_session, path, loadTextures: false);
+        Assert.Equal(64, document.Width);
+        Assert.Equal(64, document.Height);
+
+        var vm = new MapEditorViewModel(_session, document);
+        Assert.Single(vm.Tilesets);
+        Assert.Equal(18, vm.Tilesets[0].Tiles.Count);
+    }
+
+    [Fact]
+    public void EllipseGeometryAndBrushFootprintWorkAsExpected()
+    {
+        // Single tile degenerate ellipse.
+        var single = TileGeometry.Shape(new IntPoint(4, 4), new IntPoint(4, 4), MapTool.Ellipse, false).ToList();
+        Assert.Equal([new IntPoint(4, 4)], single);
+
+        // Thin strip (2 tiles tall) should fill cleanly without gaps.
+        var strip = TileGeometry.Shape(new IntPoint(0, 0), new IntPoint(4, 1), MapTool.Ellipse, true).ToHashSet();
+        Assert.Equal(10, strip.Count);
+
+        // Filled vs outline on odd and even bounds: outline is strict subset of filled and symmetric.
+        foreach (var end in new[] { new IntPoint(6, 4), new IntPoint(7, 5), new IntPoint(8, 8) })
+        {
+            var start = new IntPoint(0, 0);
+            var filled = TileGeometry.Shape(start, end, MapTool.Ellipse, true).ToHashSet();
+            var outline = TileGeometry.Shape(start, end, MapTool.Ellipse, false).ToHashSet();
+
+            Assert.NotEmpty(filled);
+            Assert.NotEmpty(outline);
+            Assert.True(outline.IsSubsetOf(filled));
+            Assert.True(outline.Count < filled.Count);
+
+            foreach (var p in filled)
+            {
+                Assert.Contains(new IntPoint(end.X - p.X, p.Y), filled);
+                Assert.Contains(new IntPoint(p.X, end.Y - p.Y), filled);
+            }
+
+            foreach (var p in outline)
+            {
+                var hasOutsideNeighbor =
+                    !filled.Contains(new IntPoint(p.X - 1, p.Y))
+                    || !filled.Contains(new IntPoint(p.X + 1, p.Y))
+                    || !filled.Contains(new IntPoint(p.X, p.Y - 1))
+                    || !filled.Contains(new IntPoint(p.X, p.Y + 1));
+                Assert.True(hasOutsideNeighbor);
+            }
+        }
+
+        // Brush footprints.
+        Assert.Equal([new IntPoint(5, 5)], TileGeometry.BrushFootprint(new IntPoint(5, 5), 1).ToList());
+        var b2 = TileGeometry.BrushFootprint(new IntPoint(5, 5), 2).ToHashSet();
+        Assert.Equal(4, b2.Count);
+        Assert.Contains(new IntPoint(4, 4), b2);
+        Assert.Contains(new IntPoint(5, 5), b2);
+        var b3 = TileGeometry.BrushFootprint(new IntPoint(5, 5), 3).ToHashSet();
+        Assert.Equal(9, b3.Count);
+        Assert.Contains(new IntPoint(4, 4), b3);
+        Assert.Contains(new IntPoint(6, 6), b3);
+        Assert.Equal(25, TileGeometry.BrushFootprint(new IntPoint(5, 5), 5).Count());
+    }
+
+    [Fact]
+    public void UiScaleServiceClampsAndComputesScaledFonts()
+    {
+        Assert.Equal(UiScaleService.MinScale, UiScaleService.Clamp(0.2));
+        Assert.Equal(UiScaleService.MaxScale, UiScaleService.Clamp(3.0));
+        Assert.Equal(1.0, UiScaleService.Clamp(double.NaN));
+        Assert.Equal(1.0, UiScaleService.Clamp(double.PositiveInfinity));
+        Assert.Equal(1.25, UiScaleService.Clamp(1.25));
+
+        Assert.Equal(10.0, UiScaleService.ScaledFontSize(12.5, 0.8));
+        Assert.Equal(12.5, UiScaleService.ScaledFontSize(12.5, 1.0));
+        Assert.Equal(18.75, UiScaleService.ScaledFontSize(12.5, 1.5));
+        Assert.Equal(18.75, UiScaleService.ScaledFontSize(12.5, 5.0));
+    }
+
+    [Fact]
+    public void ChunkSizeBrushSizeAndFillShapesBehaveAndPersist()
+    {
+        var doc = MapDocument.CreateEmpty(64, 64);
+        var settings = new AppSettings();
+        var main = new MainViewModel(_session, new NullMapFilePicker(), settings);
+        main.Editor = new MapEditorViewModel(_session, doc)
+        {
+            ChunkSize = main.ChunkSize,
+        };
+
+        main.ApplySettings("en", 1.35, 13);
+        Assert.Equal(13, main.ChunkSize);
+        Assert.Equal(13, main.Editor.ChunkSize);
+        Assert.Equal(1.35, main.UiScale, 3);
+        Assert.Equal("en", LocalizationService.CurrentCode);
+
+        // Out-of-range clamping.
+        main.ApplySettings(null, 5.0, 1);
+        Assert.Equal(2, main.ChunkSize);
+        Assert.Equal(2, main.Editor.ChunkSize);
+        Assert.Equal(UiScaleService.MaxScale, main.UiScale, 3);
+        main.ApplySettings(null, 0.2, 999);
+        Assert.Equal(256, main.ChunkSize);
+        Assert.Equal(256, main.Editor.ChunkSize);
+        Assert.Equal(UiScaleService.MinScale, main.UiScale, 3);
+
+        main.ApplySettings("zh-Hans", 1.25, 40);
+        var reloadedSettings = AppSettings.Load();
+        Assert.Equal(40, reloadedSettings.ChunkSize);
+        Assert.Equal(1.25, reloadedSettings.UiScale, 3);
+        Assert.Equal("zh-Hans", reloadedSettings.Language);
+        var main2 = new MainViewModel(_session, new NullMapFilePicker(), reloadedSettings);
+        Assert.Equal(40, main2.ChunkSize);
+        Assert.Equal(1.25, main2.UiScale, 3);
+
+        // Brush size and FillShapes flags.
+        Assert.True(main.Editor.IsBrushTool);
+        Assert.False(main.Editor.IsShapeFillable);
+        main.Editor.BrushSize = 20;
+        Assert.Equal(9, main.Editor.BrushSize);
+        main.Editor.BrushSize = 0;
+        Assert.Equal(1, main.Editor.BrushSize);
+        main.Editor.IncreaseBrushSizeCommand.Execute(null);
+        Assert.Equal(2, main.Editor.BrushSize);
+        Assert.Equal("2×2", main.Editor.BrushSizeText);
+        main.Editor.ResetBrushSizeCommand.Execute(null);
+        Assert.Equal(1, main.Editor.BrushSize);
+        Assert.Equal("1×1", main.Editor.BrushSizeText);
+        main.Editor.IncreaseBrushSizeCommand.Execute(null);
+        main.Editor.DecreaseBrushSizeCommand.Execute(null);
+        Assert.Equal(1, main.Editor.BrushSize);
+
+        main.Editor.Tool = MapTool.Rectangle;
+        Assert.False(main.Editor.IsBrushTool);
+        Assert.True(main.Editor.IsShapeFillable);
+        Assert.False(main.Editor.FillShapes);
+        main.Editor.ToggleFillShapesCommand.Execute(null);
+        Assert.True(main.Editor.FillShapes);
+
+        main.Editor.Tool = MapTool.Ellipse;
+        Assert.True(main.Editor.IsEllipse);
+        Assert.True(main.Editor.IsShapeFillable);
+    }
+
+    [Fact]
+    public async Task RecentMapsPersistAcrossSessionsAndCanBeCleared()
+    {
+        var mapPath = Path.Combine(_tempRoot, "recentTest.toml");
+        MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), mapPath);
+
+        var main = new MainViewModel(_session, new NullMapFilePicker(), AppSettings.Load());
+        await main.OpenPathAsync(mapPath);
+        Assert.True(main.HasRecentMaps);
+        Assert.Single(main.RecentMaps);
+
+        var persisted = AppSettings.Load();
+        Assert.Contains(Path.GetFullPath(mapPath), persisted.RecentMaps);
+
+        var main2 = new MainViewModel(_session, new NullMapFilePicker(), persisted);
+        Assert.True(main2.HasRecentMaps);
+        Assert.Single(main2.RecentMaps);
+        Assert.Equal(Path.GetFullPath(mapPath), main2.RecentMaps[0].FilePath);
+
+        main2.ClearRecentMapsCommand.Execute(null);
+        Assert.False(main2.HasRecentMaps);
+        Assert.Empty(main2.RecentMaps);
+        Assert.Empty(AppSettings.Load().RecentMaps);
+    }
+
+    [ContentTypeName("fakeModSpawnPoint")]
+    private sealed class FakeModSpawnPointActionDef : TriggerActionDef
+    {
+        [MapReference(MapReferenceKind.PointRegion)]
+        public string At { get; set; } = string.Empty;
+
+        public int Team { get; set; }
+    }
+
+    private sealed class NullMapFilePicker : IMapFilePicker
+    {
+        public Task<string?> PickMapToOpenAsync() => Task.FromResult<string?>(null);
+
+        public Task<string?> PickMapToSaveAsync(string suggestedName) => Task.FromResult<string?>(null);
+
+        public Task<string?> PickPreviewToSaveAsync(string suggestedName, string? startDirectory = null) => Task.FromResult<string?>(null);
+
+        public Task<string?> PickFolderAsync(string title, string? startDirectory = null) => Task.FromResult<string?>(null);
+
+        public Task<string?> PickTilesetToOpenAsync(string? startDirectory = null) => Task.FromResult<string?>(null);
+
+        public Task<string?> PickTilesetToSaveAsync(string suggestedName, string? startDirectory = null) => Task.FromResult<string?>(null);
     }
 }

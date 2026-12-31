@@ -54,4 +54,41 @@
 		<Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
 	</Style>
 
+	<!-- Popup menu items live outside LayoutTransformControl, so scale them via UiScaleService. -->
+	<Style Selector="MenuItem MenuItem">
+		<Setter Property="FontSize" Value="{DynamicResource MenuPopupFontSize}" />
+		<Setter Property="MinHeight" Value="{DynamicResource MenuPopupMinHeight}" />
+		<Setter Property="Padding" Value="{DynamicResource MenuPopupPadding}" />
+	</Style>
+
+	<Style Selector="MenuItem MenuItem /template/ ContentPresenter#PART_HeaderPresenter">
+		<Setter Property="TextElement.FontSize" Value="{DynamicResource MenuPopupFontSize}" />
+	</Style>
+
+	<Style Selector="MenuItem MenuItem /template/ TextBlock#PART_InputGestureText">
+		<Setter Property="TextElement.FontSize" Value="{DynamicResource MenuPopupGestureFontSize}" />
+	</Style>
+
+	<Style Selector="ContextMenu MenuItem">
+		<Setter Property="FontSize" Value="{DynamicResource MenuPopupFontSize}" />
+		<Setter Property="MinHeight" Value="{DynamicResource MenuPopupMinHeight}" />
+		<Setter Property="Padding" Value="{DynamicResource MenuPopupPadding}" />
+	</Style>
+
+	<Style Selector="ContextMenu MenuItem /template/ ContentPresenter#PART_HeaderPresenter">
+		<Setter Property="TextElement.FontSize" Value="{DynamicResource MenuPopupFontSize}" />
+	</Style>
+
+	<Style Selector="ContextMenu MenuItem /template/ TextBlock#PART_InputGestureText">
+		<Setter Property="TextElement.FontSize" Value="{DynamicResource MenuPopupGestureFontSize}" />
+	</Style>
+
+	<Style Selector="ComboBoxItem">
+		<Setter Property="FontSize" Value="{DynamicResource ComboPopupFontSize}" />
+	</Style>
+
+	<Style Selector="ToolTip">
+		<Setter Property="FontSize" Value="{DynamicResource ToolTipFontSize}" />
+	</Style>
+
 </Styles>

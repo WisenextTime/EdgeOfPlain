@@ -16,12 +16,9 @@ public sealed partial class EventItemViewModel : TriggerEditorItemViewModel
     {
         _owner = owner;
         Def = def;
-        if (def is not MapStartEventDef and not NeverEventDef)
+        foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited, Layer.GetReferenceOptions))
         {
-            foreach (var property in DefPropertyViewModel.ForTarget(def, Layer.OnRowEdited, Layer.GetReferenceOptions))
-            {
-                Properties.Add(property);
-            }
+            Properties.Add(property);
         }
     }
 
@@ -225,13 +222,7 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
 
     public TriggerActionDef Def { get; }
 
-    public bool IsSpawnUnit => Def is SpawnUnitActionDef;
-
     public bool IsSetVariable => Def is SetVariableActionDef;
-
-    public bool IsCallTrigger => Def is CallTriggerActionDef;
-
-    public bool IsCustom => Def is not (SpawnUnitActionDef or SetVariableActionDef or CallTriggerActionDef);
 
     public string Header => Layer.Catalog.ActionLabel(Def.GetType());
 
@@ -249,6 +240,7 @@ public sealed partial class ActionItemViewModel : TriggerEditorItemViewModel
                 return;
             }
 
+            action.Variable = value;
             OnPropertyChanged();
             NormalizeValue();
             Layer.OnRowEdited();

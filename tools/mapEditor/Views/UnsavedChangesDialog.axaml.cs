@@ -22,9 +22,11 @@ public partial class UnsavedChangesDialog : Window
         MessageText.Text = LocalizationService.Get("Dialog.UnsavedMessage");
 
         // The dialog lives outside the main window's LayoutTransformControl, so it scales itself.
-        if (uiScale > 0 && Math.Abs(uiScale - 1) > 0.0001)
+        var scale = UiScaleService.Clamp(uiScale);
+        Width = Math.Round(460 * scale);
+        if (Math.Abs(scale - 1) > 0.0001)
         {
-            ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
+            ScaleHost.LayoutTransform = new ScaleTransform(scale, scale);
         }
 
         SaveButton.Click += (_, _) => Complete(UnsavedChangesChoice.Save);

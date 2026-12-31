@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
 using Tomlyn.Model;
 
@@ -15,9 +16,13 @@ public sealed class TileDataInfo
 
     public string Renderer { get; init; } = string.Empty;
 
+    public string Group { get; init; } = string.Empty;
+
     public int[]? Random { get; init; }
 
     public int[]? Animation { get; init; }
+
+    public AutoTileDef? AutoTile { get; init; }
 }
 
 /// <summary>A tileset definition plus its decoded texture, ready to be drawn by the canvas.</summary>
@@ -58,6 +63,12 @@ public sealed class TilesetDocument
 
     public IReadOnlyDictionary<int, TileDataInfo> TileData { get; init; } =
         new Dictionary<int, TileDataInfo>();
+
+    public int[]? PaletteTiles { get; init; }
+
+    public IReadOnlyList<TileTransitionDef> Transitions { get; init; } = [];
+
+    public MapTileset? Compiled { get; init; }
 
     public int Columns => Math.Max(1,
         (ImageWidth - LeftMargin - RightMargin + HorizontalSpacing) / (TileWidth + HorizontalSpacing));
@@ -113,13 +124,18 @@ public sealed class TilesetDocument
         HorizontalSpacing = source.HorizontalSpacing,
         VerticalSpacing = source.VerticalSpacing,
         TileData = source.TileData,
+        PaletteTiles = source.PaletteTiles,
+        Transitions = source.Transitions,
+        Compiled = source.Compiled is not null
+            ? new MapTileset(firstGid, source.Compiled.Definition)
+            : null,
     };
 }
 
 /// <summary>An opened map: the tile grid, its tilesets, trigger layer and the file it came from.</summary>
 public sealed class MapDocument
 {
-    private readonly ushort[,] _tiles;
+    private ushort[,] _tiles;
 
     public MapDocument(
         ushort[,] tiles,
@@ -276,4 +292,103 @@ public sealed class MapDocument
 
         return changed;
     }
+
+    /// <summary>Replaces the entire tile grid array (used by resize and undo/redo).</summary>
+    public void ReplaceTiles(ushort[,] tiles)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        _tiles = tiles;
+        IsDirty = true;
+    }
+
+    /// <summary>Resizes the map grid, preserving overlapping top-left cells. Returns the previous grid.</summary>
+    public ushort[,] Resize(int newWidth, int newHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(newWidth, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(newHeight, 1);
+
+        var previous = _tiles;
+        var next = new ushort[newWidth, newHeight];
+        var copyWidth = Math.Min(previous.GetLength(0), newWidth);
+        var copyHeight = Math.Min(previous.GetLength(1), newHeight);
+
+        for (var x = 0; x < copyWidth; x++)
+        {
+            for (var y = 0; y < copyHeight; y++)
+            {
+                next[x, y] = previous[x, y];
+            }
+        }
+
+        _tiles = next;
+        IsDirty = true;
+        return previous;
+    }
+
+    /// <summary>Fills every cell with <paramref name="gid"/> and returns the changed cells.</summary>
+    public List<TileCellChange> FillAll(ushort gid)
+    {
+        var changes = new List<TileCellChange>();
+        var width = Width;
+        var height = Height;
+
+        for (var x = 0; x < width; x++)
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var old = _tiles[x, y];
+                if (old == gid)
+                {
+                    continue;
+                }
+
+                _tiles[x, y] = gid;
+                changes.Add(new TileCellChange(x, y, old, gid));
+            }
+        }
+
+        if (changes.Count > 0)
+        {
+            IsDirty = true;
+        }
+
+        return changes;
+    }
+
+    /// <summary>Clears every cell to 0 and returns the changed cells.</summary>
+    public List<TileCellChange> ClearAll() => FillAll(0);
+
+    /// <summary>Clears every cell referencing <paramref name="tileset"/> and returns the changed cells.</summary>
+    public List<TileCellChange> ClearTilesetGids(TilesetDocument tileset)
+    {
+        ArgumentNullException.ThrowIfNull(tileset);
+        var changes = new List<TileCellChange>();
+        var width = Width;
+        var height = Height;
+
+        for (var x = 0; x < width; x++)
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var old = _tiles[x, y];
+                if (!tileset.Contains(old))
+                {
+                    continue;
+                }
+
+                _tiles[x, y] = 0;
+                changes.Add(new TileCellChange(x, y, old, 0));
+            }
+        }
+
+        if (changes.Count > 0)
+        {
+            IsDirty = true;
+        }
+
+        return changes;
+    }
 }
+
+/// <summary>Represents one modified tile cell for undo/redo tracking.</summary>
+public readonly record struct TileCellChange(int X, int Y, ushort OldGid, ushort NewGid);

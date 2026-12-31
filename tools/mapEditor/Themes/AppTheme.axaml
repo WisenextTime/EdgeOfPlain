@@ -1,5 +1,16 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="using:System">
+
+	<!-- ============================================================
+	     Popup UI scale defaults (updated dynamically by UiScaleService)
+	     ============================================================ -->
+	<sys:Double x:Key="MenuPopupFontSize">12.5</sys:Double>
+	<sys:Double x:Key="MenuPopupGestureFontSize">11</sys:Double>
+	<sys:Double x:Key="MenuPopupMinHeight">28</sys:Double>
+	<Thickness x:Key="MenuPopupPadding">10,5</Thickness>
+	<sys:Double x:Key="ComboPopupFontSize">12</sys:Double>
+	<sys:Double x:Key="ToolTipFontSize">11.5</sys:Double>
 
 	<!-- ============================================================
 	     Palette

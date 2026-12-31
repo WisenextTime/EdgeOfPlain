@@ -1,9 +1,14 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using EdgeOfPlain.MapEditor.Services;
+using EdgeOfPlain.MapEditor.ViewModels;
 using EdgeOfPlain.MapEditor.Views;
 using Xunit;
 
@@ -30,8 +35,10 @@ public sealed class DesktopUiSmokeTests
 
         var previousDataDir = Environment.GetEnvironmentVariable("EOP_EDITOR_DATA_DIR");
         var previousModDir = Environment.GetEnvironmentVariable("EOP_EDITOR_MOD_DIR");
+        var previousSettingsPath = AppSettings.FilePath;
         Environment.SetEnvironmentVariable("EOP_EDITOR_DATA_DIR", dataDir);
         Environment.SetEnvironmentVariable("EOP_EDITOR_MOD_DIR", modDir);
+        AppSettings.FilePath = System.IO.Path.Combine(tempRoot, "settings.json");
 
         var thread = new Thread(() =>
         {
@@ -49,7 +56,42 @@ public sealed class DesktopUiSmokeTests
                                 await Task.Delay(500);
                                 var window = desktop.MainWindow;
                                 Assert.NotNull(window);
-                                Assert.IsType<MainWindow>(window);
+                                var mainWindow = Assert.IsType<MainWindow>(window);
+                                var vm = Assert.IsType<MainViewModel>(mainWindow.DataContext);
+
+                                var menu = mainWindow.GetVisualDescendants().OfType<Menu>().FirstOrDefault();
+                                Assert.NotNull(menu);
+                                var topItem = menu.Items.OfType<MenuItem>().FirstOrDefault();
+                                Assert.NotNull(topItem);
+                                var childItem = topItem.Items.OfType<MenuItem>().FirstOrDefault();
+                                Assert.NotNull(childItem);
+
+                                vm.ApplySettings(LocalizationService.CurrentCode, 1.5, 32);
+                                await Task.Delay(50);
+                                Assert.True(
+                                    Math.Abs(childItem.FontSize - 18.75) < 0.01,
+                                    $"Expected dropdown MenuItem.FontSize=18.75 at 150%, got {childItem.FontSize}");
+
+                                var mapSizeDialog = new MapSizeDialog("Test", 128, 128, 1.5);
+                                Assert.Equal(Math.Round(MapSizeDialog.BaseWidth * 1.5), mapSizeDialog.Width);
+                                mapSizeDialog.Close();
+
+                                var settingsDialog = new SettingsDialog("en", 1.5, 24);
+                                Assert.Equal(Math.Round(SettingsDialog.BaseWidth * 1.5), settingsDialog.Width);
+                                settingsDialog.Close();
+
+                                vm.ApplySettings(LocalizationService.CurrentCode, 0.8, 32);
+                                await Task.Delay(50);
+                                Assert.True(
+                                    Math.Abs(childItem.FontSize - 10.0) < 0.01,
+                                    $"Expected dropdown MenuItem.FontSize=10.0 at 80%, got {childItem.FontSize}");
+
+                                vm.ApplySettings(LocalizationService.CurrentCode, 1.0, 32);
+                                await Task.Delay(50);
+                                Assert.True(
+                                    Math.Abs(childItem.FontSize - 12.5) < 0.01,
+                                    $"Expected dropdown MenuItem.FontSize=12.5 at 100%, got {childItem.FontSize}");
+
                                 exitCode = 0;
                             }
                             catch (Exception ex)
@@ -86,6 +128,7 @@ public sealed class DesktopUiSmokeTests
         {
             Environment.SetEnvironmentVariable("EOP_EDITOR_DATA_DIR", previousDataDir);
             Environment.SetEnvironmentVariable("EOP_EDITOR_MOD_DIR", previousModDir);
+            AppSettings.FilePath = previousSettingsPath;
             try
             {
                 if (System.IO.Directory.Exists(tempRoot))
