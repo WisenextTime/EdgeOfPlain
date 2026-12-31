@@ -14,10 +14,10 @@ using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Framework.Serialization;
 
-public sealed class SchemaRegistry
+public sealed class SchemaRegistry(LocalizationStore? localization = null)
 {
 	private readonly Lock _gate = new();
-	private readonly LocalizationStore _localization;
+	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
 	private readonly List<TomlConverter> _converters = [];
 	private readonly List<Type> _types = [];
 	private readonly Dictionary<string, Type> _byName = new(StringComparer.Ordinal);
@@ -30,11 +30,6 @@ public sealed class SchemaRegistry
 	private FrozenDictionary<Type, string>? _byTypeSnapshot;
 	private int _version;
 	private bool _sealed;
-
-	public SchemaRegistry(LocalizationStore? localization = null)
-	{
-		_localization = localization ?? LocalizationStore.DefaultFallback;
-	}
 
 	public LocalizationStore Localization => _localization;
 

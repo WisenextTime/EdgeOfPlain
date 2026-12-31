@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Numerics;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Layouts;
 using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;

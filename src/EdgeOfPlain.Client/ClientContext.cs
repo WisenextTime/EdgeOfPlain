@@ -7,7 +7,6 @@ using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Hud;
 using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Core.Framework.Events;

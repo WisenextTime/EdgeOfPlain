@@ -5,7 +5,6 @@ using System.Numerics;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Content.Base;

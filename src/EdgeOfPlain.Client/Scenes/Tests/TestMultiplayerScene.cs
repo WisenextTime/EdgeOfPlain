@@ -5,7 +5,6 @@ using System.Numerics;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;

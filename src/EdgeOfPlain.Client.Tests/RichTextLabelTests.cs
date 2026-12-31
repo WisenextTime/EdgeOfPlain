@@ -5,7 +5,6 @@ using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Api.Rendering.RichText;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Widgets;
 using EdgeOfPlain.Core.Framework.Graphics;
 using Xunit;

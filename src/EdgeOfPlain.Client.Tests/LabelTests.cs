@@ -4,7 +4,6 @@ using EdgeOfPlain.Client.Api.Rendering;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Widgets;
 using Xunit;
 
@@ -185,7 +184,7 @@ public sealed class LabelTests : IDisposable
 		root.Resize(new Vector2(1280f, 720f));
 
 		var expectedDefaultHeight = line1Height +
-			EdgeOfPlain.Client.Api.Rendering.RichText.RichTextLayout.DefaultLineSpacing(24) + line2Height;
+			Api.Rendering.RichText.RichTextLayout.DefaultLineSpacing(24) + line2Height;
 		Assert.Equal(expectedDefaultHeight, label.Bounds.Height, 2);
 
 		label.LineSpacing = 12f;

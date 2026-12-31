@@ -13,25 +13,18 @@ using EdgeOfPlain.Core.Mods.Loading;
 
 namespace EdgeOfPlain.Client.Api.Mods;
 
-public sealed class ClientModContext : IDisposable
+public sealed class ClientModContext(ClientMod sourceMod, IClientHost client, EngineSession session) : IDisposable
 {
 	private readonly List<Action> _rollbacks = [];
 	private bool _rolledBack;
 
-	public ClientModContext(ClientMod sourceMod, IClientHost client, EngineSession session)
-	{
-		SourceMod = sourceMod ?? throw new ArgumentNullException(nameof(sourceMod));
-		Client = client ?? throw new ArgumentNullException(nameof(client));
-		Session = session ?? throw new ArgumentNullException(nameof(session));
-	}
-
 	public bool IsDisposed { get; private set; }
 
-	public ClientMod SourceMod { get; }
+	public ClientMod SourceMod { get; } = sourceMod ?? throw new ArgumentNullException(nameof(sourceMod));
 
-	public IClientHost Client { get; }
+	public IClientHost Client { get; } = client ?? throw new ArgumentNullException(nameof(client));
 
-	public EngineSession Session { get; }
+	public EngineSession Session { get; } = session ?? throw new ArgumentNullException(nameof(session));
 
 	public GameContent Content => Session.Content;
 

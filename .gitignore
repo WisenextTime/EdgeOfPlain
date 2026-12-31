@@ -11,3 +11,4 @@ nuget.Config
 .idea/
 *.sln.DotSettings.user
 _ReSharper*/
+Agents.md

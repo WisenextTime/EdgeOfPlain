@@ -4,7 +4,6 @@ using System.Numerics;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Core.Framework.Graphics;
 using SFML.Graphics;
 using SFML.System;

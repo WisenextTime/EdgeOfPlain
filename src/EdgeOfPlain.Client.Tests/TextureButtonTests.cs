@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Reflection;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using Xunit;
 using Zio;

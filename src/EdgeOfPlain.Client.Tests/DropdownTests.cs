@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using EdgeOfPlain.Client.Api.UI;
-using EdgeOfPlain.Client.UI;
 using EdgeOfPlain.Client.Api.UI.Layouts;
 using EdgeOfPlain.Client.Api.UI.Markup;
 using EdgeOfPlain.Client.Api.UI.Widgets;
