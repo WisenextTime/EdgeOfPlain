@@ -82,7 +82,7 @@ public sealed class MatchSession : IDisposable
 		Server?.PollEvents();
 		Client.PollEvents();
 
-		if (Core is null && Client.PendingMap is { } map && Client.PendingWorldSeed is { } randomSeed)
+		if (Core is null && Client is { PendingMap: { } map, PendingWorldSeed: { } randomSeed })
 		{
 			GameMap ??= GameMap.Build(map, Content);
 			Core = new GameCore(Content);

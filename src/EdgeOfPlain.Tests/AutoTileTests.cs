@@ -1,20 +1,12 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
-using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Core.Definitions;
-using EdgeOfPlain.Core.Framework.IO;
-using EdgeOfPlain.Core.Framework.Resources;
-using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods.Loading;
 using Tomlyn;
-using Tomlyn.Serialization;
 using Xunit;
 using Zio;
 
@@ -34,8 +26,8 @@ public sealed class AutoTileTests
 			Assert.True(masks[i - 1] < masks[i]);
 
 		// Diagonal bits without adjacent cardinals must collapse to the cardinal-only mask.
-		Assert.Equal(0, AutoTileBitmask.NormalizeBlobMask(AutoTileBitmask.BlobNE | AutoTileBitmask.BlobSW));
-		Assert.Equal(AutoTileBitmask.ResolveBlob47(0), AutoTileBitmask.ResolveBlob47(AutoTileBitmask.BlobNE));
+		Assert.Equal(0, AutoTileBitmask.NormalizeBlobMask(AutoTileBitmask.BlobNe | AutoTileBitmask.BlobSw));
+		Assert.Equal(AutoTileBitmask.ResolveBlob47(0), AutoTileBitmask.ResolveBlob47(AutoTileBitmask.BlobNe));
 		Assert.Equal(46, AutoTileBitmask.ResolveBlob47(255));
 		Assert.Equal(15, AutoTileBitmask.ResolveCardinal16(0b1111));
 	}
@@ -92,7 +84,7 @@ public sealed class AutoTileTests
 		Assert.True(gameMap.IsPassable(2, 2, PassageMask.Cliff));
 
 		// Corner (1,1) connects only to E, SE, S -> canonical mask
-		var cornerMask = AutoTileBitmask.BlobE | AutoTileBitmask.BlobSE | AutoTileBitmask.BlobS;
+		var cornerMask = AutoTileBitmask.BlobE | AutoTileBitmask.BlobSe | AutoTileBitmask.BlobS;
 		var corner = gameMap.GetTile(1, 1);
 		Assert.Equal(64 + AutoTileBitmask.ResolveBlob47(cornerMask), corner.LocalId);
 
@@ -153,7 +145,7 @@ public sealed class AutoTileTests
 		Assert.Equal(40, overlays[0].Priority);
 		Assert.Equal("shoreOverlay", overlays[0].Renderer?.Id);
 
-		Assert.Equal(32 + AutoTileBitmask.TransitionCornerSE, overlays[1].LocalId);
+		Assert.Equal(32 + AutoTileBitmask.TransitionCornerSe, overlays[1].LocalId);
 		Assert.Equal(64 + (AutoTileBitmask.CardinalWest - 1), overlays[2].LocalId);
 		Assert.Equal(50, overlays[2].Priority);
 
@@ -196,9 +188,9 @@ public sealed class AutoTileTests
 			gameMap.GetTileOverlays(x, y, overlays);
 			foreach (var o in overlays)
 			{
-				if (o.LocalId >= 416 && o.LocalId < 544) foundDirectShore = true;
-				if (o.LocalId >= 544 && o.LocalId < 672) foundCoastalCliff = true;
-				if (o.LocalId >= 704 && o.LocalId < 736) foundLavaRim = true;
+				if (o.LocalId is >= 416 and < 544) foundDirectShore = true;
+				if (o.LocalId is >= 544 and < 672) foundCoastalCliff = true;
+				if (o.LocalId is >= 704 and < 736) foundLavaRim = true;
 			}
 		}
 
@@ -252,16 +244,16 @@ public sealed class AutoTileTests
 
 		var builtOpen = GameMap.Build(openMap, content);
 		var expectedOpenMask =
-			AutoTileBitmask.BlobN | AutoTileBitmask.BlobNE |
-			AutoTileBitmask.BlobE | AutoTileBitmask.BlobW | AutoTileBitmask.BlobNW;
+			AutoTileBitmask.BlobN | AutoTileBitmask.BlobNe |
+			AutoTileBitmask.BlobE | AutoTileBitmask.BlobW | AutoTileBitmask.BlobNw;
 		Assert.Equal(128 + AutoTileBitmask.ResolveBlob47(expectedOpenMask), builtOpen.GetTile(1, 1).LocalId);
 
 		var overlays = new List<MapTileOverlay>();
 		builtOpen.GetTileOverlays(1, 0, overlays); // grassHigh to north -> no shadow overlay
-		Assert.DoesNotContain(overlays, o => o.LocalId >= 672 && o.LocalId < 704);
+		Assert.DoesNotContain(overlays, o => o.LocalId is >= 672 and < 704);
 
 		builtOpen.GetTileOverlays(1, 2, overlays); // low grass to south -> cliff drop shadow overlay
-		Assert.Contains(overlays, o => o.LocalId >= 672 && o.LocalId < 704);
+		Assert.Contains(overlays, o => o.LocalId is >= 672 and < 704);
 
 		// Case 2: Coastal-only cliff (low grass N/E/W, grassCoastCliff center, water S)
 		var coastMap = new Map(3, 3);
@@ -275,23 +267,23 @@ public sealed class AutoTileTests
 		Assert.Equal(128 + AutoTileBitmask.ResolveBlob47(expectedOpenMask), builtCoast.GetTile(1, 1).LocalId);
 
 		builtCoast.GetTileOverlays(1, 0, overlays); // flush inland grass -> no shadow overlay
-		Assert.DoesNotContain(overlays, o => o.LocalId >= 672 && o.LocalId < 704);
+		Assert.DoesNotContain(overlays, o => o.LocalId is >= 672 and < 704);
 
 		builtCoast.GetTileOverlays(1, 2, overlays); // water to south -> coastal cliff surf overlay
-		Assert.Contains(overlays, o => o.LocalId >= 576 && o.LocalId < 608);
+		Assert.Contains(overlays, o => o.LocalId is >= 576 and < 608);
 
 		// Taper end-caps: open cliff with E=grassHigh tapers on SE (128 + 48 + 3 = 179)
 		openMap.Tiles[2, 1] = grassHigh;
 		var builtOpenTaper = GameMap.Build(openMap, content);
 		builtOpenTaper.GetTileOverlays(1, 1, overlays);
-		Assert.Contains(overlays, o => o.LocalId == 128 + 48 + AutoTileBitmask.TaperSouthEast && o.Priority == -10);
+		Assert.Contains(overlays, o => o is { LocalId: 128 + 48 + AutoTileBitmask.TaperSouthEast, Priority: -10 });
 
 		// Taper end-caps: coastal cliff with W=grass tapers on SW (128 + 48 + 2 = 178)
 		coastMap.Tiles[0, 1] = grass;
 		coastMap.Tiles[2, 1] = grass;
 		var builtCoastTaper = GameMap.Build(coastMap, content);
 		builtCoastTaper.GetTileOverlays(1, 1, overlays);
-		Assert.Contains(overlays, o => o.LocalId == 128 + 48 + AutoTileBitmask.TaperSouthWest && o.Priority == -10);
-		Assert.Contains(overlays, o => o.LocalId == 128 + 48 + AutoTileBitmask.TaperSouthEast && o.Priority == -10);
+		Assert.Contains(overlays, o => o is { LocalId: 128 + 48 + AutoTileBitmask.TaperSouthWest, Priority: -10 });
+		Assert.Contains(overlays, o => o is { LocalId: 128 + 48 + AutoTileBitmask.TaperSouthEast, Priority: -10 });
 	}
 }

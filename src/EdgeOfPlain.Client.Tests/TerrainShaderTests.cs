@@ -48,21 +48,7 @@ public sealed class TerrainShaderTests
 	public void MapRenderPipelineBuildsTerrainOverlaysAndDrawsWithTimeUniform()
 	{
 		using var catalog = new ClientAssetCatalog();
-		using var session = EngineHost.Load(new EngineHostOptions
-		{
-			BaseAssets = BaseAssets.Content,
-			BuiltInMods = [new BaseMod()],
-			LoadModPackages = false,
-			ConfigureAssets = static (assets, _) =>
-			{
-				assets.TryRegister(TextureOperatorBuilder.Build);
-				assets.TryRegister(ShaderOperatorBuilder.Build);
-			},
-			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
-			{
-				TextureLoader.Register(pipeline, files, assets, catalog);
-			},
-		});
+		using var session = LoadSession(catalog);
 
 		catalog.AttachReader(session.Assets);
 
@@ -77,8 +63,25 @@ public sealed class TerrainShaderTests
 		Assert.True(pipeline.Renderers.Count >= 4);
 		Assert.True(pipeline.OverlayPassCount > 0);
 
-		var camera = new Camera2D(new Vector2(1024f, 1024f), 1f);
+		var camera = new Camera2D(new Vector2(1024f, 1024f));
 		pipeline.Begin(camera, 1.5f);
 		pipeline.End();
 	}
+
+	private static EngineSession LoadSession(ClientAssetCatalog catalog)
+		=> EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			ConfigureAssets = static (assets, _) =>
+			{
+				assets.TryRegister(TextureOperatorBuilder.Build);
+				assets.TryRegister(ShaderOperatorBuilder.Build);
+			},
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, catalog);
+			},
+		});
 }

@@ -79,10 +79,10 @@ public static class AutoTileResolver
 				if (e) mask8 |= AutoTileBitmask.BlobE;
 				if (s) mask8 |= AutoTileBitmask.BlobS;
 				if (w) mask8 |= AutoTileBitmask.BlobW;
-				if (n && e && ConnectsAt(x + 1, y - 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobNE;
-				if (s && e && ConnectsAt(x + 1, y + 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobSE;
-				if (s && w && ConnectsAt(x - 1, y + 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobSW;
-				if (n && w && ConnectsAt(x - 1, y - 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobNW;
+				if (n && e && ConnectsAt(x + 1, y - 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobNe;
+				if (s && e && ConnectsAt(x + 1, y + 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobSe;
+				if (s && w && ConnectsAt(x - 1, y + 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobSw;
+				if (n && w && ConnectsAt(x - 1, y - 1, connectTo, clamp, getGroupAt, isInside)) mask8 |= AutoTileBitmask.BlobNw;
 
 				var offset = AutoTileBitmask.ResolveBlob47(mask8);
 				if (offset == AutoTileBitmask.BlobInteriorOffset && autoTile.InteriorRandom is { Length: > 0 } interior)
@@ -115,7 +115,7 @@ public static class AutoTileResolver
 				var connectTo = tileset.GetAutoTileConnectSet(baseLocalId);
 				var clamp = autoTile.ClampToEdge;
 				var taperBase = autoTile.TaperBaseTile;
-				var taperRenderer = autoTile.TaperRenderer ?? "";
+				var taperRenderer = autoTile.TaperRenderer;
 
 				var nExposed = !ConnectsAt(x, y - 1, connectTo, clamp, getGroupAt, isInside);
 				var eExposed = !ConnectsAt(x + 1, y, connectTo, clamp, getGroupAt, isInside);
@@ -214,20 +214,20 @@ public static class AutoTileResolver
 
 			var def = rule.Definition;
 			var baseTile = def.BaseTile;
-			var renderer = def.Renderer ?? "";
+			var renderer = def.Renderer;
 			var priority = def.Priority;
 
 			if (cardinal != 0)
 				destination.Add(new ResolvedTileOverlay(baseTile + (cardinal - 1), renderer, priority));
 
 			if (!n && !e && gne is not null && sources.Contains(gne))
-				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerNE, renderer, priority));
+				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerNe, renderer, priority));
 			if (!s && !e && gse is not null && sources.Contains(gse))
-				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerSE, renderer, priority));
+				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerSe, renderer, priority));
 			if (!s && !w && gsw is not null && sources.Contains(gsw))
-				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerSW, renderer, priority));
+				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerSw, renderer, priority));
 			if (!n && !w && gnw is not null && sources.Contains(gnw))
-				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerNW, renderer, priority));
+				destination.Add(new ResolvedTileOverlay(baseTile + AutoTileBitmask.TransitionCornerNw, renderer, priority));
 		}
 	}
 

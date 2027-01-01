@@ -167,7 +167,7 @@ public static class MapPreviewExporter
                         for (var i = 0; i < overlayScratch.Count; i++)
                         {
                             var overlaySrc = tileset.SourceRect(overlayScratch[i].LocalId);
-                            if (overlaySrc.Width > 0 && overlaySrc.Height > 0)
+                            if (overlaySrc is { Width: > 0, Height: > 0 })
                             {
                                 context.DrawImage(
                                     tileset.Image,

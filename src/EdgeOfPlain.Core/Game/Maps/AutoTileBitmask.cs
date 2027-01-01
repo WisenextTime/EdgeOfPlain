@@ -11,23 +11,23 @@ public static class AutoTileBitmask
 	public const int CardinalWest = 8;
 
 	public const int BlobN = 1;
-	public const int BlobNE = 2;
+	public const int BlobNe = 2;
 	public const int BlobE = 4;
-	public const int BlobSE = 8;
+	public const int BlobSe = 8;
 	public const int BlobS = 16;
-	public const int BlobSW = 32;
+	public const int BlobSw = 32;
 	public const int BlobW = 64;
-	public const int BlobNW = 128;
+	public const int BlobNw = 128;
 
 	public const int CardinalTileCount = 16;
 	public const int BlobTileCount = 47;
 	public const int CardinalInteriorOffset = 15;
 	public const int BlobInteriorOffset = 46;
 
-	public const int TransitionCornerNE = 15;
-	public const int TransitionCornerSE = 16;
-	public const int TransitionCornerSW = 17;
-	public const int TransitionCornerNW = 18;
+	public const int TransitionCornerNe = 15;
+	public const int TransitionCornerSe = 16;
+	public const int TransitionCornerSw = 17;
+	public const int TransitionCornerNw = 18;
 	public const int TransitionTileCount = 19;
 
 	public const int TaperNorthWest = 0;
@@ -66,14 +66,14 @@ public static class AutoTileBitmask
 	{
 		var result = mask8 & (BlobN | BlobE | BlobS | BlobW);
 
-		if ((mask8 & BlobN) != 0 && (mask8 & BlobE) != 0 && (mask8 & BlobNE) != 0)
-			result |= BlobNE;
-		if ((mask8 & BlobS) != 0 && (mask8 & BlobE) != 0 && (mask8 & BlobSE) != 0)
-			result |= BlobSE;
-		if ((mask8 & BlobS) != 0 && (mask8 & BlobW) != 0 && (mask8 & BlobSW) != 0)
-			result |= BlobSW;
-		if ((mask8 & BlobN) != 0 && (mask8 & BlobW) != 0 && (mask8 & BlobNW) != 0)
-			result |= BlobNW;
+		if ((mask8 & BlobN) != 0 && (mask8 & BlobE) != 0 && (mask8 & BlobNe) != 0)
+			result |= BlobNe;
+		if ((mask8 & BlobS) != 0 && (mask8 & BlobE) != 0 && (mask8 & BlobSe) != 0)
+			result |= BlobSe;
+		if ((mask8 & BlobS) != 0 && (mask8 & BlobW) != 0 && (mask8 & BlobSw) != 0)
+			result |= BlobSw;
+		if ((mask8 & BlobN) != 0 && (mask8 & BlobW) != 0 && (mask8 & BlobNw) != 0)
+			result |= BlobNw;
 
 		return (byte)result;
 	}

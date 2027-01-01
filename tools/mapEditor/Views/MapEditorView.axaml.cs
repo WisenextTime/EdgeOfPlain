@@ -201,7 +201,7 @@ public partial class MapEditorView : UserControl
             return true;
         }
 
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager.GetFocusedElement() as Visual;
         return IsTextInputAncestor(focused);
     }
 

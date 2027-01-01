@@ -202,7 +202,7 @@ public static class TilesetFileService
             {
                 SourceGroup = transition.SourceGroup,
                 SourceGroups = transition.SourceGroups is null ? null : [.. transition.SourceGroups],
-                TargetGroups = transition.TargetGroups is null ? [] : [.. transition.TargetGroups],
+                TargetGroups = [.. transition.TargetGroups],
                 BaseTile = transition.BaseTile,
                 Priority = transition.Priority,
                 Renderer = transition.Renderer,
