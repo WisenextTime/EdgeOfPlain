@@ -77,13 +77,7 @@ public abstract class UiToggleBase : UiElement
 		if (texture is not { IsNull: false, IsEmpty: false } path) return;
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Texture = path,
-				Layer = (uint)Layer,
-				Color = Tint,
-				Size = Size,
-			},
+			PrepareDrawMetadata((uint)Layer, Tint, Size, texture: path),
 			Bounds.X,
 			Bounds.Y);
 	}

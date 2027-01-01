@@ -158,6 +158,31 @@ public class UiElement
 	private Vector2 _pivot;
 	private bool _refreshSuspended;
 
+	protected readonly RenderMetadata DrawMetadata = new();
+
+	protected RenderMetadata PrepareDrawMetadata(
+		uint layer,
+		ColorF color,
+		Vector2? size = null,
+		UPath? texture = null,
+		Rectangle? source = null,
+		Vector2? scale = null)
+	{
+		DrawMetadata.Texture = texture;
+		DrawMetadata.Shader = null;
+		DrawMetadata.Layer = layer;
+		DrawMetadata.Color = color;
+		DrawMetadata.Source = source;
+		DrawMetadata.Animation = null;
+		DrawMetadata.AnimationTime = 0f;
+		DrawMetadata.NineSlice = null;
+		DrawMetadata.Size = size;
+		DrawMetadata.Scale = scale ?? Vector2.One;
+		DrawMetadata.Rotation = 0f;
+		DrawMetadata.Origin = Vector2.Zero;
+		return DrawMetadata;
+	}
+
 	protected bool HasAlignment => _horizontalAlignment is not null;
 
 	protected bool HasExplicitAlignmentSize => _alignmentSize is not null;
@@ -385,6 +410,14 @@ public class UiElement
 		var offset = new Vector2(
 			EdgeOffset(horizontal, _alignmentMargin.X, size.X),
 			EdgeOffset(vertical, _alignmentMargin.Y, size.Y));
+		var offsetMax = offset + size;
+
+		if (_anchorMin == anchor &&
+		    _anchorMax == anchor &&
+		    _pivot == anchor &&
+		    _offsetMin == offset &&
+		    _offsetMax == offsetMax)
+			return;
 
 		SuspendRefresh();
 
@@ -394,7 +427,7 @@ public class UiElement
 			_anchorMax = anchor;
 			_pivot = anchor;
 			_offsetMin = offset;
-			_offsetMax = offset + size;
+			_offsetMax = offsetMax;
 		}
 		finally
 		{
@@ -516,19 +549,16 @@ public class UiElement
 
 		if (BackgroundNineSlice is { } slice)
 		{
-			batch.DrawNineSlice(BackgroundTexture, slice, Bounds, (uint)Layer, BackgroundTint);
+			batch.DrawNineSlice(
+				PrepareDrawMetadata((uint)Layer, BackgroundTint, texture: BackgroundTexture),
+				slice,
+				Bounds);
 
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Texture = BackgroundTexture,
-				Layer = (uint)Layer,
-				Color = BackgroundTint,
-				Size = Size,
-			},
+			PrepareDrawMetadata((uint)Layer, BackgroundTint, size: Size, texture: BackgroundTexture),
 			Bounds.X,
 			Bounds.Y);
 	}

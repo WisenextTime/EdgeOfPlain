@@ -28,19 +28,20 @@ public sealed class Image : UiElement
 
 		if (NineSlice is { } slice)
 		{
-			batch.DrawNineSlice(Texture, slice, destination, (uint)Layer, Tint);
+			batch.DrawNineSlice(
+				PrepareDrawMetadata((uint)Layer, Tint, texture: Texture),
+				slice,
+				destination);
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Texture = Texture,
-				Source = Source,
-				Layer = (uint)Layer,
-				Color = Tint,
-				Size = new Vector2(destination.Width, destination.Height),
-			},
+			PrepareDrawMetadata(
+				(uint)Layer,
+				Tint,
+				new Vector2(destination.Width, destination.Height),
+				texture: Texture,
+				source: Source),
 			destination.X,
 			destination.Y);
 	}

@@ -13,12 +13,6 @@ public class ColorRect() : UiElement
 
 	protected override void OnDraw(ISpriteBatch batch)
 	{
-		var quad = new RenderMetadata
-		{
-			Layer = (uint)Layer,
-			Color = Color,
-			Size = Size,
-		};
-		batch.Draw(quad, Bounds.X, Bounds.Y);
+		batch.Draw(PrepareDrawMetadata((uint)Layer, Color, Size), Bounds.X, Bounds.Y);
 	}
 }

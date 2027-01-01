@@ -69,26 +69,15 @@ public sealed class MapPreview : UiElement
 		var baseLayer = (uint)Layer;
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = baseLayer + 1,
-				Color = FrameBackgroundColor,
-				Size = new Vector2(previewRect.Width, previewRect.Height),
-			},
+			PrepareDrawMetadata(baseLayer + 1, FrameBackgroundColor, new Vector2(previewRect.Width, previewRect.Height)),
 			previewRect.X,
 			previewRect.Y);
 
 		var activeTexture = HasPreview ? PreviewTexture!.Value : FallbackTexture;
-		if (!activeTexture.IsNull && !activeTexture.IsEmpty)
+		if (activeTexture is { IsNull: false, IsEmpty: false })
 		{
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = activeTexture,
-					Layer = baseLayer + 2,
-					Color = ColorF.White,
-					Size = new Vector2(previewRect.Width, previewRect.Height),
-				},
+				PrepareDrawMetadata(baseLayer + 2, ColorF.White, new Vector2(previewRect.Width, previewRect.Height), texture: activeTexture),
 				previewRect.X,
 				previewRect.Y);
 		}
@@ -104,18 +93,15 @@ public sealed class MapPreview : UiElement
 
 			if (SelectionNineSlice is { } slice)
 			{
-				batch.DrawNineSlice(SelectionTexture, slice, frameRect, frameLayer, ColorF.White);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(frameLayer, ColorF.White, texture: SelectionTexture),
+					slice,
+					frameRect);
 			}
 			else
 			{
 				batch.Draw(
-					new RenderMetadata
-					{
-						Texture = SelectionTexture,
-						Layer = frameLayer,
-						Color = ColorF.White,
-						Size = new Vector2(frameRect.Width, frameRect.Height),
-					},
+					PrepareDrawMetadata(frameLayer, ColorF.White, new Vector2(frameRect.Width, frameRect.Height), texture: SelectionTexture),
 					frameRect.X,
 					frameRect.Y);
 			}

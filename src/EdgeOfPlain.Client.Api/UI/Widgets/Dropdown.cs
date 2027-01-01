@@ -473,30 +473,22 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		{
 			if (ButtonNineSlice is { } slice)
 			{
-				batch.DrawNineSlice(path, slice, Bounds, layer, ButtonTint);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(layer, ButtonTint, texture: path),
+					slice,
+					Bounds);
 				return;
 			}
 
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = path,
-					Layer = layer,
-					Color = ButtonTint,
-					Size = Size,
-				},
+				PrepareDrawMetadata(layer, ButtonTint, Size, texture: path),
 				Bounds.X,
 				Bounds.Y);
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = layer,
-				Color = ButtonFallbackFill,
-				Size = Size,
-			},
+			PrepareDrawMetadata(layer, ButtonFallbackFill, Size),
 			Bounds.X,
 			Bounds.Y);
 	}
@@ -538,13 +530,7 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 			var arrowX = MathF.Round(Bounds.Right - 8f - ArrowSize.X);
 			var arrowY = MathF.Round(Bounds.Y + (Bounds.Height - ArrowSize.Y) / 2f);
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = path,
-					Layer = contentLayer,
-					Color = Enabled ? ButtonTint : DisabledTextColor,
-					Size = ArrowSize,
-				},
+				PrepareDrawMetadata(contentLayer, Enabled ? ButtonTint : DisabledTextColor, ArrowSize, texture: path),
 				arrowX,
 				arrowY);
 		}
@@ -556,30 +542,22 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		{
 			if (PopupBackgroundNineSlice is { } slice)
 			{
-				batch.DrawNineSlice(path, slice, popupRect, layer, PopupTint);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(layer, PopupTint, texture: path),
+					slice,
+					popupRect);
 				return;
 			}
 
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = path,
-					Layer = layer,
-					Color = PopupTint,
-					Size = new Vector2(popupRect.Width, popupRect.Height),
-				},
+				PrepareDrawMetadata(layer, PopupTint, new Vector2(popupRect.Width, popupRect.Height), texture: path),
 				popupRect.X,
 				popupRect.Y);
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = layer,
-				Color = PopupFallbackFill,
-				Size = new Vector2(popupRect.Width, popupRect.Height),
-			},
+			PrepareDrawMetadata(layer, PopupFallbackFill, new Vector2(popupRect.Width, popupRect.Height)),
 			popupRect.X,
 			popupRect.Y);
 
@@ -602,24 +580,14 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 			if (i == _selectedIndex)
 			{
 				batch.Draw(
-					new RenderMetadata
-					{
-						Layer = highlightLayer,
-						Color = ItemSelectedColor,
-						Size = new Vector2(itemRect.Width, itemRect.Height),
-					},
+					PrepareDrawMetadata(highlightLayer, ItemSelectedColor, new Vector2(itemRect.Width, itemRect.Height)),
 					itemRect.X,
 					itemRect.Y);
 			}
 			else if (i == _hoveredIndex && item.Enabled)
 			{
 				batch.Draw(
-					new RenderMetadata
-					{
-						Layer = highlightLayer,
-						Color = ItemHoverColor,
-						Size = new Vector2(itemRect.Width, itemRect.Height),
-					},
+					PrepareDrawMetadata(highlightLayer, ItemHoverColor, new Vector2(itemRect.Width, itemRect.Height)),
 					itemRect.X,
 					itemRect.Y);
 			}
@@ -641,18 +609,15 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		{
 			if (ScrollTrackNineSlice is { } slice)
 			{
-				batch.DrawNineSlice(trackPath, slice, geometry.TrackRect, trackLayer, ScrollbarTint);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(trackLayer, ScrollbarTint, texture: trackPath),
+					slice,
+					geometry.TrackRect);
 			}
 			else
 			{
 				batch.Draw(
-					new RenderMetadata
-					{
-						Texture = trackPath,
-						Layer = trackLayer,
-						Color = ScrollbarTint,
-						Size = new Vector2(geometry.TrackRect.Width, geometry.TrackRect.Height),
-					},
+					PrepareDrawMetadata(trackLayer, ScrollbarTint, new Vector2(geometry.TrackRect.Width, geometry.TrackRect.Height), texture: trackPath),
 					geometry.TrackRect.X,
 					geometry.TrackRect.Y);
 			}
@@ -660,12 +625,7 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		else
 		{
 			batch.Draw(
-				new RenderMetadata
-				{
-					Layer = trackLayer,
-					Color = new ColorF(16, 22, 30, 220),
-					Size = new Vector2(geometry.TrackRect.Width, geometry.TrackRect.Height),
-				},
+				PrepareDrawMetadata(trackLayer, new ColorF(16, 22, 30, 220), new Vector2(geometry.TrackRect.Width, geometry.TrackRect.Height)),
 				geometry.TrackRect.X,
 				geometry.TrackRect.Y);
 		}
@@ -674,25 +634,14 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		if (ScrollKnobTexture is { IsNull: false, IsEmpty: false } knobPath)
 		{
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = knobPath,
-					Layer = knobLayer,
-					Color = ScrollbarTint,
-					Size = new Vector2(geometry.KnobRect.Width, geometry.KnobRect.Height),
-				},
+				PrepareDrawMetadata(knobLayer, ScrollbarTint, new Vector2(geometry.KnobRect.Width, geometry.KnobRect.Height), texture: knobPath),
 				geometry.KnobRect.X,
 				geometry.KnobRect.Y);
 		}
 		else
 		{
 			batch.Draw(
-				new RenderMetadata
-				{
-					Layer = knobLayer,
-					Color = new ColorF(56, 76, 98, 255),
-					Size = new Vector2(geometry.KnobRect.Width, geometry.KnobRect.Height),
-				},
+				PrepareDrawMetadata(knobLayer, new ColorF(56, 76, 98, 255), new Vector2(geometry.KnobRect.Width, geometry.KnobRect.Height)),
 				geometry.KnobRect.X,
 				geometry.KnobRect.Y);
 		}
@@ -715,16 +664,14 @@ public sealed class Dropdown : UiElement, IUiPopupOverlay
 		batch.DrawText(text, TextSize, MathF.Round(x), MathF.Round(y), layer, color, TextOutline);
 	}
 
-	private static void DrawBorder(ISpriteBatch batch, RectangleF rect, uint layer, ColorF color, float thickness)
+	private void DrawBorder(ISpriteBatch batch, RectangleF rect, uint layer, ColorF color, float thickness)
 	{
-		batch.Draw(new RenderMetadata { Layer = layer, Color = color, Size = new Vector2(rect.Width, thickness) },
-			rect.X, rect.Y);
-		batch.Draw(new RenderMetadata { Layer = layer, Color = color, Size = new Vector2(rect.Width, thickness) },
-			rect.X, rect.Bottom - thickness);
-		batch.Draw(new RenderMetadata { Layer = layer, Color = color, Size = new Vector2(thickness, rect.Height) },
-			rect.X, rect.Y);
-		batch.Draw(new RenderMetadata { Layer = layer, Color = color, Size = new Vector2(thickness, rect.Height) },
-			rect.Right - thickness, rect.Y);
+		var border = PrepareDrawMetadata(layer, color, new Vector2(rect.Width, thickness));
+		batch.Draw(border, rect.X, rect.Y);
+		batch.Draw(border, rect.X, rect.Bottom - thickness);
+		border.Size = new Vector2(thickness, rect.Height);
+		batch.Draw(border, rect.X, rect.Y);
+		batch.Draw(border, rect.Right - thickness, rect.Y);
 	}
 
 	private UPath? ResolveButtonTexture()

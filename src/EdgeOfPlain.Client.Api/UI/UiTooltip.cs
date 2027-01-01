@@ -11,6 +11,7 @@ public sealed class UiTooltip
 {
 	private ISpriteBatch? _cachedBatch;
 	private RichTextLayout? _cachedLayout;
+	private readonly RenderMetadata _drawMetadata = new();
 	private string _cachedText = string.Empty;
 	private int _cachedTextSize;
 	private ColorF _cachedDefaultColor;
@@ -218,19 +219,12 @@ public sealed class UiTooltip
 
 		foreach (var image in layout.Images)
 		{
-			var draw = new RenderMetadata
-			{
-				Layer = contentLayer,
-				Scale = Vector2.One * (TextSize / 12f),
-			};
-
+			var scale = Vector2.One * (TextSize / 12f);
+			RenderMetadata draw;
 			if (Icons is { } icons && icons.TryGetIcon(image.Id, out var icon))
-				draw.Texture = icon;
+				draw = PrepareDrawMetadata(contentLayer, ColorF.White, texture: icon, scale: scale);
 			else
-			{
-				draw.Color = ColorF.Red;
-				draw.Size = new Vector2(12f, 12f);
-			}
+				draw = PrepareDrawMetadata(contentLayer, ColorF.Red, size: new Vector2(12f, 12f), scale: scale);
 
 			batch.Draw(
 				draw,
@@ -245,46 +239,56 @@ public sealed class UiTooltip
 		{
 			if (BackgroundNineSlice is { } slice)
 			{
-				batch.DrawNineSlice(BackgroundTexture, slice, Bounds, layer, BackgroundTint);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(layer, BackgroundTint, texture: BackgroundTexture),
+					slice,
+					Bounds);
 				return;
 			}
 
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = BackgroundTexture,
-					Layer = layer,
-					Color = BackgroundTint,
-					Size = new Vector2(width, height),
-				},
+				PrepareDrawMetadata(layer, BackgroundTint, new Vector2(width, height), texture: BackgroundTexture),
 				x,
 				y);
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = layer,
-				Color = FallbackFill,
-				Size = new Vector2(width, height),
-			},
+			PrepareDrawMetadata(layer, FallbackFill, new Vector2(width, height)),
 			x,
 			y);
 
 		if (FallbackBorderThickness <= 0f || FallbackBorder.A == 0) return;
 
 		var thickness = FallbackBorderThickness;
-		var border = new RenderMetadata
-		{
-			Layer = layer,
-			Color = FallbackBorder,
-		};
+		var border = PrepareDrawMetadata(layer, FallbackBorder);
 
 		DrawBar(batch, border, x, y, width, thickness);
 		DrawBar(batch, border, x, y + height - thickness, width, thickness);
 		DrawBar(batch, border, x, y + thickness, thickness, height - thickness * 2f);
 		DrawBar(batch, border, x + width - thickness, y + thickness, thickness, height - thickness * 2f);
+	}
+
+	private RenderMetadata PrepareDrawMetadata(
+		uint layer,
+		ColorF color,
+		Vector2? size = null,
+		UPath? texture = null,
+		Vector2? scale = null)
+	{
+		_drawMetadata.Texture = texture;
+		_drawMetadata.Shader = null;
+		_drawMetadata.Layer = layer;
+		_drawMetadata.Color = color;
+		_drawMetadata.Source = null;
+		_drawMetadata.Animation = null;
+		_drawMetadata.AnimationTime = 0f;
+		_drawMetadata.NineSlice = null;
+		_drawMetadata.Size = size;
+		_drawMetadata.Scale = scale ?? Vector2.One;
+		_drawMetadata.Rotation = 0f;
+		_drawMetadata.Origin = Vector2.Zero;
+		return _drawMetadata;
 	}
 
 	private static void DrawBar(ISpriteBatch batch, RenderMetadata metadata, float x, float y, float width, float height)

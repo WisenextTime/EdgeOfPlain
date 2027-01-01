@@ -11,15 +11,23 @@ internal sealed class RecordingSpriteBatch(ISpriteBatch measure) : ISpriteBatch
 
 	public List<DrawCall> Draws { get; } = [];
 
+	public List<RectangleF> Clips { get; } = [];
+
+	public int ActiveClipDepth { get; private set; }
+
 	public void Begin(Camera2D? camera2D = null) { }
 
 	public void End() { }
 
-	public void Draw(RenderMetadata metadata, float x, float y) => Draws.Add(new DrawCall(metadata, x, y));
+	public void Draw(RenderMetadata metadata, float x, float y) => Draws.Add(new DrawCall(metadata with { }, x, y));
 
-	public void PushClip(RectangleF rect) { }
+	public void PushClip(RectangleF rect)
+	{
+		Clips.Add(rect);
+		ActiveClipDepth++;
+	}
 
-	public void PopClip() { }
+	public void PopClip() => ActiveClipDepth--;
 
 	public void DrawText(string text, int size, float x, float y, uint layer)
 		=> DrawText(text, size, x, y, layer, ColorF.White);

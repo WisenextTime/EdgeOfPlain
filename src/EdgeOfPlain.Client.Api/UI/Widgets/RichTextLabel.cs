@@ -73,18 +73,12 @@ public sealed class RichTextLabel() : UiElement
 
 		foreach (var image in layout.Images)
 		{
-			var draw = new RenderMetadata
-			{
-				Layer = layer,
-				Scale = Vector2.One * TextSize / 12,
-			};
+			var scale = Vector2.One * TextSize / 12;
+			RenderMetadata draw;
 			if (Icons is { } icons && icons.TryGetIcon(image.Id, out var icon))
-				draw.Texture = icon;
+				draw = PrepareDrawMetadata(layer, ColorF.White, texture: icon, scale: scale);
 			else
-			{
-				draw.Color = ColorF.Red;
-				draw.Size = new Vector2(12f, 12f);
-			}
+				draw = PrepareDrawMetadata(layer, ColorF.Red, size: new Vector2(12f, 12f), scale: scale);
 
 			batch.Draw(
 				draw,

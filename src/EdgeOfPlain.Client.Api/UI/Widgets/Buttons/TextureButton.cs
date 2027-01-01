@@ -31,19 +31,16 @@ public sealed class TextureButton() : UiButtonBase
 
 		if (Background is { } slice)
 		{
-			batch.DrawNineSlice(path, slice, Bounds, (uint)Layer, Tint);
+			batch.DrawNineSlice(
+				PrepareDrawMetadata((uint)Layer, Tint, texture: path),
+				slice,
+				Bounds);
 
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Texture = path,
-				Layer = (uint)Layer,
-				Color = Tint,
-				Size = Size,
-			},
+			PrepareDrawMetadata((uint)Layer, Tint, Size, texture: path),
 			Bounds.X,
 			Bounds.Y);
 	}

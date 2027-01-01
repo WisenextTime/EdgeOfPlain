@@ -40,7 +40,10 @@ public sealed class ColoredButton() : UiButtonBase
 
 		if (BackgroundNineSlice is { } slice && BackgroundTexture is { IsNull: false, IsEmpty: false })
 		{
-			batch.DrawNineSlice(BackgroundTexture, slice, Bounds, (uint)Layer, fill);
+			batch.DrawNineSlice(
+				PrepareDrawMetadata((uint)Layer, fill, texture: BackgroundTexture),
+				slice,
+				Bounds);
 
 			return;
 		}
@@ -54,12 +57,7 @@ public sealed class ColoredButton() : UiButtonBase
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = (uint)Layer,
-				Color = fill,
-				Size = Size,
-			},
+			PrepareDrawMetadata((uint)Layer, fill, Size),
 			Bounds.X,
 			Bounds.Y);
 	}
@@ -71,11 +69,7 @@ public sealed class ColoredButton() : UiButtonBase
 		if (BorderThickness <= 0f || borderColor.A == 0) return;
 
 		var thickness = BorderThickness;
-		var border = new RenderMetadata
-		{
-			Layer = (uint)Layer,
-			Color = borderColor,
-		};
+		var border = PrepareDrawMetadata((uint)Layer, borderColor);
 
 		DrawBar(batch, border, Bounds.X, Bounds.Y, Bounds.Width, thickness);
 		DrawBar(batch, border, Bounds.X, Bounds.Bottom - thickness, Bounds.Width, thickness);
