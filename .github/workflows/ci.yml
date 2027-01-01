@@ -24,12 +24,14 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  MESA_VERSION: '26.3.3'
 
 jobs:
   build-and-test:
     # The client tests instantiate SFML natives (Texture2D and friends). On a
     # Windows runner the csfml binaries ship with the SFML.Net package itself,
-    # so no extra installation step is needed.
+    # while GLSL shader compilation and RenderTexture tests require Mesa3D
+    # (llvmpipe) because windows-latest only ships Microsoft GDI Generic OpenGL 1.1.
     runs-on: windows-latest
 
     steps:
@@ -51,6 +53,12 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Cache Mesa3D software OpenGL
+        uses: actions/cache@v6
+        with:
+          path: '~\AppData\Local\Mesa3D\${{ env.MESA_VERSION }}'
+          key: mesa3d-${{ runner.os }}-x64-${{ env.MESA_VERSION }}
+
       - name: Restore
         run: dotnet restore EdgeOfPlain.slnx
 
@@ -60,7 +68,63 @@ jobs:
       - name: Test (core)
         run: dotnet test src/EdgeOfPlain.Tests/EdgeOfPlain.Tests.csproj --configuration Release --no-build --no-restore
 
+      - name: Stage Mesa3D software OpenGL for client tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $version = $env:MESA_VERSION
+          $mesaDir = Join-Path $env:LOCALAPPDATA "Mesa3D\$version"
+
+          if (-not (Test-Path (Join-Path $mesaDir 'opengl32.dll'))) {
+            $archive = Join-Path $env:RUNNER_TEMP "mesa3d-$version-release-msvc.7z"
+            $extractDir = Join-Path $env:RUNNER_TEMP "mesa3d-$version-extract"
+            $url = "https://github.com/pal1000/mesa-dist-win/releases/download/$version/mesa3d-$version-release-msvc.7z"
+
+            curl.exe -fsSL --retry 3 --retry-delay 2 -o $archive $url
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to download Mesa3D from $url (exit code $LASTEXITCODE)"
+            }
+
+            if (Test-Path $extractDir) {
+              Remove-Item $extractDir -Recurse -Force
+            }
+            New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+
+            7z e $archive "-o$extractDir" 'x64\*.dll' -y
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to extract Mesa3D archive (exit code $LASTEXITCODE)"
+            }
+
+            New-Item -ItemType Directory -Path $mesaDir -Force | Out-Null
+            foreach ($dll in @('opengl32.dll', 'libgallium_wgl.dll', 'libglapi.dll', 'dxil.dll')) {
+              $src = Join-Path $extractDir $dll
+              if (Test-Path $src) {
+                Copy-Item $src -Destination $mesaDir -Force
+              }
+            }
+
+            if (-not (Test-Path (Join-Path $mesaDir 'opengl32.dll'))) {
+              throw "Mesa3D opengl32.dll was not found after extraction"
+            }
+          }
+
+          $targets = @(
+            'src\EdgeOfPlain.Client.Tests\bin\Release\net11.0',
+            'src\EdgeOfPlain.Client.Tests\bin\Release\net11.0\runtimes\win-x64\native'
+          )
+          foreach ($target in $targets) {
+            if (-not (Test-Path $target)) {
+              throw "Expected client test output directory not found: $target"
+            }
+            Copy-Item (Join-Path $mesaDir '*.dll') -Destination $target -Force
+          }
+
+          Write-Host "Staged Mesa3D $version DLLs:" ((Get-ChildItem $mesaDir -Filter '*.dll').Name -join ', ')
+
       - name: Test (client)
+        env:
+          GALLIUM_DRIVER: llvmpipe
         run: dotnet test src/EdgeOfPlain.Client.Tests/EdgeOfPlain.Client.Tests.csproj --configuration Release --no-build --no-restore
 
       - name: Test (map editor)
