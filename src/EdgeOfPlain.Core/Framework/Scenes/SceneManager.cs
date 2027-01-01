@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using EdgeOfPlain.Core.Framework.Events;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -97,7 +96,11 @@ public sealed class SceneManager(EventBus? events = null)
 
 	public void Draw(RenderTime time)
 	{
-		foreach (var scene in _scenes.Where(scene => scene.IsVisible)) scene.Draw(time);
+		for (var index = 0; index < _scenes.Count; index++)
+		{
+			var scene = _scenes[index];
+			if (scene.IsVisible) scene.Draw(time);
+		}
 		Flush();
 	}
 

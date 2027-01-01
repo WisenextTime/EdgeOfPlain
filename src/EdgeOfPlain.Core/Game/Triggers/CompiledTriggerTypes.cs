@@ -34,25 +34,37 @@ internal sealed class EveryTickEvent(int tick) : ITriggerEvent
 
 internal abstract class RegionCrossingEvent(CompiledRegion region) : ITriggerEvent
 {
+	private static readonly QueryDescription _transformQuery =
+		new QueryDescription().WithAll<TransformComponent>();
+
+	private readonly List<UnitId> _crossings = [];
+
 	protected CompiledRegion Region { get; } = region;
 
 	public void CollectOccurrences(in TriggerContext context, List<TriggerOccurrence> output)
 	{
 		var world = context.World;
-		var crossings = new List<UnitId>();
-		var query = new QueryDescription().WithAll<TransformComponent>();
+		_crossings.Clear();
+		var forEach = new CollectCrossingsForEach(this, world, _crossings);
+		world.World.InlineEntityQuery<CollectCrossingsForEach, TransformComponent>(in _transformQuery, ref forEach);
 
-		world.World.Query(query, (Entity entity, ref TransformComponent transform) =>
-		{
-			if (world.Units.TryGet(entity, out var unitId) && IsCrossing(in transform))
-				crossings.Add(unitId);
-		});
-
-		crossings.Sort();
-		foreach (var unitId in crossings) output.Add(new TriggerOccurrence(unitId));
+		_crossings.Sort();
+		for (var i = 0; i < _crossings.Count; i++)
+			output.Add(new TriggerOccurrence(_crossings[i]));
+		_crossings.Clear();
 	}
 
 	protected abstract bool IsCrossing(in TransformComponent transform);
+
+	private struct CollectCrossingsForEach(RegionCrossingEvent owner, GameWorld world, List<UnitId> crossings)
+		: IForEachWithEntity<TransformComponent>
+	{
+		public void Update(Entity entity, ref TransformComponent transform)
+		{
+			if (world.Units.TryGet(entity, out var unitId) && owner.IsCrossing(in transform))
+				crossings.Add(unitId);
+		}
+	}
 }
 
 internal sealed class EnterEvent(CompiledRegion region) : RegionCrossingEvent(region)

@@ -16,7 +16,8 @@ public sealed class WorldResources : IWorldSnapshotParticipant
 	private readonly ResourceManager _manager;
 	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _players = [];
 	private readonly Dictionary<int, SortedDictionary<string, Fixed64>> _storageLimits = [];
-	private readonly List<PendingLocalChange> _pending = [];
+	private List<PendingLocalChange> _pending = [];
+	private List<PendingLocalChange> _settling = [];
 
 	internal WorldResources(ResourceManager manager)
 	{
@@ -158,32 +159,39 @@ public sealed class WorldResources : IWorldSnapshotParticipant
 	{
 		if (_pending.Count == 0) return 0;
 
-		var pending = _pending.ToArray();
-		_pending.Clear();
+		(_pending, _settling) = (_settling, _pending);
 
 		var applied = 0;
-		foreach (var change in pending)
+		try
 		{
-			var resource = change.Resource;
-
-			if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+			for (var i = 0; i < _settling.Count; i++)
 			{
-				ApplyStorageLimitChange(change, resource);
+				var change = _settling[i];
+				var resource = change.Resource;
+
+				if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+				{
+					ApplyStorageLimitChange(change, resource);
+					applied++;
+					continue;
+				}
+
+				var current = TryGetLocalAmount(change.PlayerId, resource.Id, out var stored) ? stored : Fixed64.Zero;
+				var value = change.Kind == PendingKind.Set ? change.Value : current + change.Value;
+				if (!resource.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
+
+				var limit = TryGetStorageLimit(change.PlayerId, resource.Id, out var storedLimit)
+					? storedLimit
+					: resource.StorageLimit;
+				if (limit >= Fixed64.Zero && value > limit) value = limit;
+
+				SetLocalAmount(change.PlayerId, resource.Id, value);
 				applied++;
-				continue;
 			}
-
-			var current = TryGetLocalAmount(change.PlayerId, resource.Id, out var stored) ? stored : Fixed64.Zero;
-			var value = change.Kind == PendingKind.Set ? change.Value : current + change.Value;
-			if (!resource.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
-
-			var limit = TryGetStorageLimit(change.PlayerId, resource.Id, out var storedLimit)
-				? storedLimit
-				: resource.StorageLimit;
-			if (limit >= Fixed64.Zero && value > limit) value = limit;
-
-			SetLocalAmount(change.PlayerId, resource.Id, value);
-			applied++;
+		}
+		finally
+		{
+			_settling.Clear();
 		}
 
 		return applied;

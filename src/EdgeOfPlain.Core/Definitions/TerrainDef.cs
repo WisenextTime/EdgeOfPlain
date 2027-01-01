@@ -12,7 +12,18 @@ public class TerrainDef(string id) : ContentDef(id)
 
 	public int GetMoveCost(PassageMask passage)
 	{
-		if (MoveCosts.TryGetValue(passage.ToString(), out var cost)) return cost;
+		if (MoveCosts.Count > 0)
+		{
+			var key = passage switch
+			{
+				PassageMask.Ground => nameof(PassageMask.Ground),
+				PassageMask.Water => nameof(PassageMask.Water),
+				PassageMask.Air => nameof(PassageMask.Air),
+				PassageMask.Cliff => nameof(PassageMask.Cliff),
+				_ => passage.ToString(),
+			};
+			if (MoveCosts.TryGetValue(key, out var cost)) return cost;
+		}
 
 		return (Passage & passage) != PassageMask.None ? MoveCost : 0;
 	}

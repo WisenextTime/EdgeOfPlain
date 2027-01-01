@@ -17,6 +17,9 @@ public sealed class GameMap
 	public const int TileSize = 32;
 
 	private readonly ushort[,] _tiles;
+	private readonly int _width;
+	private readonly int _height;
+	private readonly TerrainDef?[] _terrainGrid;
 	private readonly MapTileset[] _tilesets;
 	private readonly TileRendererDef[] _renderers;
 	private readonly Dictionary<string, TileRendererDef> _renderersById;
@@ -26,7 +29,7 @@ public sealed class GameMap
 	private readonly Func<int, int, string?> _getGroupAt;
 	private readonly Func<int, int, bool> _isInside;
 	private Version _mapVersion = Map.DefaultMapVersion;
-	private ContentStore? _store;
+	private readonly ContentStore _store;
 
 	private GameMap(
 		ushort[,] tiles,
@@ -37,9 +40,12 @@ public sealed class GameMap
 		TriggerProgram program,
 		RegionDef[] regions,
 		TriggerDef[] triggers,
-		VariableDef[] variables)
+		VariableDef[] variables,
+		ContentStore store)
 	{
 		_tiles = tiles;
+		_width = tiles.GetLength(0);
+		_height = tiles.GetLength(1);
 		_tilesets = tilesets;
 		_renderers = renderers;
 		_renderersById = new Dictionary<string, TileRendererDef>(renderers.Length, StringComparer.Ordinal);
@@ -50,14 +56,16 @@ public sealed class GameMap
 		_variables = variables;
 		_getGroupAt = GetGroupAt;
 		_isInside = IsInside;
+		_store = store;
+		_terrainGrid = BuildTerrainGrid(_tiles, _width, _height, _tilesets, _store);
 		Program = program;
 		Chunks = chunks;
 		ChunkSize = chunkSize;
-		Bounds = new RectangleF(0f, 0f, Width * (float)TileSize, Height * (float)TileSize);
+		Bounds = new RectangleF(0f, 0f, _width * (float)TileSize, _height * (float)TileSize);
 	}
 
-	public int Width => _tiles.GetLength(0);
-	public int Height => _tiles.GetLength(1);
+	public int Width => _width;
+	public int Height => _height;
 	public int ChunkSize { get; }
 	public RectangleF Bounds { get; }
 	public IReadOnlyList<MapTileset> Tilesets => _tilesets;
@@ -85,7 +93,7 @@ public sealed class GameMap
 
 		var chunks = BuildChunks(tiles.GetLength(0), tiles.GetLength(1), chunkSize);
 		return new GameMap(tiles, tilesets, renderers, chunks, chunkSize, triggerProgram,
-			regions, triggers, variables) { _mapVersion = map.MapVersion, _store = content.Store };
+			regions, triggers, variables, content.Store) { _mapVersion = map.MapVersion };
 	}
 
 	public Map Export()
@@ -134,7 +142,9 @@ public sealed class GameMap
 		=> GetMoveCost(tileX, tileY, passage) > 0;
 
 	public int GetMoveCost(int tileX, int tileY, PassageMask passage)
-		=> TryGetTile(tileX, tileY, out var tile) && tile.Terrain is { } terrain ? terrain.GetMoveCost(passage) : 0;
+		=> IsInside(tileX, tileY) && _terrainGrid[tileY * _width + tileX] is { } terrain
+			? terrain.GetMoveCost(passage)
+			: 0;
 
 	public Vector2d TileToWorld(int tileX, int tileY)
 		=> new((Fixed64)(tileX * TileSize), (Fixed64)(tileY * TileSize));
@@ -183,8 +193,8 @@ public sealed class GameMap
 			TileRendererDef? renderer = null;
 			if (!string.IsNullOrWhiteSpace(item.Renderer))
 			{
-				renderer = _store!.Get<TileRendererDef>(item.Renderer, tileset.Definition) ??
-				           (_renderersById.TryGetValue(item.Renderer, out var cached) ? cached : null) ??
+				renderer = _store.Get<TileRendererDef>(item.Renderer, tileset.Definition) ??
+				           (_renderersById.GetValueOrDefault(item.Renderer)) ??
 				           throw new MapException($"Unknow renderer {item.Renderer}");
 			}
 
@@ -230,7 +240,7 @@ public sealed class GameMap
 		var column = localId % tileset.Columns;
 		var row = localId / tileset.Columns;
 
-		var terrain = _store!.Get<TerrainDef>(tileData.Terrain, tileset.Definition) ??
+		var terrain = _store.Get<TerrainDef>(tileData.Terrain, tileset.Definition) ??
 		              throw new MapException($"Unknow terrain {tileData.Terrain}");
 
 		TileRendererDef? renderer = null;
@@ -340,6 +350,45 @@ public sealed class GameMap
 		}
 	}
 
+	private static TerrainDef?[] BuildTerrainGrid(
+		ushort[,] tiles,
+		int width,
+		int height,
+		MapTileset[] tilesets,
+		ContentStore store)
+	{
+		var grid = new TerrainDef?[width * height];
+		if (width == 0 || height == 0 || tilesets.Length == 0) return grid;
+
+		var cache = new Dictionary<ushort, TerrainDef?>();
+		for (var y = 0; y < height; y++)
+		{
+			var rowOffset = y * width;
+			for (var x = 0; x < width; x++)
+			{
+				var id = tiles[x, y];
+				if (id == Map.EmptyGid) continue;
+
+				if (!cache.TryGetValue(id, out var terrain))
+				{
+					var index = FindTilesetIndex(tilesets, id);
+					if (index >= 0)
+					{
+						var tileset = tilesets[index];
+						var tileData = tileset.GetTileData(tileset.LocalId(id));
+						terrain = store.Get<TerrainDef>(tileData.Terrain, tileset.Definition);
+					}
+
+					cache[id] = terrain;
+				}
+
+				grid[rowOffset + x] = terrain;
+			}
+		}
+
+		return grid;
+	}
+
 	private static MapChunk[] BuildChunks(int width, int height, int chunkSize)
 	{
 		if (width <= 0 || height <= 0)
@@ -424,7 +473,6 @@ public sealed class MapTileset
 	private readonly Dictionary<int, TileData> _tileData;
 	private readonly FrozenDictionary<int, FrozenSet<string>> _autoTileConnectSets;
 	private readonly FrozenDictionary<int, FrozenSet<string>> _autoTileTaperSets;
-	private readonly CompiledTransitionRule[] _compiledTransitions;
 
 	public MapTileset(ushort firstGid, TilesetDef definition)
 	{
@@ -569,11 +617,11 @@ public sealed class MapTileset
 				return byPriority != 0 ? byPriority : left.Order.CompareTo(right.Order);
 			});
 
-			_compiledTransitions = [.. compiled];
+			CompiledTransitions = [.. compiled];
 		}
 		else
 		{
-			_compiledTransitions = [];
+			CompiledTransitions = [];
 		}
 	}
 
@@ -585,7 +633,7 @@ public sealed class MapTileset
 	public int TileHeight => Definition.TileHeight;
 	public int TileCount => Columns * Rows;
 	public IEnumerable<TileData> TileDataValues => _tileData.Values;
-	public CompiledTransitionRule[] CompiledTransitions => _compiledTransitions;
+	public CompiledTransitionRule[] CompiledTransitions { get; }
 
 	public UPath TextureKey => Definition.ResolveResourcePath(Definition.Texture);
 
@@ -599,10 +647,10 @@ public sealed class MapTileset
 	public string GetGroup(int localId) => _tileData.TryGetValue(localId, out var data) ? data.Group : "";
 
 	public FrozenSet<string> GetAutoTileConnectSet(int localId)
-		=> _autoTileConnectSets.TryGetValue(localId, out var set) ? set : _emptyGroups;
+		=> _autoTileConnectSets.GetValueOrDefault(localId, _emptyGroups);
 
 	public FrozenSet<string> GetAutoTileTaperSet(int localId)
-		=> _autoTileTaperSets.TryGetValue(localId, out var set) ? set : _emptyGroups;
+		=> _autoTileTaperSets.GetValueOrDefault(localId, _emptyGroups);
 
 	public RectangleF GetUv(int localId)
 	{

@@ -460,37 +460,10 @@ public sealed class MovementSystem : IFrameSystem
 			ClearBuckets();
 			MaxRadius = 0;
 
-			gameWorld.World.Query(in _colliderQuery,
-				(Entity entity, ref TransformComponent transform, ref CollisionComponent collision) =>
-				{
-					if (!collision.EnableCollision) return;
-
-					var radius = Math.Max(0, collision.Radius);
-					if (radius > MaxRadius) MaxRadius = radius;
-
-					var hasVelocity = entity.TryGet<VelocityComponent>(out var velocity);
-					var moveMask = entity.TryGet<MoveTypeComponent>(out var moveType)
-						? moveType.Type
-						: PassageMask.Ground;
-					var heading = hasVelocity
-						? new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation))
-						: Vector2d.Zero;
-					var stableId = gameWorld.TryGetStableId(entity, out var resolved)
-						? resolved
-						: StableEntityId.None;
-
-					_entries.Add(new ColliderEntry
-					{
-						Entity = entity,
-						StableId = stableId,
-						Position = transform.Position,
-						Heading = heading,
-						Speed = hasVelocity ? velocity.Velocity : Fixed64.Zero,
-						Radius = radius,
-						MoveType = moveMask,
-						IsMovable = hasVelocity && !entity.Has<BuildingComponent>(),
-					});
-				});
+			var forEach = new CollectCollidersForEach(gameWorld, _entries);
+			gameWorld.World.InlineEntityQuery<CollectCollidersForEach, TransformComponent, CollisionComponent>(
+				in _colliderQuery, ref forEach);
+			MaxRadius = forEach.MaxRadius;
 
 			_entries.Sort(static (left, right) =>
 			{
@@ -582,5 +555,42 @@ public sealed class MovementSystem : IFrameSystem
 
 		private static long PackCell(int x, int y)
 			=> (uint)x | (long)y << 32;
+
+		private struct CollectCollidersForEach(GameWorld gameWorld, List<ColliderEntry> entries)
+			: IForEachWithEntity<TransformComponent, CollisionComponent>
+		{
+			public int MaxRadius;
+
+			public void Update(Entity entity, ref TransformComponent transform, ref CollisionComponent collision)
+			{
+				if (!collision.EnableCollision) return;
+
+				var radius = Math.Max(0, collision.Radius);
+				if (radius > MaxRadius) MaxRadius = radius;
+
+				var hasVelocity = entity.TryGet<VelocityComponent>(out var velocity);
+				var moveMask = entity.TryGet<MoveTypeComponent>(out var moveType)
+					? moveType.Type
+					: PassageMask.Ground;
+				var heading = hasVelocity
+					? new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation))
+					: Vector2d.Zero;
+				var stableId = gameWorld.TryGetStableId(entity, out var resolved)
+					? resolved
+					: StableEntityId.None;
+
+				entries.Add(new ColliderEntry
+				{
+					Entity = entity,
+					StableId = stableId,
+					Position = transform.Position,
+					Heading = heading,
+					Speed = hasVelocity ? velocity.Velocity : Fixed64.Zero,
+					Radius = radius,
+					MoveType = moveMask,
+					IsMovable = hasVelocity && !entity.Has<BuildingComponent>(),
+				});
+			}
+		}
 	}
 }

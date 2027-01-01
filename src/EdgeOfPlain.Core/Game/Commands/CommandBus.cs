@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using EdgeOfPlain.Core.Game.Worlds;
 
 namespace EdgeOfPlain.Core.Game.Commands;
@@ -29,7 +28,10 @@ public sealed class CommandBus : ICommandSink
 	{
 		get
 		{
-			return _queues.Sum(queue => queue.Count);
+			var total = 0;
+			for (var i = 0; i < _queues.Count; i++)
+				total += _queues[i].Count;
+			return total;
 		}
 	}
 

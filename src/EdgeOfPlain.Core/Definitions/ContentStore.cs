@@ -187,7 +187,10 @@ public sealed class ContentStore
 
 		if (!TryGetCandidates(localId, out var candidates)) return false;
 
-		var matching = new List<ContentKey>(candidates.Length);
+		ContentKey firstKey = default;
+		ContentDef? firstDef = null;
+		var matchCount = 0;
+		List<ContentKey>? ambiguous = null;
 
 		foreach (var candidate in candidates)
 		{
@@ -201,20 +204,31 @@ public sealed class ContentStore
 
 			if (candidateDef is null || !expectedType.IsInstanceOfType(candidateDef)) continue;
 
-			matching.Add(candidate);
+			if (matchCount == 0)
+			{
+				firstKey = candidate;
+				firstDef = candidateDef;
+			}
+			else
+			{
+				ambiguous ??= [firstKey];
+				ambiguous.Add(candidate);
+			}
+
+			matchCount++;
 		}
 
-		switch (matching.Count)
+		switch (matchCount)
 		{
 			case 0:
 				return false;
 
 			case 1:
-				def = Get(matching[0]);
+				def = firstDef;
 				return def is not null;
 
 			default:
-				var known = string.Join(", ", matching.Select(key => key.ToString()));
+				var known = string.Join(", ", ambiguous!.Select(key => key.ToString()));
 
 				throw new ContentResolutionException(
 					$"Content reference '{localId}' is ambiguous; candidates: {known}. " +

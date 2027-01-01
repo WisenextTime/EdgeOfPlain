@@ -53,7 +53,11 @@ public sealed class UnitSpatialIndex
 	{
 		ArgumentNullException.ThrowIfNull(gameWorld);
 
-		var index = gameWorld.GetOrAddService(_ => new UnitSpatialIndex(cellSize));
+		if (!gameWorld.TryGetService<UnitSpatialIndex>(out var index))
+		{
+			index = new UnitSpatialIndex(cellSize);
+			gameWorld.RegisterService(index);
+		}
 		index.EnsureInitialized(gameWorld);
 		return index;
 	}
@@ -86,41 +90,9 @@ public sealed class UnitSpatialIndex
 		Array.Fill(_cellHeads, -1, 0, cellCount);
 
 		var world = gameWorld.World;
-		world.Query(in _unitQuery,
-			(Entity entity, ref TransformComponent transform, ref HealthComponent health, ref OwnerComponent owner) =>
-			{
-				if (health.Health <= 0) return;
-
-				Fixed64 radius;
-				bool enableCollision;
-				if (entity.TryGet<CollisionComponent>(out var collision))
-				{
-					radius = (Fixed64)Math.Max(0, collision.Radius);
-					enableCollision = collision.EnableCollision;
-				}
-				else
-				{
-					radius = Fixed64.Zero;
-					enableCollision = false;
-				}
-
-				var moveType = entity.TryGet<MoveTypeComponent>(out var moveTypeComponent)
-					? moveTypeComponent.Type
-					: PassageMask.Ground;
-
-				gameWorld.Units.TryGet(entity, out var unitId);
-				gameWorld.TryGetStableId(entity, out var stableId);
-
-				_entries.Add(new SpatialUnitEntry(
-					entity,
-					unitId,
-					stableId,
-					transform.Position,
-					radius,
-					owner.PlayerId,
-					moveType,
-					enableCollision));
-			});
+		var forEach = new CollectUnitsForEach(gameWorld, _entries);
+		world.InlineEntityQuery<CollectUnitsForEach, TransformComponent, HealthComponent, OwnerComponent>(
+			in _unitQuery, ref forEach);
 
 		_entries.Sort(CompareEntries);
 
@@ -790,6 +762,45 @@ public sealed class UnitSpatialIndex
 		var xCompare = left.Position.X.CompareTo(right.Position.X);
 		if (xCompare != 0) return xCompare;
 		return left.Position.Y.CompareTo(right.Position.Y);
+	}
+
+	private struct CollectUnitsForEach(GameWorld gameWorld, List<SpatialUnitEntry> entries)
+		: IForEachWithEntity<TransformComponent, HealthComponent, OwnerComponent>
+	{
+		public void Update(Entity entity, ref TransformComponent transform, ref HealthComponent health, ref OwnerComponent owner)
+		{
+			if (health.Health <= 0) return;
+
+			Fixed64 radius;
+			bool enableCollision;
+			if (entity.TryGet<CollisionComponent>(out var collision))
+			{
+				radius = (Fixed64)Math.Max(0, collision.Radius);
+				enableCollision = collision.EnableCollision;
+			}
+			else
+			{
+				radius = Fixed64.Zero;
+				enableCollision = false;
+			}
+
+			var moveType = entity.TryGet<MoveTypeComponent>(out var moveTypeComponent)
+				? moveTypeComponent.Type
+				: PassageMask.Ground;
+
+			gameWorld.Units.TryGet(entity, out var unitId);
+			gameWorld.TryGetStableId(entity, out var stableId);
+
+			entries.Add(new SpatialUnitEntry(
+				entity,
+				unitId,
+				stableId,
+				transform.Position,
+				radius,
+				owner.PlayerId,
+				moveType,
+				enableCollision));
+		}
 	}
 
 	private static int CompareSegmentHits(SegmentHit left, SegmentHit right)

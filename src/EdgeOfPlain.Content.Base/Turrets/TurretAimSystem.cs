@@ -42,13 +42,8 @@ public sealed class TurretAimSystem : IFrameSystem
 
 		_turrets.Clear();
 		_rotatedHosts.Clear();
-		world.Query(in _turretQuery, entity =>
-		{
-			var stableId = gameWorld.TryGetStableId(entity, out var resolved)
-				? resolved
-				: StableEntityId.None;
-			_turrets.Add((entity, stableId));
-		});
+		var collect = new CollectTurretsForEach(gameWorld, _turrets);
+		world.InlineEntityQuery<CollectTurretsForEach, TransformComponent>(in _turretQuery, ref collect);
 		_turrets.Sort(static (left, right) => left.StableId.CompareTo(right.StableId));
 
 		var hierarchy = TurretHierarchy.GetOrCreate(gameWorld);
@@ -215,5 +210,17 @@ public sealed class TurretAimSystem : IFrameSystem
 
 		targetPosition = targetTransform.Position;
 		return true;
+	}
+
+	private struct CollectTurretsForEach(GameWorld gameWorld, List<(Entity Entity, StableEntityId StableId)> turrets)
+		: IForEachWithEntity<TransformComponent>
+	{
+		public void Update(Entity entity, ref TransformComponent _)
+		{
+			var stableId = gameWorld.TryGetStableId(entity, out var resolved)
+				? resolved
+				: StableEntityId.None;
+			turrets.Add((entity, stableId));
+		}
 	}
 }

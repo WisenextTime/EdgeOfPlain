@@ -26,25 +26,37 @@ public sealed class EffectLifetimeSystem : IFrameSystem
 		var world = gameWorld.World;
 
 		_expired.Clear();
-		world.Query(in _beamQuery, (Entity entity, ref BeamEffectComponent beam) =>
-		{
-			beam.RemainingDuration -= delta;
-			if (beam.RemainingDuration <= Fixed64.Zero)
-				_expired.Add(entity);
-		});
+		var beamForEach = new TickBeamForEach(_expired, delta);
+		world.InlineEntityQuery<TickBeamForEach, BeamEffectComponent>(in _beamQuery, ref beamForEach);
 		for (var i = 0; i < _expired.Count; i++)
 			if (world.IsAlive(_expired[i]))
 				world.Destroy(_expired[i]);
 
 		_expired.Clear();
-		world.Query(in _arcQuery, (Entity entity, ref ArcEffectComponent arc) =>
-		{
-			arc.RemainingDuration -= delta;
-			if (arc.RemainingDuration <= Fixed64.Zero)
-				_expired.Add(entity);
-		});
+		var arcForEach = new TickArcForEach(_expired, delta);
+		world.InlineEntityQuery<TickArcForEach, ArcEffectComponent>(in _arcQuery, ref arcForEach);
 		for (var i = 0; i < _expired.Count; i++)
 			if (world.IsAlive(_expired[i]))
 				world.Destroy(_expired[i]);
+	}
+
+	private struct TickBeamForEach(List<Entity> expired, Fixed64 delta) : IForEachWithEntity<BeamEffectComponent>
+	{
+		public void Update(Entity entity, ref BeamEffectComponent beam)
+		{
+			beam.RemainingDuration -= delta;
+			if (beam.RemainingDuration <= Fixed64.Zero)
+				expired.Add(entity);
+		}
+	}
+
+	private struct TickArcForEach(List<Entity> expired, Fixed64 delta) : IForEachWithEntity<ArcEffectComponent>
+	{
+		public void Update(Entity entity, ref ArcEffectComponent arc)
+		{
+			arc.RemainingDuration -= delta;
+			if (arc.RemainingDuration <= Fixed64.Zero)
+				expired.Add(entity);
+		}
 	}
 }

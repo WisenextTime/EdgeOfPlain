@@ -9,7 +9,8 @@ namespace EdgeOfPlain.Core.Game.Resources;
 public sealed class ResourceManager
 {
 	private readonly PlayerTable _players;
-	private readonly List<PendingGlobalChange> _pending = [];
+	private List<PendingGlobalChange> _pending = [];
+	private List<PendingGlobalChange> _settling = [];
 
 	public ResourceManager(PlayerTable players)
 	{
@@ -118,35 +119,42 @@ public sealed class ResourceManager
 	{
 		if (_pending.Count == 0) return 0;
 
-		var pending = _pending.ToArray();
-		_pending.Clear();
+		(_pending, _settling) = (_settling, _pending);
 
 		var applied = 0;
-		foreach (var change in pending)
+		try
 		{
-			var player = _players.GetOrCreate(change.PlayerId);
-			var resourceId = change.Resource.Id;
-
-			if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+			for (var i = 0; i < _settling.Count; i++)
 			{
-				ApplyStorageLimitChange(player, change);
+				var change = _settling[i];
+				var player = _players.GetOrCreate(change.PlayerId);
+				var resourceId = change.Resource.Id;
+
+				if (change.Kind is PendingKind.StorageLimit or PendingKind.AddStorageLimit)
+				{
+					ApplyStorageLimitChange(player, change);
+					applied++;
+					continue;
+				}
+
+				player.EnsureGlobalResource(resourceId);
+				var value = change.Kind == PendingKind.Set
+					? change.Value
+					: player.GetGlobalResource(resourceId) + change.Value;
+				if (!change.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
+
+				var limit = player.TryGetGlobalStorageLimit(resourceId, out var storageLimit)
+					? storageLimit
+					: change.Resource.StorageLimit;
+				if (limit >= Fixed64.Zero && value > limit) value = limit;
+
+				player.SetGlobalResource(resourceId, value);
 				applied++;
-				continue;
 			}
-
-			player.EnsureGlobalResource(resourceId);
-			var value = change.Kind == PendingKind.Set
-				? change.Value
-				: player.GetGlobalResource(resourceId) + change.Value;
-			if (!change.CanBeNegative && value < Fixed64.Zero) value = Fixed64.Zero;
-
-			var limit = player.TryGetGlobalStorageLimit(resourceId, out var storageLimit)
-				? storageLimit
-				: change.Resource.StorageLimit;
-			if (limit >= Fixed64.Zero && value > limit) value = limit;
-
-			player.SetGlobalResource(resourceId, value);
-			applied++;
+		}
+		finally
+		{
+			_settling.Clear();
 		}
 
 		return applied;

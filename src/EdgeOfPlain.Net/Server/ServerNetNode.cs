@@ -48,6 +48,8 @@ public sealed class ServerNetNode : INetNode
 	private readonly Dictionary<NetPeer, long> _pending = [];
 	private readonly Dictionary<int, byte[]> _hashes = [];
 	private readonly Dictionary<WorldKey, WorldRandomSeed> _worldSeeds = [];
+	private readonly List<NetPeer> _timedOutPeers = [];
+	private readonly List<Slot> _activeSlotsBuffer = [];
 	private readonly GameContent _content;
 	private readonly NetworkOptions _options;
 	private readonly ServerSyncCoordinator _sync;
@@ -530,9 +532,18 @@ public sealed class ServerNetNode : INetNode
 
 	private void CheckTimeouts()
 	{
-		foreach (var (peer, since) in _pending.ToArray())
-			if (_options.TimeProvider.GetElapsedTime(since) >= _options.JoinTimeout)
-				Reject(peer, ConnectionRejection.JoinTimeout);
+		if (_pending.Count > 0)
+		{
+			_timedOutPeers.Clear();
+			foreach (var (peer, since) in _pending)
+				if (_options.TimeProvider.GetElapsedTime(since) >= _options.JoinTimeout)
+					_timedOutPeers.Add(peer);
+
+			for (var i = 0; i < _timedOutPeers.Count; i++)
+				Reject(_timedOutPeers[i], ConnectionRejection.JoinTimeout);
+			_timedOutPeers.Clear();
+		}
+
 		if (Room.State == BattleRoomState.Loading &&
 		    _options.TimeProvider.GetElapsedTime(_phaseStarted) >= _options.LoadingTimeout)
 			CloseRoom(ConnectionRejection.LoadingTimeout, new TimeoutException("World loading timed out."));
@@ -548,11 +559,23 @@ public sealed class ServerNetNode : INetNode
 
 	private void BroadcastFrame()
 	{
-		var active = _slots.Where(slot => slot.Active).OrderBy(slot => slot.Id).ToArray();
-		var commands = new PlayerCommands[active.Length];
-		for (var i = 0; i < active.Length; i++)
-			commands[i] = new PlayerCommands(active[i].Id,
-				_submissions.GetValueOrDefault(active[i].Id) ?? _emptyPayload);
+		_activeSlotsBuffer.Clear();
+		for (var i = 0; i < _slots.Count; i++)
+		{
+			var slot = _slots[i];
+			if (slot.Active) _activeSlotsBuffer.Add(slot);
+		}
+
+		_activeSlotsBuffer.Sort(static (left, right) => left.Id.CompareTo(right.Id));
+
+		var commands = new PlayerCommands[_activeSlotsBuffer.Count];
+		for (var i = 0; i < _activeSlotsBuffer.Count; i++)
+		{
+			var id = _activeSlotsBuffer[i].Id;
+			commands[i] = new PlayerCommands(id, _submissions.GetValueOrDefault(id) ?? _emptyPayload);
+		}
+
+		_activeSlotsBuffer.Clear();
 		Broadcast(TurnProtocol.Frame(new TurnFrame(NextTick, commands)));
 		_submissions.Clear();
 		NextTick++;

@@ -31,49 +31,59 @@ public sealed class TurretTransformSystem : IFrameSystem
 
 		if (hostCount > 0)
 		{
-			world.Query(in _hostQuery,
-				(Entity parent, ref TransformComponent parentTransform, ref TurretHostComponent host) =>
-				{
-					if (host.Count <= 0) return;
-					aliveHostsWithTurrets++;
-
-					if (parentTransform.Position == host.LastSyncedPosition &&
-					    parentTransform.Rotation == host.LastSyncedRotation)
-						return;
-
-					host.LastSyncedPosition = parentTransform.Position;
-					host.LastSyncedRotation = parentTransform.Rotation;
-
-					var children = hierarchy.GetChildrenMutable(gameWorld, parent);
-					if (children is null || children.Count == 0)
-					{
-						host.Count = 0;
-						return;
-					}
-
-					var cos = FixedMath.Cos(parentTransform.Rotation);
-					var sin = FixedMath.Sin(parentTransform.Rotation);
-
-					for (var i = children.Count - 1; i >= 0; i--)
-					{
-						var child = children[i];
-						if (!world.IsAlive(child) || !child.Has<TurretMountComponent>() || !child.Has<TransformComponent>())
-						{
-							hierarchy.RemoveDeadChildAt(parent, children, i);
-							if (host.Count > 0) host.Count--;
-							continue;
-						}
-
-						ref readonly var mount = ref child.Get<TurretMountComponent>();
-						ref var turretTransform = ref child.Get<TransformComponent>();
-						turretTransform.Position =
-							parentTransform.Position + mount.Offset.Rotate(cos, sin);
-						turretTransform.Rotation =
-							AngleExtension.Normalize(parentTransform.Rotation + mount.LocalRotation);
-					}
-				});
+			var forEach = new SyncTurretHostForEach(gameWorld, world, hierarchy);
+			world.InlineEntityQuery<SyncTurretHostForEach, TransformComponent, TurretHostComponent>(
+				in _hostQuery, ref forEach);
+			aliveHostsWithTurrets = forEach.AliveHostsWithTurrets;
 		}
 
 		hierarchy.PruneOrphansAndDeadParents(gameWorld, aliveHostsWithTurrets);
+	}
+
+	private struct SyncTurretHostForEach(GameWorld gameWorld, World world, TurretHierarchy hierarchy)
+		: IForEachWithEntity<TransformComponent, TurretHostComponent>
+	{
+		public int AliveHostsWithTurrets;
+
+		public void Update(Entity parent, ref TransformComponent parentTransform, ref TurretHostComponent host)
+		{
+			if (host.Count <= 0) return;
+			AliveHostsWithTurrets++;
+
+			if (parentTransform.Position == host.LastSyncedPosition &&
+			    parentTransform.Rotation == host.LastSyncedRotation)
+				return;
+
+			host.LastSyncedPosition = parentTransform.Position;
+			host.LastSyncedRotation = parentTransform.Rotation;
+
+			var children = hierarchy.GetChildrenMutable(gameWorld, parent);
+			if (children is null || children.Count == 0)
+			{
+				host.Count = 0;
+				return;
+			}
+
+			var cos = FixedMath.Cos(parentTransform.Rotation);
+			var sin = FixedMath.Sin(parentTransform.Rotation);
+
+			for (var i = children.Count - 1; i >= 0; i--)
+			{
+				var child = children[i];
+				if (!world.IsAlive(child) || !child.Has<TurretMountComponent>() || !child.Has<TransformComponent>())
+				{
+					hierarchy.RemoveDeadChildAt(parent, children, i);
+					if (host.Count > 0) host.Count--;
+					continue;
+				}
+
+				ref readonly var mount = ref child.Get<TurretMountComponent>();
+				ref var turretTransform = ref child.Get<TransformComponent>();
+				turretTransform.Position =
+					parentTransform.Position + mount.Offset.Rotate(cos, sin);
+				turretTransform.Rotation =
+					AngleExtension.Normalize(parentTransform.Rotation + mount.LocalRotation);
+			}
+		}
 	}
 }

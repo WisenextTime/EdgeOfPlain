@@ -65,6 +65,17 @@ public readonly struct QueueWorld
 		_gameWorld.World.Query(in description,
 			(Entity entity, ref T0 c0, ref T1 c1) => action(new EntityHandle(entity), in c0, in c1));
 
+	public void Query<TForEach, T0>(in QueryDescription description, ref TForEach forEach)
+		where TForEach : struct, IForEachWithEntity<T0>
+		where T0 : struct =>
+		_gameWorld.World.InlineEntityQuery<TForEach, T0>(in description, ref forEach);
+
+	public void Query<TForEach, T0, T1>(in QueryDescription description, ref TForEach forEach)
+		where TForEach : struct, IForEachWithEntity<T0, T1>
+		where T0 : struct
+		where T1 : struct =>
+		_gameWorld.World.InlineEntityQuery<TForEach, T0, T1>(in description, ref forEach);
+
 	public int CountEntities(in QueryDescription description) => _gameWorld.World.CountEntities(in description);
 
 	public int CollectEntities(in QueryDescription description, Span<EntityHandle> destination)

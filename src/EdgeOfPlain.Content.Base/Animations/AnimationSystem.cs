@@ -25,7 +25,13 @@ public sealed class AnimationSystem : IFrameSystem
 		var world = gameWorld.World;
 		if (world.CountEntities(in _animationQuery) == 0) return;
 
-		world.Query(in _animationQuery, (Entity entity, ref AnimationComponent anim) =>
+		var forEach = new UpdateAnimationForEach(delta);
+		world.InlineEntityQuery<UpdateAnimationForEach, AnimationComponent>(in _animationQuery, ref forEach);
+	}
+
+	private struct UpdateAnimationForEach(Fixed64 delta) : IForEachWithEntity<AnimationComponent>
+	{
+		public void Update(Entity entity, ref AnimationComponent anim)
 		{
 			if (anim.AttackRemaining > Fixed64.Zero)
 			{
@@ -56,6 +62,6 @@ public sealed class AnimationSystem : IFrameSystem
 			{
 				anim.StateTime += delta;
 			}
-		});
+		}
 	}
 }

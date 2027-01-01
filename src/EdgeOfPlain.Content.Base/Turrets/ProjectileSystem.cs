@@ -33,13 +33,8 @@ public sealed class ProjectileSystem : IFrameSystem
 		if (world.CountEntities(in _projectileQuery) == 0) return;
 
 		_projectiles.Clear();
-		world.Query(in _projectileQuery, entity =>
-		{
-			var stableId = gameWorld.TryGetStableId(entity, out var resolved)
-				? resolved
-				: StableEntityId.None;
-			_projectiles.Add((entity, stableId));
-		});
+		var collect = new CollectProjectilesForEach(gameWorld, _projectiles);
+		world.InlineEntityQuery<CollectProjectilesForEach, TransformComponent>(in _projectileQuery, ref collect);
 		_projectiles.Sort(static (left, right) => left.StableId.CompareTo(right.StableId));
 
 		var spatial = UnitSpatialIndex.GetOrCreate(gameWorld);
@@ -413,5 +408,17 @@ public sealed class ProjectileSystem : IFrameSystem
 		var hitRadiusRaw = (Int128)proj.HitRadius.m_rawValue + radius.m_rawValue;
 		if (UnitSpatialIndex.TryIntersectSegment(start, end, entry.Position, hitRadiusRaw, out var impactT, out var distance))
 			hitBuffer.Add(new SegmentHit(entry, impactT, distance));
+	}
+
+	private struct CollectProjectilesForEach(GameWorld gameWorld, List<(Entity Entity, StableEntityId StableId)> projectiles)
+		: IForEachWithEntity<TransformComponent>
+	{
+		public void Update(Entity entity, ref TransformComponent _)
+		{
+			var stableId = gameWorld.TryGetStableId(entity, out var resolved)
+				? resolved
+				: StableEntityId.None;
+			projectiles.Add((entity, stableId));
+		}
 	}
 }
