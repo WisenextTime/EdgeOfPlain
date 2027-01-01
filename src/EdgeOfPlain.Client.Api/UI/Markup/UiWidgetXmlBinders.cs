@@ -118,11 +118,15 @@ public static class UiWidgetXmlBinders
 		loader.RegisterWidget("LinearLayout", static (_, _) => new LinearLayout());
 		loader.RegisterWidget("VStack", static (_, _) => new LinearLayout(LayoutDirection.Vertical));
 		loader.RegisterWidget("HStack", static (_, _) => new LinearLayout(LayoutDirection.Horizontal));
+		loader.RegisterWidget("GridLayout", static (_, _) => new GridLayout());
+		loader.RegisterWidget("Grid", static (_, _) => new GridLayout());
 		loader.RegisterWidget("TextureButton", static (theme, _) => theme is null ? new TextureButton() : new TextureButton(theme));
 		loader.RegisterWidget("ColoredButton", static (theme, _) => theme is null ? new ColoredButton() : new ColoredButton(theme));
 		loader.RegisterWidget("Image", static (_, _) => new Image());
 		loader.RegisterWidget("TextureRect", static (_, _) => new Image());
 		loader.RegisterWidget("MapPreview", static (theme, _) => theme is null ? new MapPreview() : new MapPreview(theme));
+		loader.RegisterWidget("Minimap", static (_, _) => new Minimap());
+		loader.RegisterWidget("ProgressBar", static (theme, _) => theme is null ? new ProgressBar() : new ProgressBar(theme));
 		loader.RegisterWidget("Switch", static (theme, _) => theme is null ? new Switch() : new Switch(theme));
 		loader.RegisterWidget("Checkbox", static (theme, _) => theme is null ? new Checkbox() : new Checkbox(theme));
 		loader.RegisterWidget("ScrollView", static (theme, _) => theme is null ? new ScrollView() : new ScrollView(theme));
@@ -148,7 +152,14 @@ public static class UiWidgetXmlBinders
 		loader.RegisterAttributeBinder<Dropdown>(ApplyDropdownAttribute);
 		loader.RegisterAttributeBinder<ScrollView>(ApplyScrollViewAttribute);
 		loader.RegisterAttributeBinder<Image>(ApplyImageAttribute);
+		loader.RegisterAttributeBinder<Minimap>(ApplyMinimapAttribute);
+		loader.RegisterAttributeBinder<ProgressBar>(ApplyProgressBarAttribute, static (bar, text, ctx) =>
+		{
+			bar.Text = ctx.ResolveText(text);
+			return true;
+		});
 		loader.RegisterAttributeBinder<LinearLayout>(ApplyLinearLayoutAttribute);
+		loader.RegisterAttributeBinder<GridLayout>(ApplyGridLayoutAttribute);
 
 		loader.RegisterValueConverter<string>(static (raw, ctx) => ctx.ResolveText(raw));
 		loader.RegisterValueConverter(static (raw, _) => UiXmlParsers.ParseBool(raw, "bool"));
@@ -349,6 +360,106 @@ public static class UiWidgetXmlBinders
 				return true;
 			case "crossalign":
 				layout.CrossAxisAlignment = UiXmlParsers.ParseEnum<CrossAxisAlignment>(value, name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static bool ApplyMinimapAttribute(Minimap minimap, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "padding":
+				var (left, top, right, bottom) = UiXmlParsers.ParsePadding(value, name);
+				minimap.SetPadding(left, top, right, bottom);
+				return true;
+			case "maptexture":
+				minimap.MapTexture = context.ResolveTexture(value);
+				return true;
+			case "aspectratio":
+			case "mapaspectratio":
+				minimap.MapAspectRatio = context.ResolveFloat(value, name);
+				return true;
+			case "letterboxcolor":
+				minimap.LetterboxColor = context.ResolveColor(value, name);
+				return true;
+			case "mapbackgroundcolor":
+				minimap.MapBackgroundColor = context.ResolveColor(value, name);
+				return true;
+			case "maptint":
+				minimap.MapTint = context.ResolveColor(value, name);
+				return true;
+			case "camerarectcolor":
+				minimap.CameraRectColor = context.ResolveColor(value, name);
+				return true;
+			case "camerarectthickness":
+				minimap.CameraRectThickness = context.ResolveFloat(value, name);
+				return true;
+			case "onnavigate":
+				if (context.Bindings is not null && !context.Bindings.TryBindMinimapNavigate(value, minimap))
+					LogUtils.Logger(typeof(UiWidgetXmlBinders)).LogWarning(
+						"Unbound navigate handler '{Handler}' on minimap '{MinimapName}'.", value, minimap.Name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static bool ApplyProgressBarAttribute(ProgressBar bar, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "fillpadding":
+				var (left, top, right, bottom) = UiXmlParsers.ParsePadding(value, name);
+				bar.SetFillPadding(left, top, right, bottom);
+				return true;
+			case "direction":
+			case "filldirection":
+				bar.FillDirection = UiXmlParsers.ParseEnum<ProgressFillDirection>(value, name);
+				return true;
+			case "fontsize":
+			case "textsize":
+				bar.TextSize = UiXmlParsers.ParseInt(value, name);
+				return true;
+			case "textcolor":
+				bar.TextColor = context.ResolveColor(value, name);
+				return true;
+			case "textoutline":
+				bar.TextOutline = UiXmlParsers.ParseOutline(value, name);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static bool ApplyGridLayoutAttribute(GridLayout layout, string name, string value, UiXmlContext context)
+	{
+		switch (name.ToLowerInvariant())
+		{
+			case "padding":
+				var (left, top, right, bottom) = UiXmlParsers.ParsePadding(value, name);
+				layout.SetPadding(left, top, right, bottom);
+				return true;
+			case "spacing":
+				layout.Spacing = UiXmlParsers.ParseVector2(value, name);
+				return true;
+			case "cellsize":
+				layout.CellSize = UiXmlParsers.ParseVector2(value, name);
+				return true;
+			case "contentalign":
+				var (ch, cv) = UiXmlParsers.ParseAlignment(value, name);
+				layout.ContentHorizontalAlignment = ch;
+				layout.ContentVerticalAlignment = cv;
+				return true;
+			case "cellalign":
+				var (ih, iv) = UiXmlParsers.ParseAlignment(value, name);
+				layout.CellHorizontalAlignment = ih;
+				layout.CellVerticalAlignment = iv;
+				return true;
+			case "direction":
+			case "flowdirection":
+				layout.FlowDirection = UiXmlParsers.ParseEnum<LayoutDirection>(value, name);
 				return true;
 			default:
 				return false;

@@ -116,22 +116,29 @@ public sealed class ScrollView : UiElement
 		try
 		{
 			ViewportHeight = MathF.Max(0f, Bounds.Height - PaddingTop - PaddingBottom);
-			var totalHeight = MeasureTotalContentHeight();
-			ContentHeight = totalHeight;
+			var initialWidth = MathF.Max(0f, Bounds.Width - PaddingLeft - PaddingRight - (AutoHideScrollbar ? 0f : ScrollbarWidth + ScrollbarSpacing));
+			var totalHeight = MeasureTotalContentHeight(initialWidth);
 
-			var maxScroll = MathF.Max(0f, ContentHeight - ViewportHeight);
-			_scrollOffset = Math.Clamp(_scrollOffset, 0f, maxScroll);
-
+			var maxScroll = MathF.Max(0f, totalHeight - ViewportHeight);
 			var showScrollbar = !AutoHideScrollbar || maxScroll > 0f;
 			var scrollbarReserve = showScrollbar ? ScrollbarWidth + ScrollbarSpacing : 0f;
 			var viewportWidth = MathF.Max(0f, Bounds.Width - PaddingLeft - PaddingRight - scrollbarReserve);
+
+			if (MathF.Abs(viewportWidth - initialWidth) > 0.001f)
+			{
+				totalHeight = MeasureTotalContentHeight(viewportWidth);
+				maxScroll = MathF.Max(0f, totalHeight - ViewportHeight);
+			}
+
+			ContentHeight = totalHeight;
+			_scrollOffset = Math.Clamp(_scrollOffset, 0f, maxScroll);
 
 			var cursorY = PaddingTop - _scrollOffset;
 			foreach (var child in Children)
 			{
 				if (!child.Visible) continue;
 
-				var childHeight = MeasureChildHeight(child);
+				var childHeight = MeasureChildHeight(child, viewportWidth);
 				child.SetAnchored(
 					Vector2.Zero,
 					new Vector2(PaddingLeft, cursorY),
@@ -237,21 +244,22 @@ public sealed class ScrollView : UiElement
 		OnLayout();
 	}
 
-	private float MeasureTotalContentHeight()
+	private float MeasureTotalContentHeight(float availableWidth)
 	{
 		var total = 0f;
 		foreach (var child in Children)
 		{
 			if (!child.Visible) continue;
-			total += MeasureChildHeight(child);
+			total += MeasureChildHeight(child, availableWidth);
 		}
 
 		return total;
 	}
 
-	private static float MeasureChildHeight(UiElement child)
+	private static float MeasureChildHeight(UiElement child, float availableWidth)
 	{
 		if (child is LinearLayout layout) return layout.MeasureContentSize().Y;
+		if (child is GridLayout grid) return grid.MeasureContentSize(availableWidth).Y;
 		return child.Size.Y;
 	}
 
@@ -269,30 +277,22 @@ public sealed class ScrollView : UiElement
 		{
 			if (nineSlice is { } slice)
 			{
-				batch.DrawNineSlice(texture, slice, destination, layer, ScrollbarTint);
+				batch.DrawNineSlice(
+					PrepareDrawMetadata(layer, ScrollbarTint, texture: texture),
+					slice,
+					destination);
 				return;
 			}
 
 			batch.Draw(
-				new RenderMetadata
-				{
-					Texture = texture,
-					Layer = layer,
-					Color = ScrollbarTint,
-					Size = new Vector2(destination.Width, destination.Height),
-				},
+				PrepareDrawMetadata(layer, ScrollbarTint, new Vector2(destination.Width, destination.Height), texture: texture),
 				destination.X,
 				destination.Y);
 			return;
 		}
 
 		batch.Draw(
-			new RenderMetadata
-			{
-				Layer = layer,
-				Color = fallbackColor,
-				Size = new Vector2(destination.Width, destination.Height),
-			},
+			PrepareDrawMetadata(layer, fallbackColor, new Vector2(destination.Width, destination.Height)),
 			destination.X,
 			destination.Y);
 	}

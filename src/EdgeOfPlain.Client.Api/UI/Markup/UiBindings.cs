@@ -16,6 +16,9 @@ public sealed class UiBindings
 	private readonly Dictionary<string, Action<Dropdown, int>> _selectHandlers =
 		new(StringComparer.OrdinalIgnoreCase);
 
+	private readonly Dictionary<string, Action<Minimap, MinimapInteraction>> _minimapNavigateHandlers =
+		new(StringComparer.OrdinalIgnoreCase);
+
 	public UiBindings OnClick(string name, Action handler)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -70,6 +73,24 @@ public sealed class UiBindings
 		return this;
 	}
 
+	public UiBindings OnMinimapNavigate(string name, Action<MinimapInteraction> handler)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(name);
+		ArgumentNullException.ThrowIfNull(handler);
+
+		_minimapNavigateHandlers[name] = (_, interaction) => handler(interaction);
+		return this;
+	}
+
+	public UiBindings OnMinimapNavigate(string name, Action<Minimap, MinimapInteraction> handler)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(name);
+		ArgumentNullException.ThrowIfNull(handler);
+
+		_minimapNavigateHandlers[name] = handler;
+		return this;
+	}
+
 	public bool TryBindClick(string name, UiButtonBase button)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -103,10 +124,22 @@ public sealed class UiBindings
 		return true;
 	}
 
+	public bool TryBindMinimapNavigate(string name, Minimap minimap)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(name);
+		ArgumentNullException.ThrowIfNull(minimap);
+
+		if (!_minimapNavigateHandlers.TryGetValue(name, out var handler)) return false;
+
+		minimap.Navigated += handler;
+		return true;
+	}
+
 	public void Clear()
 	{
 		_clickHandlers.Clear();
 		_toggleHandlers.Clear();
 		_selectHandlers.Clear();
+		_minimapNavigateHandlers.Clear();
 	}
 }
