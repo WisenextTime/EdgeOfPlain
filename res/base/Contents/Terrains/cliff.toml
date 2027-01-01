@@ -1,4 +1,0 @@
-type = "terrain"
-
-id = "cliff"
-passage = "cliff, air"

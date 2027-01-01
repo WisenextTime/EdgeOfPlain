@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Content.Base.Definitions.Animations;
 using EdgeOfPlain.Core.Definitions;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Definitions.Traits;
 
 [ContentTypeName("animationTrait")]
 public class AnimationTrait : TraitDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public int FrameWidth
 	{
 		get;
@@ -20,7 +20,7 @@ public class AnimationTrait : TraitDef
 		}
 	}
 
-	[TomlRequired]
+	[JsonRequired]
 	public int FrameHeight
 	{
 		get;

@@ -3,14 +3,16 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Game.Maps;
-using Tomlyn;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Framework.Serialization;
 
@@ -18,13 +20,14 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 {
 	private readonly Lock _gate = new();
 	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
-	private readonly List<TomlConverter> _converters = [];
+	private readonly List<JsonConverter> _converters = [];
 	private readonly List<Type> _types = [];
 	private readonly Dictionary<string, Type> _byName = new(StringComparer.Ordinal);
 	private readonly Dictionary<Type, string> _byType = [];
 	private readonly Dictionary<Type, List<Type>> _derivedByBase = [];
 
-	private TomlSerializerOptions? _options;
+	private JsonSerializerOptions? _options;
+	private JsonSerializerOptions? _indentedOptions;
 	private FrozenSet<Type>? _typesSnapshot;
 	private FrozenDictionary<string, Type>? _byNameSnapshot;
 	private FrozenDictionary<Type, string>? _byTypeSnapshot;
@@ -33,9 +36,9 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 
 	public LocalizationStore Localization => _localization;
 
-	public static TomlSerializerOptions DefaultOptions { get; } = CreateDefaultOptions();
+	public static JsonSerializerOptions DefaultOptions { get; } = CreateDefaultOptions();
 
-	private static TomlSerializerOptions CreateDefaultOptions()
+	private static JsonSerializerOptions CreateDefaultOptions()
 		=> new SchemaRegistry().RegisterDefaultConverters().Options;
 
 	public int Version => Volatile.Read(ref _version);
@@ -72,11 +75,19 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 		}
 	}
 
-	public TomlSerializerOptions Options
+	public JsonSerializerOptions Options
 	{
 		get
 		{
-			lock (_gate) return _options ??= CreateOptionsLocked();
+			lock (_gate) return _options ??= CreateOptionsLocked(writeIndented: false);
+		}
+	}
+
+	public JsonSerializerOptions IndentedOptions
+	{
+		get
+		{
+			lock (_gate) return _indentedOptions ??= CreateOptionsLocked(writeIndented: true);
 		}
 	}
 
@@ -84,14 +95,14 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 	{
 		RegisterConverter(new Fixed64Converter());
 		RegisterConverter(new Vector2DConverter());
-		RegisterConverter(new NineSliceSerializer());
-		RegisterConverter(new ColorFSerializer());
+		RegisterConverter(new NineSliceJsonConverter());
+		RegisterConverter(new ColorFJsonConverter());
 		RegisterConverter(new TriggerModeConverter(_localization));
 		RegisterConverter(new TriggerValueConverter(_localization));
 		return this;
 	}
 
-	public void RegisterConverter(TomlConverter converter)
+	public void RegisterConverter(JsonConverter converter)
 	{
 		ArgumentNullException.ThrowIfNull(converter);
 
@@ -109,7 +120,7 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 		}
 	}
 
-	public void RegisterConverter<TConverter>() where TConverter : TomlConverter, new()
+	public void RegisterConverter<TConverter>() where TConverter : JsonConverter, new()
 		=> RegisterConverter(new TConverter());
 
 	public void RegisterType(Type type)
@@ -122,7 +133,7 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 		var polymorphicBases = FindPolymorphicBases(type);
 		if (polymorphicBases.Count == 0)
 			throw new ArgumentException(
-				$"'{type}' does not derive from any [TomlPolymorphic] base type.", nameof(type));
+				$"'{type}' does not derive from any [PolymorphicType] base type.", nameof(type));
 
 		var discriminator = DiscriminatorOf(type);
 
@@ -199,10 +210,10 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 			throw new InvalidOperationException($"Type '{type}' is not registered.");
 	}
 
-	public IReadOnlyList<TomlDerivedType> BuildDerivedTypes<TBase>()
+	public IReadOnlyList<SchemaDerivedType> BuildDerivedTypes<TBase>()
 		=> BuildDerivedTypes(typeof(TBase));
 
-	public IReadOnlyList<TomlDerivedType> BuildDerivedTypes(Type baseType)
+	public IReadOnlyList<SchemaDerivedType> BuildDerivedTypes(Type baseType)
 	{
 		ArgumentNullException.ThrowIfNull(baseType);
 
@@ -211,9 +222,9 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 			if (!_derivedByBase.TryGetValue(baseType, out var derived))
 				return [];
 
-			var result = new List<TomlDerivedType>(derived.Count);
+			var result = new List<SchemaDerivedType>(derived.Count);
 			foreach (var type in derived)
-				result.Add(new TomlDerivedType(type, _byType[type]));
+				result.Add(new SchemaDerivedType(type, _byType[type]));
 			return result;
 		}
 	}
@@ -226,11 +237,46 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 			return _byType.TryGetValue(type, out var name) ? name : DiscriminatorOf(type);
 	}
 
-	public T? Deserialize<T>(string toml)
-		=> TomlSerializer.Deserialize<T>(toml, Options);
+	public T? Deserialize<T>(string json)
+	{
+		var options = Options;
+		if (json.Contains("\"$schema\"", StringComparison.Ordinal))
+		{
+			var node = JsonNode.Parse(
+				json,
+				nodeOptions: new JsonNodeOptions { PropertyNameCaseInsensitive = true },
+				documentOptions: new JsonDocumentOptions
+				{
+					CommentHandling = options.ReadCommentHandling,
+					AllowTrailingCommas = options.AllowTrailingCommas,
+				});
+			if (node is JsonObject obj && obj.Remove("$schema"))
+				return obj.Deserialize<T>(options);
+		}
 
-	public string Serialize<T>(T value)
-		=> TomlSerializer.Serialize(value, Options);
+		return JsonSerializer.Deserialize<T>(json, options);
+	}
+
+	public string Serialize<T>(T value, bool indented = false)
+		=> JsonSerializer.Serialize(value, indented ? IndentedOptions : Options);
+
+	public JsonObject ExportJsonSchema<T>(string? title = null)
+		=> ExportJsonSchema(typeof(T), title);
+
+	public JsonObject ExportJsonSchema(Type rootType, string? title = null)
+	{
+		ArgumentNullException.ThrowIfNull(rootType);
+
+		JsonSerializerOptions options;
+		JsonConverter[] converters;
+		lock (_gate)
+		{
+			options = _options ??= CreateOptionsLocked(writeIndented: false);
+			converters = [.. _converters];
+		}
+
+		return JsonSchemaBuilder.Export(options, rootType, converters, title);
+	}
 
 	public void Refresh()
 	{
@@ -262,13 +308,13 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 		var bases = new List<Type>();
 		for (var current = type.BaseType; current is not null && current != typeof(object); current = current.BaseType)
 		{
-			if (current.GetCustomAttribute<TomlPolymorphicAttribute>(inherit: false) is not null)
+			if (current.GetCustomAttribute<PolymorphicTypeAttribute>(inherit: false) is not null)
 				bases.Add(current);
 		}
 
 		foreach (var iface in type.GetInterfaces())
 		{
-			if (iface.GetCustomAttribute<TomlPolymorphicAttribute>(inherit: false) is not null)
+			if (iface.GetCustomAttribute<PolymorphicTypeAttribute>(inherit: false) is not null)
 				bases.Add(iface);
 		}
 
@@ -278,33 +324,73 @@ public sealed class SchemaRegistry(LocalizationStore? localization = null)
 	private void InvalidateLocked()
 	{
 		_options = null;
+		_indentedOptions = null;
 		_typesSnapshot = null;
 		_byNameSnapshot = null;
 		_byTypeSnapshot = null;
 		Interlocked.Increment(ref _version);
 	}
 
-	private TomlSerializerOptions CreateOptionsLocked()
+	private JsonSerializerOptions CreateOptionsLocked(bool writeIndented)
 	{
-		var mappings = new Dictionary<Type, IReadOnlyList<TomlDerivedType>>(_derivedByBase.Count);
+		var mappings = new Dictionary<Type, JsonDerivedType[]>(_derivedByBase.Count);
 		foreach (var (baseType, derived) in _derivedByBase)
 		{
-			var list = new List<TomlDerivedType>(derived.Count);
-			foreach (var type in derived)
-				list.Add(new TomlDerivedType(type, _byType[type]));
+			var list = new JsonDerivedType[derived.Count];
+			for (var i = 0; i < derived.Count; i++)
+			{
+				var type = derived[i];
+				list[i] = new JsonDerivedType(type, _byType[type]);
+			}
+
 			mappings[baseType] = list;
 		}
 
-		return new TomlSerializerOptions
+		var resolver = new DefaultJsonTypeInfoResolver();
+		resolver.Modifiers.Add(typeInfo =>
+		{
+			if (!mappings.TryGetValue(typeInfo.Type, out var derivedTypes) || derivedTypes.Length == 0)
+				return;
+
+			var polymorphism = new JsonPolymorphismOptions
+			{
+				TypeDiscriminatorPropertyName = "type",
+				IgnoreUnrecognizedTypeDiscriminators = false,
+				UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization,
+			};
+
+			foreach (var derived in derivedTypes)
+				polymorphism.DerivedTypes.Add(derived);
+
+			typeInfo.PolymorphismOptions = polymorphism;
+		});
+
+		var options = new JsonSerializerOptions
 		{
 			PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
 			PropertyNameCaseInsensitive = true,
-			PolymorphismOptions = new TomlPolymorphismOptions
-			{
-				TypeDiscriminatorPropertyName = "type",
-				DerivedTypeMappings = mappings,
-			},
-			Converters = [.. _converters],
+			IncludeFields = true,
+			ReadCommentHandling = JsonCommentHandling.Skip,
+			AllowTrailingCommas = true,
+			AllowOutOfOrderMetadataProperties = true,
+			WriteIndented = writeIndented,
+			Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+			TypeInfoResolver = resolver,
 		};
+
+		if (writeIndented)
+		{
+			options.IndentCharacter = '\t';
+			options.IndentSize = 1;
+		}
+
+		// Register custom converters BEFORE the generic string enum converter so specialized
+		// converters (TriggerModeConverter, TriggerComparisonConverter) take precedence.
+		foreach (var converter in _converters)
+			options.Converters.Add(converter);
+
+		options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: true));
+
+		return options;
 	}
 }

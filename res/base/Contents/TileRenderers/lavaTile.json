@@ -1,0 +1,7 @@
+{
+	"type": "tileRenderer",
+	"id": "lavaTile",
+	"shaderPath": "Shaders/lavaTile.glsl",
+	"useZoom": true,
+	"useTime": true
+}

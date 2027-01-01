@@ -1,8 +1,8 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using EdgeOfPlain.Core.Framework.Resources;
 using EdgeOfPlain.Core.Framework.Serialization;
-using Tomlyn;
 
 namespace EdgeOfPlain.Core.Game.Maps;
 
@@ -14,7 +14,7 @@ public static class MapOperatorBuilder
 		return new ResourceOperator<Map>(stream =>
 		{
 			using var reader = new StreamReader(stream);
-			return TomlSerializer.Deserialize<Map>(reader.ReadToEnd(), schema.Options);
+			return JsonSerializer.Deserialize<Map>(reader.ReadToEnd(), schema.Options);
 		});
 	}
 }

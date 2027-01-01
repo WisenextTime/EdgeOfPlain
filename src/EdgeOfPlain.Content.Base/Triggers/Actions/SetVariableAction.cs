@@ -1,18 +1,18 @@
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Triggers.Actions;
 
 [ContentTypeName("setVariable")]
 public sealed class SetVariableActionDef : TriggerActionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Variable)]
 	public string Variable { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	public TriggerValue Value { get; set; }
 }
 

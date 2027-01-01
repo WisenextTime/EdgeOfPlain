@@ -1,5 +1,0 @@
-type = "tileRenderer"
-
-id = "terrainTile"
-shaderPath = "Shaders/terrainTile.glsl"
-useZoom = true

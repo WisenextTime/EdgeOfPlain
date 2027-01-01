@@ -1,16 +1,16 @@
 using System.Collections.Generic;
-using Tomlyn.Serialization;
+using System.Text.Json.Serialization;
 
 namespace EdgeOfPlain.Core.Definitions;
 
 [ContentTypeName("tileset")]
 public class TilesetDef(string id) : ContentDef(id)
 {
-	[TomlRequired]
+	[JsonRequired]
 	public int Width { get; set; }
-	[TomlRequired]
+	[JsonRequired]
 	public int Height { get; set; }
-	[TomlRequired]
+	[JsonRequired]
 	public string Texture { get; set; } = "";
 	public int TileWidth { get; set; } = 32;
 	public int TileHeight { get; set; } = 32;

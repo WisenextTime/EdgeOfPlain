@@ -1,6 +1,0 @@
-type = "tileRenderer"
-
-id = "waterTile"
-shaderPath = "Shaders/waterTile.glsl"
-useZoom = true
-useTime = true

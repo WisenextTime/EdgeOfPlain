@@ -1,16 +1,19 @@
 using System;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Framework.Localization;
-using Tomlyn.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Maps;
 
 public sealed class VariableDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public string Id { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	public TriggerValue InitialValue { get; set; }
 }
 
@@ -50,25 +53,31 @@ public readonly record struct TriggerValue
 		: IntValue.ToString(CultureInfo.InvariantCulture);
 }
 
-public sealed class TriggerValueConverter(LocalizationStore? localization = null) : TomlConverter<TriggerValue>
+public sealed class TriggerValueConverter(LocalizationStore? localization = null) : JsonConverter<TriggerValue>, IJsonSchemaProvider
 {
 	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
 
-	public override TriggerValue Read(TomlReader reader)
+	public override TriggerValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
 		return reader.TokenType switch
 		{
-			TomlTokenType.Boolean => TriggerValue.FromBool(reader.GetBoolean()),
-			TomlTokenType.Integer => TriggerValue.FromInt(reader.GetInt64()),
-			_ => throw reader.CreateException(_localization.GetMessage("error-trigger-variable-value-invalid")),
+			JsonTokenType.True => TriggerValue.FromBool(true),
+			JsonTokenType.False => TriggerValue.FromBool(false),
+			JsonTokenType.Number when reader.TryGetInt64(out var intValue) => TriggerValue.FromInt(intValue),
+			_ => throw new JsonException(_localization.GetMessage("error-trigger-variable-value-invalid")),
 		};
 	}
 
-	public override void Write(TomlWriter writer, TriggerValue value)
+	public override void Write(Utf8JsonWriter writer, TriggerValue value, JsonSerializerOptions options)
 	{
 		if (value.Type == TriggerVariableType.Bool)
 			writer.WriteBooleanValue(value.BoolValue);
 		else
-			writer.WriteIntegerValue(value.IntValue);
+			writer.WriteNumberValue(value.IntValue);
 	}
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = new JsonArray("boolean", "integer"),
+	};
 }

@@ -1,4 +1,0 @@
-type = "terrain"
-
-id = "water"
-passage = "water, air"

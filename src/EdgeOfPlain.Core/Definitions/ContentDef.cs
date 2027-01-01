@@ -1,15 +1,15 @@
 using System;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Mods;
-using Tomlyn;
-using Tomlyn.Serialization;
 using Zio;
 
 namespace EdgeOfPlain.Core.Definitions;
 
-[TomlPolymorphic]
-[method: TomlConstructor]
+[PolymorphicType]
+[method: JsonConstructor]
 public abstract class ContentDef(string id) : IComparable<ContentDef>
 {
 	private ModInfo? _sourceMod;
@@ -17,20 +17,21 @@ public abstract class ContentDef(string id) : IComparable<ContentDef>
 
 	public string Id { get; } = id;
 
-	[TomlIgnore]
+	[JsonIgnore]
 	public ContentKey Key => _boundKey ?? new(
 		SourceMod.Id,
 		SchemaRegistry.DiscriminatorOf(GetType()),
 		Id);
 
-	[TomlIgnore]
+	[JsonIgnore]
 	public string FullId => Key.ToString();
 
+	[JsonIgnore]
 	public string SafeKey => _boundKey?.ToString() ?? (_sourceMod is { } sourceMod
 		? $"{sourceMod.Id}:{SchemaRegistry.DiscriminatorOf(GetType())}/{Id}"
 		: Id);
 
-	[TomlIgnore]
+	[JsonIgnore]
 	public string LocalizationKey => _boundKey is { } key
 		? key.LocalizationKey
 		: _sourceMod is { } sourceMod
@@ -39,7 +40,7 @@ public abstract class ContentDef(string id) : IComparable<ContentDef>
 
 	internal void BindKey(ContentKey key) => _boundKey = key;
 
-	[TomlIgnore]
+	[JsonIgnore]
 	public ModInfo SourceMod
 	{
 		get => _sourceMod ?? throw new InvalidOperationException(
@@ -76,15 +77,15 @@ public sealed class ContentTypeNameAttribute(string name) : Attribute
 
 public static class ContentSerializer
 {
-	public static TDef? Deserialize<TDef>(string toml, SchemaRegistry schema) where TDef : ContentDef
+	public static TDef? Deserialize<TDef>(string json, SchemaRegistry schema) where TDef : ContentDef
 	{
 		ArgumentNullException.ThrowIfNull(schema);
-		return TomlSerializer.Deserialize<TDef>(toml, schema.Options);
+		return schema.Deserialize<TDef>(json);
 	}
 
-	public static string Serialize(ContentDef def, SchemaRegistry schema)
+	public static string Serialize(ContentDef def, SchemaRegistry schema, bool indented = true)
 	{
 		ArgumentNullException.ThrowIfNull(schema);
-		return TomlSerializer.Serialize(def, schema.Options);
+		return JsonSerializer.Serialize(def, indented ? schema.IndentedOptions : schema.Options);
 	}
 }

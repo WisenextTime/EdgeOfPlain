@@ -24,3 +24,13 @@ error-trigger-player-spawn-region-not-point = { $trigger } 的 playerSpawnPoint 
 #factions
 base-faction-nns-name = 北九星联盟
 faction-north-nine-star-motto = 碎星重聚 · 寒原行营
+
+#sandbox
+sandbox-title = 战争沙盒
+sandbox-place-unit = 放置单位
+sandbox-placing = 放置中 (右键取消)
+sandbox-delete-selected = 删除选中
+sandbox-fog-toggle = 战争迷雾
+sandbox-owner-ally = 友方
+sandbox-owner-enemy = 敌方
+sandbox-owner-neutral = 中立

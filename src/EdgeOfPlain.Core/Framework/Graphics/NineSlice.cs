@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Framework.Graphics;
@@ -389,6 +393,113 @@ public sealed class NineSliceSerializer : TomlConverter<NineSlice>
 		    value < float.MinValue ||
 		    value > float.MaxValue)
 			throw reader.CreateException($"{name} must be a finite number.");
+
+		return (float)value;
+	}
+}
+
+[SuppressMessage("ReSharper", "CompareOfFloatsByEqualityOperator")]
+public sealed class NineSliceJsonConverter : JsonConverter<NineSlice>, IJsonSchemaProvider
+{
+	private const int ValueCount = 8;
+	private const int MaxValueCount = 9;
+
+	public override NineSlice Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+	{
+		if (reader.TokenType != JsonTokenType.StartArray)
+			throw new JsonException("Expected a JSON array for NineSlice.");
+
+		var values = new List<double>(MaxValueCount);
+		while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+		{
+			if (reader.TokenType != JsonTokenType.Number)
+				throw new JsonException("Expected a number in NineSlice array.");
+
+			values.Add(reader.GetDouble());
+		}
+
+		if (reader.TokenType != JsonTokenType.EndArray)
+			throw new JsonException("Unexpected end of JSON while reading NineSlice.");
+
+		if (values.Count is not (ValueCount or MaxValueCount))
+			throw new JsonException($"Expected a JSON array with {ValueCount} or {MaxValueCount} numbers.");
+
+		var source = new Rectangle(
+			ToSourceInt(values[0], "source.x"),
+			ToSourceInt(values[1], "source.y"),
+			ToSourceInt(values[2], "source.width"),
+			ToSourceInt(values[3], "source.height"));
+
+		if (source.X < 0 || source.Y < 0)
+			throw new JsonException("Nine-slice source origin must be non-negative.");
+
+		if (source.Width <= 0 || source.Height <= 0)
+			throw new JsonException("Nine-slice source width and height must be positive.");
+
+		if ((long)source.X + source.Width > int.MaxValue ||
+		    (long)source.Y + source.Height > int.MaxValue)
+			throw new JsonException("Nine-slice source rectangle exceeds the supported range.");
+
+		var left = ToMargin(values[4], "left");
+		var top = ToMargin(values[5], "top");
+		var right = ToMargin(values[6], "right");
+		var bottom = ToMargin(values[7], "bottom");
+
+		var mode = NineSliceMode.Stretch;
+		if (values.Count == MaxValueCount)
+		{
+			var modeValue = values[8];
+			if (!double.IsFinite(modeValue) ||
+			    Math.Truncate(modeValue) != modeValue ||
+			    modeValue is < 0 or > 1)
+				throw new JsonException("Nine-slice mode must be 0 (stretch) or 1 (tile).");
+
+			mode = modeValue == 1 ? NineSliceMode.Tile : NineSliceMode.Stretch;
+		}
+
+		return new NineSlice(source, left, top, right, bottom, mode);
+	}
+
+	public override void Write(Utf8JsonWriter writer, NineSlice value, JsonSerializerOptions options)
+	{
+		writer.WriteStartArray();
+		writer.WriteNumberValue(value.Source.X);
+		writer.WriteNumberValue(value.Source.Y);
+		writer.WriteNumberValue(value.Source.Width);
+		writer.WriteNumberValue(value.Source.Height);
+		writer.WriteNumberValue(value.Left);
+		writer.WriteNumberValue(value.Top);
+		writer.WriteNumberValue(value.Right);
+		writer.WriteNumberValue(value.Bottom);
+		writer.WriteNumberValue(value.Mode == NineSliceMode.Tile ? 1 : 0);
+		writer.WriteEndArray();
+	}
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = "array",
+		["items"] = new JsonObject { ["type"] = "number" },
+		["minItems"] = ValueCount,
+		["maxItems"] = MaxValueCount,
+	};
+
+	private static int ToSourceInt(double value, string name)
+	{
+		if (!double.IsFinite(value) ||
+		    Math.Truncate(value) != value ||
+		    value < int.MinValue ||
+		    value > int.MaxValue)
+			throw new JsonException($"{name} must be an integer in the Int32 range.");
+
+		return (int)value;
+	}
+
+	private static float ToMargin(double value, string name)
+	{
+		if (!double.IsFinite(value) ||
+		    value < float.MinValue ||
+		    value > float.MaxValue)
+			throw new JsonException($"{name} must be a finite number.");
 
 		return (float)value;
 	}

@@ -3,18 +3,24 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using Tomlyn.Serialization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Maps;
 
-[method: TomlConstructor]
 public struct Map(int width, int height)
 {
 	public const ushort EmptyGid = 0;
-	[TomlIgnore]
+	[JsonIgnore]
 	public static Version DefaultMapVersion => new(1, 0, 0);
+
+	[JsonConstructor]
+	public Map() : this(0, 0) { }
+
 	public Version MapVersion { get; set; } = DefaultMapVersion;
-	[TomlConverter(typeof(TileGridConverter))]
+	[JsonConverter(typeof(TileGridConverter))]
 	public ushort[,] Tiles { get; set; } = new ushort[width, height];
 	public List<TileSetData> Tilesets { get; set; } = [];
 	public List<RegionDef> Regions { get; set; } = [];
@@ -30,11 +36,14 @@ public struct TileSetData()
 	public ushort FirstGid { get; set; }
 }
 
-public sealed class TileGridConverter : TomlConverter<ushort[,]>
+public sealed class TileGridConverter : JsonConverter<ushort[,]>, IJsonSchemaProvider
 {
-	public override ushort[,] Read(TomlReader reader)
+	public override ushort[,] Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
-		var source = reader.GetString();
+		if (reader.TokenType != JsonTokenType.String)
+			throw new JsonException($"Expected a base64 string for tile grid, got {reader.TokenType}.");
+
+		var source = reader.GetString() ?? throw new JsonException("Tile grid payload cannot be null.");
 		var decompressed = Decompress(source);
 
 		if (decompressed.Length < 2 * sizeof(int))
@@ -57,7 +66,7 @@ public sealed class TileGridConverter : TomlConverter<ushort[,]>
 		return value;
 	}
 
-	public override void Write(TomlWriter writer, ushort[,] value)
+	public override void Write(Utf8JsonWriter writer, ushort[,] value, JsonSerializerOptions options)
 	{
 		var rows = value.GetLength(0);
 		var cols = value.GetLength(1);
@@ -73,6 +82,12 @@ public sealed class TileGridConverter : TomlConverter<ushort[,]>
 		var compressed = Compress(raw);
 		writer.WriteStringValue(compressed);
 	}
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = "string",
+		["contentEncoding"] = "base64",
+	};
 
 	private static string Compress(byte[] data)
 	{

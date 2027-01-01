@@ -1,6 +1,7 @@
 using System.IO;
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
@@ -11,7 +12,6 @@ using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Mods.Loading;
 using SFML.Graphics;
 using SFML.System;
-using Tomlyn;
 using Xunit;
 using Zio;
 
@@ -52,8 +52,8 @@ public sealed class TerrainShaderTests
 
 		catalog.AttachReader(session.Assets);
 
-		var mapToml = BaseAssets.Content.ReadAllText(new UPath("/Map/terrainShowcase.toml"));
-		var map = TomlSerializer.Deserialize<Map>(mapToml, session.Content.Schema.Options);
+		var mapJson = BaseAssets.Content.ReadAllText(new UPath("/Map/terrainShowcase.json"));
+		var map = JsonSerializer.Deserialize<Map>(mapJson, session.Content.Schema.Options);
 		var gameMap = GameMap.Build(map, session.Content);
 
 		using var renderTexture = new RenderTexture(new Vector2u(256, 256));

@@ -1,0 +1,18 @@
+{
+	"type": "entity",
+	"id": "testUnit",
+	"maxHealth": 100,
+	"texture": "Textures/Units/Test/test#circle",
+	"traits": [
+		{
+			"type": "movementTrait",
+			"maxVelocity": 120,
+			"acceleration": 70,
+			"rotationalVelocity": 5
+		},
+		{
+			"type": "visionTrait",
+			"range": 224
+		}
+	]
+}

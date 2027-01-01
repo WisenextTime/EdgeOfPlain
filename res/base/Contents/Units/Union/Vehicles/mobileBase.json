@@ -1,0 +1,99 @@
+{
+	"type": "entity",
+	"id": "nns-mobileBase",
+	"maxHealth": 800,
+	"radius": 38,
+	"texture": "Textures/Units/Union/union#Vehicles/mobileBase",
+	"traits": [
+		{
+			"type": "movementTrait",
+			"maxVelocity": 18,
+			"acceleration": 5,
+			"rotationalVelocity": 0.3,
+			"alignBeforeTurn": true
+		},
+		{
+			"type": "visionTrait",
+			"range": 352
+		},
+		{
+			"type": "turretsTrait",
+			"turrets": [
+				{
+					"offset": [-16, 0],
+					"muzzleOffset": [0, 0],
+					"texture": "",
+					"lockToHost": false,
+					"canFireWhileMoving": true,
+					"turnSpeed": 0.0,
+					"range": 280.0,
+					"delay": 2.0,
+					"projectile": {
+						"directDamage": 0,
+						"texture": "Textures/Bullets/bullets#missile",
+						"trail": {
+							"texture": "Textures/Effects/effects#smokePuff",
+							"frameWidth": 12,
+							"frameHeight": 12,
+							"columns": 4,
+							"frameCount": 4,
+							"offset": [-8, 0],
+							"emitInterval": 0.025,
+							"lifetime": 0.55,
+							"lifetimeVariance": 0.12,
+							"startScale": 0.55,
+							"endScale": 1.55,
+							"startColor": "#EFE5D6D8",
+							"endColor": "#8C9AA800",
+							"initialSpeed": 22.0,
+							"spreadSpeed": 10.0,
+							"drag": 3.8,
+							"positionJitter": 1.2,
+							"angularVelocity": 1.8,
+							"randomInitialRotation": true
+						},
+						"delivery": {
+							"type": "verticalMissile",
+							"speed": 260.0,
+							"launchSpeed": 16.0,
+							"turnSpeed": 6.5,
+							"ascentDuration": 0.35,
+							"diveDistance": 72.0,
+							"lifetime": 3.5,
+							"hitRadius": 6.0,
+							"explodeOnExpire": true
+						},
+						"traits": [
+							{
+								"type": "areaDamage",
+								"damage": 20,
+								"radius": 28.0,
+								"edgeDamageRatio": 0.5,
+								"friendlyFire": false,
+								"excludeDirectTarget": true
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"type": "animationTrait",
+			"frameWidth": 96,
+			"frameHeight": 96,
+			"columns": 4,
+			"clips": {
+				"idle": {
+					"frames": [0],
+					"frameDuration": 0.25,
+					"loop": true
+				},
+				"move": {
+					"frames": [0, 1, 2, 3],
+					"frameDuration": 0.08,
+					"loop": true
+				}
+			}
+		}
+	]
+}

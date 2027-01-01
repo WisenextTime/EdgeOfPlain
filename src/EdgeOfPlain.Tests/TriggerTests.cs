@@ -14,8 +14,8 @@ using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Triggers;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods;
+using System.Text.Json;
 using FixedMathSharp;
-using Tomlyn;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
@@ -154,7 +154,7 @@ public sealed class TriggerTests
 	}
 
 	[Fact]
-	public void TomlRoundTripPreservesTriggerSchemaAndBuildsProgram()
+	public void JsonRoundTripPreservesTriggerSchemaAndBuildsProgram()
 	{
 		AddUnit();
 		var map = new Map(2, 2);
@@ -180,17 +180,17 @@ public sealed class TriggerTests
 		conditions: [Compare("count", TriggerComparison.GreaterOrEqual, TriggerValue.FromInt(5))]));
 		map.Triggers.Add(Never("sub", [Spawn(owner: 7, rotation: 1)]));
 
-		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
-		Assert.Contains("mode = \"once\"", toml);
-		Assert.Contains("type = \"mapStart\"", toml);
-		Assert.Contains("type = \"never\"", toml);
-		Assert.Contains("operator = \">=\"", toml);
-		Assert.Contains("type = \"spawnUnit\"", toml);
-		Assert.Contains("type = \"setVariable\"", toml);
-		Assert.Contains("type = \"callTrigger\"", toml);
-		Assert.Contains("rotation = 1", toml);
+		var json = JsonSerializer.Serialize(map, _content.Schema.Options);
+		Assert.Contains("\"mode\":\"once\"", json);
+		Assert.Contains("\"type\":\"mapStart\"", json);
+		Assert.Contains("\"type\":\"never\"", json);
+		Assert.Contains("\"operator\":\">=\"", json);
+		Assert.Contains("\"type\":\"spawnUnit\"", json);
+		Assert.Contains("\"type\":\"setVariable\"", json);
+		Assert.Contains("\"type\":\"callTrigger\"", json);
+		Assert.Contains("\"rotation\":1", json);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, _content.Schema.Options);
 		Assert.Equal(3, restored.Regions.Count);
 		Assert.Equal(2, restored.Variables.Count);
 		Assert.Equal(2, restored.Triggers.Count);
@@ -213,8 +213,8 @@ public sealed class TriggerTests
 		Assert.Equal(2, exported.Triggers.Count);
 		Assert.Equal(2, exported.Variables.Count);
 
-		var roundTrip = TomlSerializer.Serialize(exported, _content.Schema.Options);
-		var again = TomlSerializer.Deserialize<Map>(roundTrip, _content.Schema.Options);
+		var roundTrip = JsonSerializer.Serialize(exported, _content.Schema.Options);
+		var again = JsonSerializer.Deserialize<Map>(roundTrip, _content.Schema.Options);
 		Assert.Equal(2, again.Triggers.Count);
 		Assert.Equal(TriggerMode.Once, again.Triggers[0].Mode);
 	}
@@ -252,127 +252,106 @@ public sealed class TriggerTests
 	}
 
 	[Fact]
-	public void TomlRejectsMissingRequiredTriggerFields()
+	public void JsonRejectsMissingRequiredTriggerFields()
 	{
 		const string missingOwner = """
-			width = 2
-			height = 2
-
-			[[regions]]
-			id = "spawn"
-
-			[regions.shape]
-			type = "point"
-			position = [0, 0]
-
-			[[triggers]]
-			id = "t"
-
-			[[triggers.events]]
-			type = "mapStart"
-
-			[[triggers.actions]]
-			type = "spawnUnit"
-			entity = "unit"
-			at = "spawn"
+			{
+				"width": 2,
+				"height": 2,
+				"regions": [
+					{ "id": "spawn", "shape": { "type": "point", "position": [0, 0] } }
+				],
+				"triggers": [
+					{
+						"id": "t",
+						"events": [ { "type": "mapStart" } ],
+						"actions": [ { "type": "spawnUnit", "entity": "unit", "at": "spawn" } ]
+					}
+				]
+			}
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
+			JsonSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
 
 		const string missingInitialValue = """
-			width = 2
-			height = 2
-
-			[[variables]]
-			id = "x"
+			{
+				"width": 2,
+				"height": 2,
+				"variables": [ { "id": "x" } ]
+			}
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingInitialValue, _content.Schema.Options));
+			JsonSerializer.Deserialize<Map>(missingInitialValue, _content.Schema.Options));
 	}
 
 	[Fact]
-	public void TomlTriggerParseErrorsUseCurrentLanguage()
+	public void JsonTriggerParseErrorsUseCurrentLanguage()
 	{
 		const string invalidVariableValue = """
-			width = 2
-			height = 2
-
-			[[variables]]
-			id = "flag"
-			initialValue = "yes"
+			{
+				"width": 2,
+				"height": 2,
+				"variables": [ { "id": "flag", "initialValue": "yes" } ]
+			}
 			""";
 
 		const string invalidModeType = """
-			width = 2
-			height = 2
-
-			[[triggers]]
-			id = "t"
-			mode = 3
+			{
+				"width": 2,
+				"height": 2,
+				"triggers": [ { "id": "t", "mode": 3 } ]
+			}
 			""";
 
 		const string unknownMode = """
-			width = 2
-			height = 2
-
-			[[triggers]]
-			id = "t"
-			mode = "sometimes"
+			{
+				"width": 2,
+				"height": 2,
+				"triggers": [ { "id": "t", "mode": "sometimes" } ]
+			}
 			""";
 
 		const string invalidComparisonType = """
-			width = 2
-			height = 2
-
-			[[variables]]
-			id = "flag"
-			initialValue = true
-
-			[[triggers]]
-			id = "t"
-
-			[[triggers.events]]
-			type = "mapStart"
-
-			[[triggers.conditions]]
-			type = "variableCompare"
-			variable = "flag"
-			operator = 1
-			value = true
+			{
+				"width": 2,
+				"height": 2,
+				"variables": [ { "id": "flag", "initialValue": true } ],
+				"triggers": [
+					{
+						"id": "t",
+						"events": [ { "type": "mapStart" } ],
+						"conditions": [ { "type": "variableCompare", "variable": "flag", "operator": 1, "value": true } ]
+					}
+				]
+			}
 			""";
 
 		const string unknownComparison = """
-			width = 2
-			height = 2
-
-			[[variables]]
-			id = "flag"
-			initialValue = true
-
-			[[triggers]]
-			id = "t"
-
-			[[triggers.events]]
-			type = "mapStart"
-
-			[[triggers.conditions]]
-			type = "variableCompare"
-			variable = "flag"
-			operator = "~"
-			value = true
+			{
+				"width": 2,
+				"height": 2,
+				"variables": [ { "id": "flag", "initialValue": true } ],
+				"triggers": [
+					{
+						"id": "t",
+						"events": [ { "type": "mapStart" } ],
+						"conditions": [ { "type": "variableCompare", "variable": "flag", "operator": "~", "value": true } ]
+					}
+				]
+			}
 			""";
 
-		AssertTriggerParseError(invalidVariableValue, "trigger 变量值必须是 TOML 布尔值或整数。");
+		AssertTriggerParseError(invalidVariableValue, "trigger 变量值必须是 JSON 布尔值或整数。");
 		AssertTriggerParseError(invalidModeType, "trigger 的 mode 必须是字符串");
 		AssertTriggerParseError(unknownMode, "未知的 trigger mode");
 		AssertTriggerParseError(invalidComparisonType, "trigger 的比较运算符必须是字符串");
 		AssertTriggerParseError(unknownComparison, "未知的 trigger 比较运算符");
 	}
 
-	private void AssertTriggerParseError(string toml, string expectedMessage)
+	private void AssertTriggerParseError(string json, string expectedMessage)
 	{
 		var exception = Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options));
+			JsonSerializer.Deserialize<Map>(json, _content.Schema.Options));
 		Assert.Contains(expectedMessage, exception.Message);
 	}
 
@@ -532,7 +511,7 @@ public sealed class TriggerTests
 	}
 
 	[Fact]
-	public void TomlRoundTripSupportsEveryTickAndRegionCrossingEvents()
+	public void JsonRoundTripSupportsEveryTickAndRegionCrossingEvents()
 	{
 		var map = new Map(2, 2);
 		map.Regions.Add(new RegionDef
@@ -544,14 +523,14 @@ public sealed class TriggerTests
 		map.Triggers.Add(Trigger("enter", [new EnterEventDef { Region = "area" }], []));
 		map.Triggers.Add(Trigger("exit", [new ExitEventDef { Region = "area" }], []));
 
-		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
-		Assert.Contains("type = \"everyTick\"", toml);
-		Assert.Contains("tick = 5", toml);
-		Assert.Contains("type = \"enter\"", toml);
-		Assert.Contains("type = \"exit\"", toml);
-		Assert.Contains("region = \"area\"", toml);
+		var json = JsonSerializer.Serialize(map, _content.Schema.Options);
+		Assert.Contains("\"type\":\"everyTick\"", json);
+		Assert.Contains("\"tick\":5", json);
+		Assert.Contains("\"type\":\"enter\"", json);
+		Assert.Contains("\"type\":\"exit\"", json);
+		Assert.Contains("\"region\":\"area\"", json);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, _content.Schema.Options);
 		Assert.Equal(3, restored.Triggers.Count);
 		Assert.Equal(5, Assert.IsType<EveryTickEventDef>(Assert.Single(restored.Triggers[0].Events)).Tick);
 		Assert.Equal("area", Assert.IsType<EnterEventDef>(Assert.Single(restored.Triggers[1].Events)).Region);
@@ -824,11 +803,11 @@ public sealed class TriggerTests
 			[new SetBoolActionDef { Variable = "done", Value = false }],
 			conditions: [new ConstantConditionDef { Expected = false }]));
 
-		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
-		Assert.Contains("type = \"constantCondition\"", toml);
-		Assert.Contains("type = \"setBool\"", toml);
+		var json = JsonSerializer.Serialize(map, _content.Schema.Options);
+		Assert.Contains("\"type\":\"constantCondition\"", json);
+		Assert.Contains("\"type\":\"setBool\"", json);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, _content.Schema.Options);
 		using var core = new GameCore(_content);
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(restored, _content));
 		core.Step();
@@ -945,7 +924,7 @@ public sealed class TriggerTests
 	}
 
 	[Fact]
-	public async Task PlayerSpawnPointRoundTripsTomlSpawnsFactionBaseAndPreservesSnapshot()
+	public async Task PlayerSpawnPointRoundTripsJsonSpawnsFactionBaseAndPreservesSnapshot()
 	{
 		AddBuilding("alphaBase", maxHealth: 500);
 		AddBuilding("betaBase", maxHealth: 800);
@@ -964,15 +943,15 @@ public sealed class TriggerTests
 			PlayerSpawn("p1", owner: 1),
 		], TriggerMode.Once));
 
-		var toml = TomlSerializer.Serialize(map, _content.Schema.Options);
-		Assert.Contains("type = \"playerSpawnPoint\"", toml);
-		Assert.Contains("at = \"p0\"", toml);
-		Assert.Contains("owner = 0", toml);
-		Assert.Contains("rotation = [0, -1]", toml);
-		Assert.Contains("at = \"p1\"", toml);
-		Assert.Contains("owner = 1", toml);
+		var json = JsonSerializer.Serialize(map, _content.Schema.Options);
+		Assert.Contains("\"type\":\"playerSpawnPoint\"", json);
+		Assert.Contains("\"at\":\"p0\"", json);
+		Assert.Contains("\"owner\":0", json);
+		Assert.Contains("\"rotation\":[0,-1]", json);
+		Assert.Contains("\"at\":\"p1\"", json);
+		Assert.Contains("\"owner\":1", json);
 
-		var restored = TomlSerializer.Deserialize<Map>(toml, _content.Schema.Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, _content.Schema.Options);
 		var actions = Assert.Single(restored.Triggers).Actions;
 		Assert.Equal(2, actions.Count);
 		var a0 = Assert.IsType<PlayerSpawnPointActionDef>(actions[0]);
@@ -985,45 +964,39 @@ public sealed class TriggerTests
 		Assert.Equal(right, a1.Rotation);
 
 		const string missingOwner = """
-			width = 2
-			height = 2
-
-			[[regions]]
-			id = "p0"
-
-			[regions.shape]
-			type = "point"
-			position = [0, 0]
-
-			[[triggers]]
-			id = "t"
-
-			[[triggers.events]]
-			type = "mapStart"
-
-			[[triggers.actions]]
-			type = "playerSpawnPoint"
-			at = "p0"
+			{
+				"width": 2,
+				"height": 2,
+				"regions": [
+					{ "id": "p0", "shape": { "type": "point", "position": [0, 0] } }
+				],
+				"triggers": [
+					{
+						"id": "t",
+						"events": [ { "type": "mapStart" } ],
+						"actions": [ { "type": "playerSpawnPoint", "at": "p0" } ]
+					}
+				]
+			}
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
+			JsonSerializer.Deserialize<Map>(missingOwner, _content.Schema.Options));
 
 		const string missingAt = """
-			width = 2
-			height = 2
-
-			[[triggers]]
-			id = "t"
-
-			[[triggers.events]]
-			type = "mapStart"
-
-			[[triggers.actions]]
-			type = "playerSpawnPoint"
-			owner = 0
+			{
+				"width": 2,
+				"height": 2,
+				"triggers": [
+					{
+						"id": "t",
+						"events": [ { "type": "mapStart" } ],
+						"actions": [ { "type": "playerSpawnPoint", "owner": 0 } ]
+					}
+				]
+			}
 			""";
 		Assert.ThrowsAny<Exception>(() =>
-			TomlSerializer.Deserialize<Map>(missingAt, _content.Schema.Options));
+			JsonSerializer.Deserialize<Map>(missingAt, _content.Schema.Options));
 
 		using var source = new GameCore(_content);
 		source.SetPlayerTeam(0, 0);

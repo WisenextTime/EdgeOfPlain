@@ -1,0 +1,386 @@
+{
+	"type": "object",
+	"properties": {
+		"mapVersion": {
+			"type": "string",
+			"pattern": "^\\d+\\.\\d+(\\.\\d+){0,2}$"
+		},
+		"tiles": {
+			"type": "string",
+			"contentEncoding": "base64"
+		},
+		"tilesets": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"tileSet": {
+						"type": "string"
+					},
+					"firstGid": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"regions": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"shape": {
+						"type": "object",
+						"required": [
+							"type"
+						],
+						"anyOf": [
+							{
+								"properties": {
+									"type": {
+										"const": "point"
+									},
+									"position": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "number"
+											}
+										],
+										"minItems": 2,
+										"maxItems": 2
+									}
+								}
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "rect"
+									},
+									"position": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "number"
+											}
+										],
+										"minItems": 2,
+										"maxItems": 2
+									},
+									"size": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "number"
+											}
+										],
+										"minItems": 2,
+										"maxItems": 2
+									}
+								}
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "circle"
+									},
+									"position": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "number"
+											}
+										],
+										"minItems": 2,
+										"maxItems": 2
+									},
+									"radius": {
+										"type": "number"
+									}
+								}
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"shape"
+				]
+			}
+		},
+		"triggers": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"repeatable",
+							"once"
+						]
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": [
+								"type"
+							],
+							"anyOf": [
+								{
+									"properties": {
+										"type": {
+											"const": "mapStart"
+										}
+									}
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "never"
+										}
+									}
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "everyTick"
+										},
+										"tick": {
+											"type": "integer"
+										}
+									},
+									"required": [
+										"tick"
+									]
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "enter"
+										},
+										"region": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"region"
+									]
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "exit"
+										},
+										"region": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"region"
+									]
+								}
+							]
+						}
+					},
+					"conditions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": [
+								"type"
+							],
+							"anyOf": [
+								{
+									"properties": {
+										"type": {
+											"const": "variableCompare"
+										},
+										"variable": {
+											"type": "string"
+										},
+										"operator": {
+											"type": "string",
+											"enum": [
+												"==",
+												"!=",
+												">",
+												">=",
+												"<",
+												"<="
+											]
+										},
+										"value": {
+											"type": [
+												"boolean",
+												"integer"
+											]
+										}
+									},
+									"required": [
+										"variable",
+										"value"
+									]
+								}
+							]
+						}
+					},
+					"actions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": [
+								"type"
+							],
+							"anyOf": [
+								{
+									"properties": {
+										"type": {
+											"const": "spawnUnit"
+										},
+										"entity": {
+											"type": "string"
+										},
+										"at": {
+											"type": "string"
+										},
+										"owner": {
+											"type": "integer"
+										},
+										"rotation": {
+											"type": "number"
+										}
+									},
+									"required": [
+										"entity",
+										"at",
+										"owner"
+									]
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "playerSpawnPoint"
+										},
+										"at": {
+											"type": "string"
+										},
+										"owner": {
+											"type": "integer"
+										},
+										"rotation": {
+											"type": "array",
+											"prefixItems": [
+												{
+													"type": "number"
+												},
+												{
+													"type": "number"
+												}
+											],
+											"minItems": 2,
+											"maxItems": 2
+										}
+									},
+									"required": [
+										"at",
+										"owner"
+									]
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "setVariable"
+										},
+										"variable": {
+											"type": "string"
+										},
+										"value": {
+											"type": [
+												"boolean",
+												"integer"
+											]
+										}
+									},
+									"required": [
+										"variable",
+										"value"
+									]
+								},
+								{
+									"properties": {
+										"type": {
+											"const": "callTrigger"
+										},
+										"trigger": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"trigger"
+									]
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"id"
+				]
+			}
+		},
+		"variables": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"initialValue": {
+						"type": [
+							"boolean",
+							"integer"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"initialValue"
+				]
+			}
+		},
+		"width": {
+			"type": "integer"
+		},
+		"height": {
+			"type": "integer"
+		},
+		"$schema": {
+			"type": "string"
+		}
+	},
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Edge of Plain Map"
+}

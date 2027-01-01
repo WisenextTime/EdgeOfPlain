@@ -1,0 +1,10 @@
+{
+	"type": "faction",
+	"id": "nns",
+	"flag": "Textures/Ui/northNineStar#nineStarCrest",
+	"baseUnit": "nns-mobileBase",
+	"lowTierUnit": "nns-baseInfantry",
+	"ui": {
+		"theme": "northNineStar"
+	}
+}

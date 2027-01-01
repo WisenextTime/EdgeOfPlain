@@ -49,7 +49,7 @@ public sealed class UiThemeTests
 			factionLabel = "Terran Command"
 			""";
 
-		var theme = TomlSerializer.Deserialize<UiTheme>(toml, SchemaRegistry.DefaultOptions)!;
+		var theme = TomlSerializer.Deserialize<UiTheme>(toml, TomlDefaults.Options)!;
 
 		Assert.True(theme.TryGetTexture("CUSTOMFRAME", out var tex));
 		Assert.Equal(new UPath("/assets/mymod/Textures/Ui#frame"), tex);

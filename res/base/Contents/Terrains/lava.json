@@ -1,0 +1,5 @@
+{
+	"type": "terrain",
+	"id": "lava",
+	"passage": "air"
+}

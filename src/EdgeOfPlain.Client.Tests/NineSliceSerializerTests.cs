@@ -9,7 +9,7 @@ namespace EdgeOfPlain.Client.Tests;
 
 public sealed class NineSliceSerializerTests
 {
-	private static TomlSerializerOptions Options => SchemaRegistry.DefaultOptions;
+	private static TomlSerializerOptions Options => TomlDefaults.Options;
 
 	public sealed class Wrapper
 	{

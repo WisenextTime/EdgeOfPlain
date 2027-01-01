@@ -1,0 +1,18 @@
+{
+	"type": "tileset",
+	"id": "testTile",
+	"width": 128,
+	"height": 64,
+	"texture": "Textures/Tiles/testTile#main",
+	"tileData": {
+		"0": {
+			"random": [0, 1, 2, 3]
+		},
+		"4": {
+			"renderer": "randomTileColor"
+		},
+		"5": {
+			"terrain": "water"
+		}
+	}
+}

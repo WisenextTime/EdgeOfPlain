@@ -95,10 +95,10 @@ public sealed class ModChecksumTests
 		using var directory = new TempDirectory();
 		var firstZip = ZipFactory.Create(directory, "first.zip",
 			("mod.toml", ZipFactory.Manifest),
-			("Asset/Contents/terrain.toml", "type = \"sand\""));
+			("Asset/Contents/terrain.json", """{ "type": "sand" }"""));
 		var secondZip = ZipFactory.Create(directory, "second.zip",
 			("mod.toml", ZipFactory.Manifest),
-			("Asset/Contents/terrain.toml", "type = \"stone\""));
+			("Asset/Contents/terrain.json", """{ "type": "stone" }"""));
 		using var first = ModPackage.Open(firstZip);
 		using var second = ModPackage.Open(secondZip);
 
@@ -114,11 +114,11 @@ public sealed class ModChecksumTests
 		var firstZip = ZipFactory.Create(directory, "first.zip",
 			("mod.toml", ZipFactory.Manifest),
 			("lib/a.dll", "code"),
-			("Data/terrain.toml", "type = \"sand\""));
+			("Data/terrain.json", """{ "type": "sand" }"""));
 		var secondZip = ZipFactory.Create(directory, "second.zip",
 			("mod.toml", ZipFactory.Manifest),
 			("lib/a.dll", "code"),
-			("Data/terrain.toml", "type = \"stone\""));
+			("Data/terrain.json", """{ "type": "stone" }"""));
 		using var first = ModPackage.Open(firstZip);
 		using var second = ModPackage.Open(secondZip);
 

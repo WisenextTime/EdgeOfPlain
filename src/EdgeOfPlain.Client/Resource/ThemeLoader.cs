@@ -42,7 +42,7 @@ public static class ThemeLoader
 				var relativeName = ResolveRelativeName(file, rootPrefix);
 				var qualifiedName = $"{directory.SourceMod.Id}:{relativeName}";
 				var text = assets.Load<string>(file);
-				var theme = TomlSerializer.Deserialize<UiTheme>(text, SchemaRegistry.DefaultOptions);
+				var theme = TomlSerializer.Deserialize<UiTheme>(text, TomlDefaults.Options);
 				if (theme is null)
 				{
 					LogUtils.Logger(typeof(ThemeLoader)).LogWarning(

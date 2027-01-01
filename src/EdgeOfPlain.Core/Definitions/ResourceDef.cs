@@ -1,7 +1,7 @@
 using System;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Definitions;
 
@@ -12,7 +12,7 @@ public class ResourceDef(string id) : ContentDef(id)
 
 	public bool IsGlobal { get; set; }
 	public bool CanBeNegative { get; set; }
-	[TomlConverter(typeof(Fixed64Converter))]
+	[JsonConverter(typeof(Fixed64Converter))]
 	public Fixed64 StorageLimit
 	{
 		get;

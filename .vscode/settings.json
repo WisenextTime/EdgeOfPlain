@@ -1,0 +1,18 @@
+{
+	"json.schemas": [
+		{
+			"fileMatch": [
+				"res/*/Contents/**/*.json",
+				"res/*/Contents/**/*.jsonc"
+			],
+			"url": "./schemas/content.schema.json"
+		},
+		{
+			"fileMatch": [
+				"res/*/Map/**/*.json",
+				"res/*/Map/**/*.jsonc"
+			],
+			"url": "./schemas/map.schema.json"
+		}
+	]
+}

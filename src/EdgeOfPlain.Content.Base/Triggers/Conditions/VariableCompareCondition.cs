@@ -1,9 +1,12 @@
 using System;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Triggers.Conditions;
 
@@ -17,14 +20,14 @@ public enum TriggerComparison
 	LessOrEqual,
 }
 
-public sealed class TriggerComparisonConverter(LocalizationStore? localization = null) : TomlConverter<TriggerComparison>
+public sealed class TriggerComparisonConverter(LocalizationStore? localization = null) : JsonConverter<TriggerComparison>, IJsonSchemaProvider
 {
 	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
 
-	public override TriggerComparison Read(TomlReader reader)
+	public override TriggerComparison Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
-		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(
+		if (reader.TokenType != JsonTokenType.String)
+			throw new JsonException(
 				BaseAssets.GetFallbackMessage(_localization.Language, "error-trigger-comparison-not-string"));
 
 		return reader.GetString() switch
@@ -35,15 +38,15 @@ public sealed class TriggerComparisonConverter(LocalizationStore? localization =
 			">=" => TriggerComparison.GreaterOrEqual,
 			"<" => TriggerComparison.Less,
 			"<=" => TriggerComparison.LessOrEqual,
-			var value => throw reader.CreateException(
+			var value => throw new JsonException(
 				BaseAssets.GetFallbackMessage(
 					_localization.Language,
 					"error-trigger-comparison-unknown",
-					("value", value))),
+					("value", value ?? string.Empty))),
 		};
 	}
 
-	public override void Write(TomlWriter writer, TriggerComparison value)
+	public override void Write(Utf8JsonWriter writer, TriggerComparison value, JsonSerializerOptions options)
 	{
 		writer.WriteStringValue(value switch
 		{
@@ -56,18 +59,24 @@ public sealed class TriggerComparisonConverter(LocalizationStore? localization =
 			_ => throw new InvalidOperationException($"Unknown trigger comparison operator '{value}'."),
 		});
 	}
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = "string",
+		["enum"] = new JsonArray("==", "!=", ">", ">=", "<", "<="),
+	};
 }
 
 [ContentTypeName("variableCompare")]
 public sealed class VariableCompareConditionDef : TriggerConditionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Variable)]
 	public string Variable { get; set; } = string.Empty;
 
 	public TriggerComparison Operator { get; set; } = TriggerComparison.Equal;
 
-	[TomlRequired]
+	[JsonRequired]
 	public TriggerValue Value { get; set; }
 }
 

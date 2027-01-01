@@ -31,7 +31,7 @@ public sealed class ModResourceDirectory
 
 public sealed class ModResourcePipeline
 {
-	public const string TomlContentDirectory = "Contents";
+	public const string ContentDirectory = "Contents";
 
 	private readonly FileMountTable _files;
 	private readonly AssetReader _assets;
@@ -46,7 +46,7 @@ public sealed class ModResourcePipeline
 		_files = files ?? throw new ArgumentNullException(nameof(files));
 		_assets = assets ?? throw new ArgumentNullException(nameof(assets));
 		_content = content ?? throw new ArgumentNullException(nameof(content));
-		_loaders[TomlContentDirectory] = LoadTomlContent;
+		_loaders[ContentDirectory] = LoadContent;
 	}
 
 	public bool TryRegister(string directory, Action<ModResourceDirectory> loader)
@@ -137,10 +137,15 @@ public sealed class ModResourcePipeline
 				[.. group.OrderBy(file => file.FullName, StringComparer.Ordinal)]));
 	}
 
-	private void LoadTomlContent(ModResourceDirectory directory)
+	private void LoadContent(ModResourceDirectory directory)
 	{
 		foreach (var file in directory.Files)
 		{
+			var ext = file.GetExtensionWithDot();
+			if (!string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase) &&
+			    !string.Equals(ext, ".jsonc", StringComparison.OrdinalIgnoreCase))
+				continue;
+
 			try
 			{
 				var content = ContentSerializer.Deserialize<ContentDef>(_assets.Load<string>(file), _content.Schema) ??

@@ -38,10 +38,12 @@ public sealed class ModPackageEndToEndTests
 					id = "dep"
 					version = "1.0.0"
 					"""),
-				["Asset/Contents/item.toml"] = Utf8("""
-					type = "testZipDef"
-					id = "app_item"
-					label = "from-app"
+				["Asset/Contents/item.json"] = Utf8("""
+					{
+						"type": "testZipDef",
+						"id": "app_item",
+						"label": "from-app"
+					}
 					"""),
 				["Asset/Bundlers/en.ftl"] = Utf8("app-greeting = Hello from app"),
 			});
@@ -53,10 +55,12 @@ public sealed class ModPackageEndToEndTests
 					version = "1.0.0"
 					"""),
 				["DepMod.dll"] = File.ReadAllBytes(depDll),
-				["Asset/Contents/item.toml"] = Utf8("""
-					type = "testZipDef"
-					id = "dep_item"
-					label = "from-dep"
+				["Asset/Contents/item.json"] = Utf8("""
+					{
+						"type": "testZipDef",
+						"id": "dep_item",
+						"label": "from-dep"
+					}
 					"""),
 				["Asset/Bundlers/en.ftl"] = Utf8("dep-greeting = Hello from dep"),
 			});
@@ -141,7 +145,7 @@ public sealed class ModPackageEndToEndTests
 	}
 
 	[Fact]
-	public void BadTomlFailsInStrictModeAndReportsIssueInLenientMode()
+	public void BadJsonFailsInStrictModeAndReportsIssueInLenientMode()
 	{
 		var root = CreateTempRoot();
 		try
@@ -157,7 +161,7 @@ public sealed class ModPackageEndToEndTests
 					id = "broken"
 					version = "1.0.0"
 					"""),
-				["Asset/Contents/bad.toml"] = Utf8("this is not valid toml = = = ["),
+				["Asset/Contents/bad.json"] = Utf8("{ this is not valid json"),
 			});
 
 			var error = Assert.Throws<ModLoadException>(() => EngineHost.Load(new EngineHostOptions

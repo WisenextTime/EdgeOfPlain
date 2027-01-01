@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Framework.Graphics;
@@ -298,4 +302,24 @@ public class ColorFSerializer : TomlConverter<ColorF>
 	{
 		writer.WriteStringValue(value.ToString());
 	}
+}
+
+public sealed class ColorFJsonConverter : JsonConverter<ColorF>, IJsonSchemaProvider
+{
+	public override ColorF Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+	{
+		if (reader.TokenType != JsonTokenType.String)
+			throw new JsonException($"Expected a color string, got {reader.TokenType}.");
+
+		var text = reader.GetString() ?? throw new JsonException("Color string cannot be null.");
+		return ColorF.FromRgbString(text);
+	}
+
+	public override void Write(Utf8JsonWriter writer, ColorF value, JsonSerializerOptions options)
+		=> writer.WriteStringValue(value.ToString());
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = "string",
+	};
 }

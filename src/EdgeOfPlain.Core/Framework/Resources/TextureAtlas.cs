@@ -16,7 +16,7 @@ public sealed class TextureAtlas
 	public List<SpriteData> Sprites { get; set; } = [];
 
 	public static TextureAtlas Parse(string toml, TomlSerializerOptions? options = null)
-		=> TomlSerializer.Deserialize<TextureAtlas>(toml, options ?? SchemaRegistry.DefaultOptions)
+		=> TomlSerializer.Deserialize<TextureAtlas>(toml, options ?? TomlDefaults.Options)
 		   ?? throw new InvalidDataException("the atlas does not describe any sprite");
 
 	public struct SpriteData

@@ -1,6 +1,6 @@
-using Tomlyn.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 
 namespace EdgeOfPlain.Core.Definitions;
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class TraitDef;

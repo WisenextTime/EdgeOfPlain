@@ -24,3 +24,13 @@ error-trigger-player-spawn-region-not-point = { $trigger } playerSpawnPoint regi
 #factions
 base-faction-nns-name = Northern Nine-Star League
 faction-north-nine-star-motto = Shattered Stars Reunited · Steppe Command
+
+#sandbox
+sandbox-title = War Sandbox
+sandbox-place-unit = Place Unit
+sandbox-placing = Placing (RMB cancel)
+sandbox-delete-selected = Delete Selected
+sandbox-fog-toggle = Fog of War
+sandbox-owner-ally = Ally
+sandbox-owner-enemy = Enemy
+sandbox-owner-neutral = Neutral

@@ -1,0 +1,130 @@
+{
+	"mapVersion": "1.0.0",
+	"tiles": "7dwxDoQgEEBRWo7BpTmvxspSYwYceHnZGv27S5Rieimln58KAAAAAAAAAAAAAFyaBi9aqfW8lFpvSs2S98pz1Gob0ymillJNKa200korrbTSSiuttNJKK6200korrbTSSiuttNJKK620+rhi/L3lbTXmNzvq2ke3qsH/lbVa1eB9RSut/rwnrtcqbgWttNLK3q7VvGfR+zrZ352zvplrleFMJt9pj/MrrbTSSiuttNJKK6200korrbTSSiuttNJKK6200korrXaZ6aSVWWGxU+i0ytHNlMen34kOJrECAAAAAAAAAAAAAMx3AA==",
+	"width": 150,
+	"height": 150,
+	"tilesets": [
+		{
+			"tileSet": "terrain",
+			"firstGid": 1
+		}
+	],
+	"regions": [
+		{
+			"id": "player0",
+			"shape": {
+				"type": "point",
+				"position": [368, 2399]
+			}
+		},
+		{
+			"id": "player1",
+			"shape": {
+				"type": "point",
+				"position": [4324, 2398]
+			}
+		},
+		{
+			"id": "player2",
+			"shape": {
+				"type": "point",
+				"position": [400, 507]
+			}
+		},
+		{
+			"id": "player3",
+			"shape": {
+				"type": "point",
+				"position": [4364, 591]
+			}
+		},
+		{
+			"id": "player4",
+			"shape": {
+				"type": "point",
+				"position": [440, 4204]
+			}
+		},
+		{
+			"id": "player5",
+			"shape": {
+				"type": "point",
+				"position": [4341, 4229]
+			}
+		}
+	],
+	"triggers": [
+		{
+			"id": "player0",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player0", "owner": 0, "rotation": [1, 0] }
+			]
+		},
+		{
+			"id": "player1",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player1", "owner": 1, "rotation": [-1, 0] }
+			]
+		},
+		{
+			"id": "player2",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player2", "owner": 2, "rotation": [1, 0] }
+			]
+		},
+		{
+			"id": "player3",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player3", "owner": 3, "rotation": [-1, 0] }
+			]
+		},
+		{
+			"id": "player4",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player4", "owner": 4, "rotation": [1, 0] }
+			]
+		},
+		{
+			"id": "player5",
+			"enabled": true,
+			"mode": "once",
+			"events": [
+				{ "type": "mapStart" }
+			],
+			"conditions": [],
+			"actions": [
+				{ "type": "playerSpawnPoint", "at": "player5", "owner": 5, "rotation": [-1, 0] }
+			]
+		}
+	]
+}

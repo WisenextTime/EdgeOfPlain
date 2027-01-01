@@ -1,14 +1,14 @@
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Triggers.Actions;
 
 [ContentTypeName("callTrigger")]
 public sealed class CallTriggerActionDef : TriggerActionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Trigger)]
 	public string Trigger { get; set; } = string.Empty;
 }

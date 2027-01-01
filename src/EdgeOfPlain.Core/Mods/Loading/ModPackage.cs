@@ -22,7 +22,7 @@ public sealed class ModPackage : IDisposable
 	private static readonly UPath _assetPath = new("/" + AssetDirectoryName);
 	private static readonly UPath _overriderPath = new("/" + OverriderDirectoryName);
 	private static readonly UPath _clientPath = new("/" + ClientDirectoryName);
-	private static readonly UPath _contentPath = new("/" + ModResourcePipeline.TomlContentDirectory);
+	private static readonly UPath _contentPath = new("/" + ModResourcePipeline.ContentDirectory);
 
 	private static readonly string[] _checksumExemptDirectories =
 		["Bundlers", "Textures", "Shaders", "Themes", "UI"];
@@ -75,7 +75,7 @@ public sealed class ModPackage : IDisposable
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(zipPath);
 		var loc = localization ?? LocalizationStore.DefaultFallback;
-		var tomlOptions = schema?.Options ?? SchemaRegistry.DefaultOptions;
+		var tomlOptions = TomlDefaults.Options;
 
 		var zip = new ZipFileSystem(zipPath, isCaseSensitive: false);
 		try

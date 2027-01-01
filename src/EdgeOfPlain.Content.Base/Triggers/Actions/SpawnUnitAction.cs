@@ -1,25 +1,25 @@
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Triggers.Actions;
 
 [ContentTypeName("spawnUnit")]
 public sealed class SpawnUnitActionDef : TriggerActionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Entity)]
 	public string Entity { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.PointRegion)]
 	public string At { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	public int Owner { get; set; }
 
 	public Fixed64 Rotation { get; set; }

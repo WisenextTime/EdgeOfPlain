@@ -1,14 +1,14 @@
 using System;
+using System.Text.Json;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
-using Tomlyn;
 using Xunit;
 
 namespace EdgeOfPlain.Tests;
 
 public sealed class MapTests
 {
-	private static TomlSerializerOptions Options => SchemaRegistry.DefaultOptions;
+	private static JsonSerializerOptions Options => SchemaRegistry.DefaultOptions;
 
 	[Fact]
 	public void SizeFollowsTileGrid()
@@ -30,8 +30,8 @@ public sealed class MapTests
 			map.Tiles[x, y] = (ushort)(x * 10 + y + 1);
 		}
 
-		var toml = TomlSerializer.Serialize(map, Options);
-		var restored = TomlSerializer.Deserialize<Map>(toml, Options);
+		var json = JsonSerializer.Serialize(map, Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, Options);
 		Assert.Equal(map.Width, restored.Width);
 		Assert.Equal(map.Height, restored.Height);
 
@@ -48,8 +48,8 @@ public sealed class MapTests
 		var map = new Map(2, 2);
 		map.Tilesets.Add(new TileSetData { TileSet = "testTile", FirstGid = 7 });
 
-		var toml = TomlSerializer.Serialize(map, Options);
-		var restored = TomlSerializer.Deserialize<Map>(toml, Options);
+		var json = JsonSerializer.Serialize(map, Options);
+		var restored = JsonSerializer.Deserialize<Map>(json, Options);
 		var tileset = Assert.Single(restored.Tilesets);
 		Assert.Equal("testTile", tileset.TileSet);
 		Assert.Equal(7, tileset.FirstGid);
@@ -59,11 +59,12 @@ public sealed class MapTests
 	public void ConverterRejectsTruncatedPayload()
 	{
 		var map = new Map(2, 2);
-		var toml = TomlSerializer.Serialize(map, Options);
+		var json = JsonSerializer.Serialize(map, Options);
 
-		var tampered = toml.Replace("tiles = ", "tiles = \"AAAA\"").Split('\n');
-		var broken = string.Join('\n', tampered);
+		var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+		node["tiles"] = "AAAA";
+		var broken = node.ToJsonString();
 
-		Assert.ThrowsAny<Exception>(() => TomlSerializer.Deserialize<Map>(broken, Options));
+		Assert.ThrowsAny<Exception>(() => JsonSerializer.Deserialize<Map>(broken, Options));
 	}
 }

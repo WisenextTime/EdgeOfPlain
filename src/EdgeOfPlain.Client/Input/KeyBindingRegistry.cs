@@ -310,7 +310,7 @@ public sealed class KeyBindingRegistry
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(toml);
 
-		var document = TomlSerializer.Deserialize<KeyBindingDocument>(toml, SchemaRegistry.DefaultOptions);
+		var document = TomlSerializer.Deserialize<KeyBindingDocument>(toml, TomlDefaults.Options);
 		if (clearExisting) ResetAllToDefaults();
 		if (document?.Bindings is null) return;
 
@@ -360,7 +360,7 @@ public sealed class KeyBindingRegistry
 				bindings[group.Key] = group.Select(FormatBindingSpec).ToArray();
 		}
 
-		return TomlSerializer.Serialize(new KeyBindingDocument { Bindings = bindings }, SchemaRegistry.DefaultOptions);
+		return TomlSerializer.Serialize(new KeyBindingDocument { Bindings = bindings }, TomlDefaults.Options);
 	}
 
 	public void Clear(bool includeDefaults = true)

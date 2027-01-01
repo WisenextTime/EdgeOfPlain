@@ -227,10 +227,12 @@ public sealed class ModPipelineTests
 		Directory.CreateDirectory(Path.Combine(baseDirectory, "Contents"));
 		Directory.CreateDirectory(Path.Combine(libDirectory, "Contents"));
 		Directory.CreateDirectory(Path.Combine(appDirectory, "Contents"));
-		File.WriteAllText(Path.Combine(baseDirectory, "Contents", "base.toml"), """
-		                                                                        type = "terrain"
-		                                                                        id = "basedirt"
-		                                                                        moveCost = 2
+		File.WriteAllText(Path.Combine(baseDirectory, "Contents", "base.json"), """
+		                                                                        {
+		                                                                        	"type": "terrain",
+		                                                                        	"id": "basedirt",
+		                                                                        	"moveCost": 2
+		                                                                        }
 		                                                                        """);
 		Directory.CreateDirectory(Path.Combine(baseDirectory, "Probe", "Tiles"));
 		File.WriteAllText(Path.Combine(baseDirectory, "Probe", "Tiles", "a.txt"), "a");

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Tomlyn.Serialization;
+using System.Text.Json.Serialization;
 using Zio;
 
 namespace EdgeOfPlain.Core.Definitions;
@@ -7,10 +7,10 @@ namespace EdgeOfPlain.Core.Definitions;
 [ContentTypeName("tileRenderer")]
 public class TileRendererDef(string id) : ContentDef(id)
 {
-	[TomlRequired]
+	[JsonRequired]
 	public string ShaderPath { get; set; } = "";
 
-	[TomlIgnore]
+	[JsonIgnore]
 	public UPath ShaderKey => ResolveResourcePath(ShaderPath);
 
 	public bool UseZoom { get; set; }
@@ -29,7 +29,7 @@ public struct ShaderUniform
 		Sampler2D,
 	}
 
-	[TomlRequired] public UniformType Type;
+	[JsonRequired] public UniformType Type;
 	public float[]? Value;
 	public string? Texture;
 }

@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Localization;
-using Tomlyn.Serialization;
+using EdgeOfPlain.Core.Framework.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Maps;
 
 public sealed class TriggerDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public string Id { get; set; } = string.Empty;
 
 	public bool Enabled { get; set; } = true;
@@ -26,7 +29,7 @@ public enum TriggerMode
 	Once,
 }
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class TriggerEventDef;
 
 [ContentTypeName("mapStart")]
@@ -38,14 +41,14 @@ public sealed class NeverEventDef : TriggerEventDef;
 [ContentTypeName("everyTick")]
 public sealed class EveryTickEventDef : TriggerEventDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public int Tick { get; set; }
 }
 
 [ContentTypeName("enter")]
 public sealed class EnterEventDef : TriggerEventDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Region)]
 	public string Region { get; set; } = string.Empty;
 }
@@ -53,36 +56,36 @@ public sealed class EnterEventDef : TriggerEventDef
 [ContentTypeName("exit")]
 public sealed class ExitEventDef : TriggerEventDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.Region)]
 	public string Region { get; set; } = string.Empty;
 }
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class TriggerConditionDef;
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class TriggerActionDef;
 
-public sealed class TriggerModeConverter(LocalizationStore? localization = null) : TomlConverter<TriggerMode>
+public sealed class TriggerModeConverter(LocalizationStore? localization = null) : JsonConverter<TriggerMode>, IJsonSchemaProvider
 {
 	private readonly LocalizationStore _localization = localization ?? LocalizationStore.DefaultFallback;
 
-	public override TriggerMode Read(TomlReader reader)
+	public override TriggerMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
-		if (reader.TokenType != TomlTokenType.String)
-			throw reader.CreateException(_localization.GetMessage("error-trigger-mode-not-string"));
+		if (reader.TokenType != JsonTokenType.String)
+			throw new JsonException(_localization.GetMessage("error-trigger-mode-not-string"));
 
 		return reader.GetString() switch
 		{
 			"repeatable" => TriggerMode.Repeatable,
 			"once" => TriggerMode.Once,
-			var value => throw reader.CreateException(
-				_localization.GetMessage("error-trigger-mode-unknown", ("value", value))),
+			var value => throw new JsonException(
+				_localization.GetMessage("error-trigger-mode-unknown", ("value", value ?? string.Empty))),
 		};
 	}
 
-	public override void Write(TomlWriter writer, TriggerMode value)
+	public override void Write(Utf8JsonWriter writer, TriggerMode value, JsonSerializerOptions options)
 	{
 		writer.WriteStringValue(value switch
 		{
@@ -91,4 +94,10 @@ public sealed class TriggerModeConverter(LocalizationStore? localization = null)
 			_ => throw new InvalidOperationException($"Unknown trigger mode '{value}'."),
 		});
 	}
+
+	public JsonObject CreateSchema(Type targetType) => new()
+	{
+		["type"] = "string",
+		["enum"] = new JsonArray("repeatable", "once"),
+	};
 }

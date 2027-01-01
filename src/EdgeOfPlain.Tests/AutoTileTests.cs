@@ -6,7 +6,7 @@ using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods.Loading;
-using Tomlyn;
+using System.Text.Json;
 using Xunit;
 using Zio;
 
@@ -170,8 +170,8 @@ public sealed class AutoTileTests
 		Assert.Equal(18, terrain.PaletteTiles.Length);
 		Assert.Equal(13, terrain.Transitions.Count);
 
-		var mapToml = BaseAssets.Content.ReadAllText(new UPath("/Map/terrainShowcase.toml"));
-		var map = TomlSerializer.Deserialize<Map>(mapToml, content.Schema.Options);
+		var mapJson = BaseAssets.Content.ReadAllText(new UPath("/Map/terrainShowcase.json"));
+		var map = JsonSerializer.Deserialize<Map>(mapJson, content.Schema.Options);
 		var gameMap = GameMap.Build(map, content);
 
 		Assert.Equal(64, gameMap.Width);

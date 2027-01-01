@@ -50,7 +50,7 @@ public sealed class TerrainDefMoveCostTests
 	}
 
 	[Fact]
-	public void MoveCostsRoundTripsThroughToml()
+	public void MoveCostsRoundTripsThroughJson()
 	{
 		var schema = new SchemaRegistry().RegisterDefaultConverters();
 		RegistryProbes.Ensure(schema, typeof(TerrainDef));
@@ -64,8 +64,8 @@ public sealed class TerrainDefMoveCostTests
 			MoveCosts = new Dictionary<string, int> { ["Air"] = 2 },
 		};
 
-		var toml = ContentSerializer.Serialize(terrain, schema);
-		var restored = Assert.IsType<TerrainDef>(ContentSerializer.Deserialize<ContentDef>(toml, schema));
+		var json = ContentSerializer.Serialize(terrain, schema);
+		var restored = Assert.IsType<TerrainDef>(ContentSerializer.Deserialize<ContentDef>(json, schema));
 
 		Assert.Equal(2, restored.GetMoveCost(PassageMask.Air));
 		Assert.Equal(1, restored.GetMoveCost(PassageMask.Ground));

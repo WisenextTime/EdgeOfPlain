@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
@@ -5,18 +6,17 @@ using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Triggers;
 using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Triggers.Actions;
 
 [ContentTypeName("playerSpawnPoint")]
 public sealed class PlayerSpawnPointActionDef : TriggerActionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	[MapReference(MapReferenceKind.PointRegion)]
 	public string At { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	public int Owner { get; set; }
 
 	public Vector2d Rotation { get; set; } = new(Fixed64.One, Fixed64.Zero);

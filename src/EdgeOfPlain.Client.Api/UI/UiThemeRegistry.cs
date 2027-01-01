@@ -127,7 +127,7 @@ public sealed class UiThemeRegistry
 		ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
 		var text = assets.ReadAllText(new UPath(basePath + name + ".toml"));
-		var theme = TomlSerializer.Deserialize<UiTheme>(text, SchemaRegistry.DefaultOptions);
+		var theme = TomlSerializer.Deserialize<UiTheme>(text, TomlDefaults.Options);
 		if (theme is not null)
 		{
 			Add(name, theme);

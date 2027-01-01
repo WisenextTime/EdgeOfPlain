@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Definitions.Animations;
 
 public class AnimationClipDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public List<int> Frames { get; set; } = [];
 
 	public Fixed64 FrameDuration

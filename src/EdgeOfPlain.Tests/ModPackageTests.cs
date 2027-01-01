@@ -104,7 +104,7 @@ public sealed class ModPackageTests
 		using var directory = new TempDirectory();
 		var zip = ZipFactory.Create(directory, "a.zip",
 			("mod.toml", ZipFactory.Manifest),
-			("Asset/Contents/terrain.toml", "type = \"sand\""));
+			("Asset/Contents/terrain.json", """{ "type": "sand" }"""));
 
 		using var package = ModPackage.Open(zip);
 
@@ -120,7 +120,7 @@ public sealed class ModPackageTests
 		using var directory = new TempDirectory();
 		var zip = ZipFactory.Create(directory, "a.zip",
 			("mod.toml", ZipFactory.Manifest),
-			("Contents/terrain.toml", "type = \"sand\""));
+			("Contents/terrain.json", """{ "type": "sand" }"""));
 
 		using var package = ModPackage.Open(zip);
 
@@ -134,7 +134,7 @@ public sealed class ModPackageTests
 		using var directory = new TempDirectory();
 		var zip = ZipFactory.Create(directory, "a.zip",
 			("mod.toml", ZipFactory.Manifest),
-			("Overrider/base/Contents/terrain.toml", "type = \"sand\""));
+			("Overrider/base/Contents/terrain.json", """{ "type": "sand" }"""));
 
 		using var package = ModPackage.Open(zip);
 

@@ -85,26 +85,28 @@ public sealed class FactionTests
 	}
 
 	[Fact]
-	public void FactionDefDeserializesFromTomlAndResolvesKeysAndPaths()
+	public void FactionDefDeserializesFromJsonAndResolvesKeysAndPaths()
 	{
 		var content = GameContent.CreateDefault();
 		content.Schema.RegisterType<FactionDef>();
 		content.Schema.Refresh();
 
-		const string toml = """
-			type = "faction"
-			id = "nomad"
-			flag = "Textures/Ui/nomad#crest"
-			baseUnit = "hq"
-			lowTierUnit = "base:entity/scout"
-
-			[ui]
-			theme = "nomad"
-			hud = "nomadHud"
-			hudXml = "UI/nomadHud.ui.xml"
+		const string json = """
+			{
+				"type": "faction",
+				"id": "nomad",
+				"flag": "Textures/Ui/nomad#crest",
+				"baseUnit": "hq",
+				"lowTierUnit": "base:entity/scout",
+				"ui": {
+					"theme": "nomad",
+					"hud": "nomadHud",
+					"hudXml": "UI/nomadHud.ui.xml"
+				}
+			}
 			""";
 
-		var faction = ContentSerializer.Deserialize<FactionDef>(toml, content.Schema);
+		var faction = ContentSerializer.Deserialize<FactionDef>(json, content.Schema);
 		Assert.NotNull(faction);
 		var mod = new ContentStubMod("myMod", ctx => ctx.AddContent(faction));
 		using (var ctx = new ModContext(mod, content)) mod.InitMod(ctx);
@@ -197,7 +199,7 @@ public sealed class FactionTests
 		Assert.Equal(new UPath("/assets/base/Textures/Ui/northNineStar#nineStarCrest"), faction.ResolveFlagPath());
 		Assert.Equal("base:northNineStar", faction.ResolveThemeKey());
 		Assert.Null(faction.ResolveHudKey());
-		Assert.Null(faction.ResolveBaseUnit(session.Content.Store));
+		Assert.Equal("base:entity/nns-mobileBase", faction.ResolveBaseUnit(session.Content.Store)?.FullId);
 		Assert.Null(faction.ResolveBuilderUnit(session.Content.Store));
 		Assert.Equal("base:entity/nns-baseInfantry", faction.ResolveLowTierUnit(session.Content.Store)?.FullId);
 		Assert.Null(faction.ResolveHighTierUnit(session.Content.Store));

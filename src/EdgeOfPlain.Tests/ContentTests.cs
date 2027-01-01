@@ -164,7 +164,7 @@ public sealed class ContentSerializerTests
 	private readonly SchemaRegistry _schema = new SchemaRegistry().RegisterDefaultConverters();
 
 	[Fact]
-	public void TerrainRoundTripsThroughToml()
+	public void TerrainRoundTripsThroughJson()
 	{
 		RegistryProbes.Ensure(_schema, typeof(TerrainDef));
 		_schema.Refresh();
@@ -175,8 +175,8 @@ public sealed class ContentSerializerTests
 			MoveCost = 3,
 		};
 
-		var toml = ContentSerializer.Serialize(original, _schema);
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
+		var json = ContentSerializer.Serialize(original, _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>(json, _schema);
 
 		var terrain = Assert.IsType<TerrainDef>(restored);
 		Assert.Equal("mud", terrain.Id);
@@ -185,21 +185,23 @@ public sealed class ContentSerializerTests
 	}
 
 	[Fact]
-	public void TilesetTomlCanBeDeserialized()
+	public void TilesetJsonCanBeDeserialized()
 	{
 		RegistryProbes.Ensure(_schema, typeof(TilesetDef));
 		_schema.Refresh();
 
-		var toml = """
-		           type = "tileset"
-		           id = "tiles"
-		           texture = "/assets/test/Tiles#main"
-		           width = 8
-		           height = 4
-		           tileWidth = 16
+		var json = """
+		           {
+		           	"type": "tileset",
+		           	"id": "tiles",
+		           	"texture": "/assets/test/Tiles#main",
+		           	"width": 8,
+		           	"height": 4,
+		           	"tileWidth": 16
+		           }
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>(json, _schema);
 
 		var tileset = Assert.IsType<TilesetDef>(restored);
 		Assert.Equal(8, tileset.Width);
@@ -213,33 +215,37 @@ public sealed class ContentSerializerTests
 		_schema.Refresh();
 		RegistryProbes.Ensure(_schema, typeof(LateProbeDef));
 
-		var restored = ContentSerializer.Deserialize<ContentDef>("type = \"late\"\nid = \"x\"\nvalue = 7\n", _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>("""{ "type": "late", "id": "x", "value": 7 }""", _schema);
 
 		Assert.Equal(7, Assert.IsType<LateProbeDef>(restored).Value);
 	}
 
 	[Fact]
-	public void EntityDefRoundTripsThroughTomlWithTraits()
+	public void EntityDefRoundTripsThroughJsonWithTraits()
 	{
 		RegistryProbes.Ensure(_schema, typeof(EntityDef));
 		RegistryProbes.Ensure(_schema, typeof(MovementTrait));
 		_schema.Refresh();
 
-		var toml = """
-		           type = "entity"
-		           id = "tower"
-		           maxHealth = 200
-		           initHealth = 1.0
-		           texture = "Textures/Buildings/tower#tower"
-
-		           [[traits]]
-		           type = "movementTrait"
-		           maxVelocity = 50.0
-		           acceleration = 70.0
-		           rotationalVelocity = 5.0
+		var json = """
+		           {
+		           	"type": "entity",
+		           	"id": "tower",
+		           	"maxHealth": 200,
+		           	"initHealth": 1.0,
+		           	"texture": "Textures/Buildings/tower#tower",
+		           	"traits": [
+		           		{
+		           			"type": "movementTrait",
+		           			"maxVelocity": 50.0,
+		           			"acceleration": 70.0,
+		           			"rotationalVelocity": 5.0
+		           		}
+		           	]
+		           }
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>(json, _schema);
 
 		var entity = Assert.IsType<EntityDef>(restored);
 		Assert.Equal("tower", entity.Id);
@@ -251,33 +257,39 @@ public sealed class ContentSerializerTests
 	}
 
 	[Fact]
-	public void ResourceDefRoundTripsStorageLimitThroughToml()
+	public void ResourceDefRoundTripsStorageLimitThroughJson()
 	{
 		RegistryProbes.Ensure(_schema, typeof(ResourceDef));
 		_schema.Refresh();
 
-		var toml = """
-		           type = "resource"
-		           id = "ore"
-		           storageLimit = 5.5
+		var json = """
+		           {
+		           	"type": "resource",
+		           	"id": "ore",
+		           	"storageLimit": 5.5
+		           }
 		           """;
 
-		var restored = ContentSerializer.Deserialize<ContentDef>(toml, _schema);
+		var restored = ContentSerializer.Deserialize<ContentDef>(json, _schema);
 
 		var resource = Assert.IsType<ResourceDef>(restored);
 		Assert.Equal("ore", resource.Id);
 		Assert.Equal((Fixed64)5.5, resource.StorageLimit);
 
 		var unlimited = Assert.IsType<ResourceDef>(ContentSerializer.Deserialize<ContentDef>("""
-			type = "resource"
-			id = "wood"
-			storageLimit = -1
+			{
+				"type": "resource",
+				"id": "wood",
+				"storageLimit": -1
+			}
 			""", _schema));
 		Assert.Equal(ResourceDef.UnlimitedStorageLimit, unlimited.StorageLimit);
 
 		var omitted = Assert.IsType<ResourceDef>(ContentSerializer.Deserialize<ContentDef>("""
-			type = "resource"
-			id = "stone"
+			{
+				"type": "resource",
+				"id": "stone"
+			}
 			""", _schema));
 		Assert.Equal(ResourceDef.UnlimitedStorageLimit, omitted.StorageLimit);
 	}

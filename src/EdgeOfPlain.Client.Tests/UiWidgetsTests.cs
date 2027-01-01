@@ -293,7 +293,7 @@ public sealed class UiWidgetsTests
 	{
 		var repoRoot = FindRepoRoot();
 		var themeToml = File.ReadAllText(Path.Combine(repoRoot, "res", "client", "Themes", "default.toml"));
-		var theme = TomlSerializer.Deserialize<UiTheme>(themeToml, SchemaRegistry.DefaultOptions)!;
+		var theme = TomlSerializer.Deserialize<UiTheme>(themeToml, TomlDefaults.Options)!;
 
 		var themes = new UiThemeRegistry();
 		themes.Add("default", theme);
@@ -332,7 +332,9 @@ public sealed class UiWidgetsTests
 			.OnClick("nextMap", static () => { })
 			.OnClick("start", static () => { })
 			.OnToggle("toggleLockTeams", static _ => { })
-			.OnToggle("toggleAutoBalance", static _ => { });
+			.OnToggle("toggleAutoBalance", static _ => { })
+			.OnToggle("toggleFogOfWar", static _ => { })
+			.OnToggle("toggleSandboxMode", static _ => { });
 
 		var root = loader.LoadFromXml(xml, bindings, theme);
 		root.Resize(new Vector2(width, height));
@@ -342,6 +344,8 @@ public sealed class UiWidgetsTests
 		Assert.NotNull(root.Find<MapPreview>("mapPreview"));
 		Assert.NotNull(root.Find<Switch>("lockTeamsSwitch"));
 		Assert.NotNull(root.Find<Switch>("autoBalanceSwitch"));
+		Assert.NotNull(root.Find<Switch>("fogOfWarSwitch"));
+		Assert.NotNull(root.Find<Switch>("sandboxModeSwitch"));
 		Assert.NotNull(root.Find<TextureButton>("startButton"));
 		Assert.NotNull(root.Find<TextureButton>("addAiButton"));
 		Assert.NotNull(root.Find<TextureButton>("shuffleTeamsButton"));
@@ -351,6 +355,8 @@ public sealed class UiWidgetsTests
 
 		Assert.False(root.Find<Switch>("lockTeamsSwitch")!.IsChecked);
 		Assert.True(root.Find<Switch>("autoBalanceSwitch")!.IsChecked);
+		Assert.True(root.Find<Switch>("fogOfWarSwitch")!.IsChecked);
+		Assert.False(root.Find<Switch>("sandboxModeSwitch")!.IsChecked);
 
 		var viewport = new RectangleF(0f, 0f, width, height);
 		VerifyTree(root, viewport);

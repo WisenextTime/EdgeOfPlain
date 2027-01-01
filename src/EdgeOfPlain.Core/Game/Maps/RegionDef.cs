@@ -1,20 +1,21 @@
+using System.Text.Json.Serialization;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Localization;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Game.Maps;
 
 public sealed class RegionDef
 {
-	[TomlRequired]
+	[JsonRequired]
 	public string Id { get; set; } = string.Empty;
 
-	[TomlRequired]
+	[JsonRequired]
 	public RegionShapeDef Shape { get; set; } = new PointRegionShapeDef();
 }
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class RegionShapeDef
 {
 	public abstract bool Contains(Vector2d point);
