@@ -20,9 +20,9 @@ public interface IMapFilePicker
     /// <summary>Shows a folder picker and returns the local path, or null when cancelled.</summary>
     Task<string?> PickFolderAsync(string title, string? startDirectory = null);
 
-    /// <summary>Shows the "open tileset TOML" picker and returns the local path, or null when cancelled.</summary>
+    /// <summary>Shows the "open tileset JSON" picker and returns the local path, or null when cancelled.</summary>
     Task<string?> PickTilesetToOpenAsync(string? startDirectory = null);
 
-    /// <summary>Shows the "save tileset TOML" picker and returns the local path, or null when cancelled.</summary>
+    /// <summary>Shows the "save tileset JSON" picker and returns the local path, or null when cancelled.</summary>
     Task<string?> PickTilesetToSaveAsync(string suggestedName, string? startDirectory = null);
 }

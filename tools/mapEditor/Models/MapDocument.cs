@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Maps;
-using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Models;
 
@@ -160,10 +160,10 @@ public sealed class MapDocument
     public Version MapVersion { get; set; }
 
     /// <summary>
-    /// The TOML table this map was loaded from. Saving updates the fields the editor understands
+    /// The JSON object this map was loaded from. Saving updates the fields the editor understands
     /// and keeps unknown fields, including fields inside the trigger layer, from the original file.
     /// </summary>
-    public TomlTable? SourceDocument { get; internal set; }
+    public JsonObject? SourceDocument { get; internal set; }
 
     internal MapSourceInfo? SourceInfo { get; set; }
 

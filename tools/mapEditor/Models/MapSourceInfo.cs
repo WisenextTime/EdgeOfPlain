@@ -1,25 +1,25 @@
 using System.Collections.Generic;
+using System.Text.Json.Nodes;
 using EdgeOfPlain.Core.Game.Maps;
-using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Models;
 
 internal sealed class MapSourceEntry
 {
-    public MapSourceEntry(TomlTable raw, object? known)
+    public MapSourceEntry(JsonObject raw, object? known)
     {
         Raw = raw;
         Known = known;
     }
 
-    public TomlTable Raw { get; }
+    public JsonObject Raw { get; }
 
     public object? Known { get; }
 }
 
-internal sealed class TriggerSourceInfo(TomlTable raw)
+internal sealed class TriggerSourceInfo(JsonObject raw)
 {
-    public TomlTable Raw { get; } = raw;
+    public JsonObject Raw { get; } = raw;
 
     public List<MapSourceEntry> Events { get; } = [];
 

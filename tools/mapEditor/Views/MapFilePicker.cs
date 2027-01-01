@@ -11,8 +11,8 @@ public sealed class MapFilePicker(TopLevel topLevel) : IMapFilePicker
 {
     private static FilePickerFileType CreateMapFileType() => new(LocalizationService.Get("Dialog.MapFileType"))
     {
-        Patterns = ["*.toml"],
-        MimeTypes = ["application/toml", "text/plain"],
+        Patterns = ["*.json", "*.jsonc"],
+        MimeTypes = ["application/json", "text/plain"],
     };
 
     private static FilePickerFileType CreatePngFileType() => new(LocalizationService.Get("Dialog.PngFileType"))
@@ -23,8 +23,8 @@ public sealed class MapFilePicker(TopLevel topLevel) : IMapFilePicker
 
     private static FilePickerFileType CreateTilesetFileType() => new(LocalizationService.Get("Dialog.TilesetFileType"))
     {
-        Patterns = ["*.toml"],
-        MimeTypes = ["application/toml", "text/plain"],
+        Patterns = ["*.json", "*.jsonc"],
+        MimeTypes = ["application/json", "text/plain"],
     };
 
     public async Task<string?> PickMapToOpenAsync()
@@ -35,7 +35,7 @@ public sealed class MapFilePicker(TopLevel topLevel) : IMapFilePicker
         }
 
         var startDirectory = MapFileService.FindContentRoot(
-            Path.Combine(MapFileService.LocateRepositoryContentRoot() ?? ".", "Map", "placeholder.toml"));
+            Path.Combine(MapFileService.LocateRepositoryContentRoot() ?? ".", "Map", "placeholder.json"));
 
         IReadOnlyList<IStorageFile> files = await topLevel.StorageProvider.OpenFilePickerAsync(
             new FilePickerOpenOptions
@@ -60,10 +60,10 @@ public sealed class MapFilePicker(TopLevel topLevel) : IMapFilePicker
             new FilePickerSaveOptions
             {
                 Title = LocalizationService.Get("Dialog.SaveTitle"),
-                SuggestedFileName = suggestedName.EndsWith(".toml", System.StringComparison.OrdinalIgnoreCase)
+                SuggestedFileName = suggestedName.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase)
                     ? suggestedName
-                    : $"{suggestedName}.toml",
-                DefaultExtension = "toml",
+                    : $"{suggestedName}.json",
+                DefaultExtension = "json",
                 FileTypeChoices = [CreateMapFileType()],
                 ShowOverwritePrompt = true,
             });
@@ -142,10 +142,10 @@ public sealed class MapFilePicker(TopLevel topLevel) : IMapFilePicker
             new FilePickerSaveOptions
             {
                 Title = LocalizationService.Get("Tileset.SaveTitle"),
-                SuggestedFileName = suggestedName.EndsWith(".toml", System.StringComparison.OrdinalIgnoreCase)
+                SuggestedFileName = suggestedName.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase)
                     ? suggestedName
-                    : $"{suggestedName}.toml",
-                DefaultExtension = "toml",
+                    : $"{suggestedName}.json",
+                DefaultExtension = "json",
                 FileTypeChoices = [CreateTilesetFileType()],
                 SuggestedStartLocation = await TryGetFolderAsync(startDirectory),
                 ShowOverwritePrompt = true,

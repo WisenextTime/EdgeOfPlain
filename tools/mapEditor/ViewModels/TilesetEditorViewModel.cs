@@ -50,7 +50,7 @@ public sealed partial class TilesetEditorTileItem : ObservableObject
     private void Select() => _owner.SelectTile(LocalId);
 }
 
-/// <summary>ViewModel for authoring, previewing, and saving <see cref="TilesetDef"/> TOML files.</summary>
+/// <summary>ViewModel for authoring, previewing, and saving <see cref="TilesetDef"/> JSON files.</summary>
 public sealed partial class TilesetEditorViewModel : ObservableObject, IDisposable
 {
     private readonly Func<EditorSession> _sessionProvider;
@@ -316,7 +316,7 @@ public sealed partial class TilesetEditorViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private async Task SaveAsAsync()
     {
-        var suggested = string.IsNullOrWhiteSpace(TilesetId) ? "tileset.toml" : $"{TilesetId}.toml";
+        var suggested = string.IsNullOrWhiteSpace(TilesetId) ? "tileset.json" : $"{TilesetId}.json";
         var path = await _picker.PickTilesetToSaveAsync(suggested, DefaultTilesetsDirectory);
         if (path is null)
         {

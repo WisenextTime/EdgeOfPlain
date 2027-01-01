@@ -63,7 +63,7 @@
 	<sys:String x:Key="Start.ColumnName">NAME</sys:String>
 	<sys:String x:Key="Start.ColumnPath">PATH</sys:String>
 	<sys:String x:Key="Start.Empty">No recent maps yet.</sys:String>
-	<sys:String x:Key="Start.EmptyHint">A map is a plain .toml file — open one and it shows up here.</sys:String>
+	<sys:String x:Key="Start.EmptyHint">A map is a plain .json file — open one and it shows up here.</sys:String>
 
 	<!-- Editor chrome -->
 	<sys:String x:Key="Editor.Paint">Paint</sys:String>
@@ -133,7 +133,7 @@
 	<sys:String x:Key="Dialog.ExportTitle">Export preview</sys:String>
 	<sys:String x:Key="Dialog.MapFileType">Edge of Plain map</sys:String>
 	<sys:String x:Key="Dialog.PngFileType">PNG image</sys:String>
-	<sys:String x:Key="Dialog.TilesetFileType">Tileset TOML</sys:String>
+	<sys:String x:Key="Dialog.TilesetFileType">Tileset JSON</sys:String>
 	<sys:String x:Key="Dialog.NewMapTitle">New map</sys:String>
 	<sys:String x:Key="Dialog.ResizeTitle">Resize map</sys:String>
 	<sys:String x:Key="Dialog.Width">Width</sys:String>

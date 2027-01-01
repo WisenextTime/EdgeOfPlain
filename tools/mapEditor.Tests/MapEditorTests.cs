@@ -117,11 +117,11 @@ public sealed class MapEditorTests : IDisposable
     {
         var root = MapFileService.LocateRepositoryContentRoot();
         Assert.NotNull(root);
-        var path = Path.Combine(root, "Map", "testMap.toml");
+        var path = Path.Combine(root, "Map", "testMap.json");
         Assert.True(File.Exists(path));
 
         var document = MapFileService.Load(_session, path, loadTextures: false);
-        var tempPath = Path.Combine(Path.GetTempPath(), $"eop-roundtrip-{Guid.NewGuid():N}.toml");
+        var tempPath = Path.Combine(Path.GetTempPath(), $"eop-roundtrip-{Guid.NewGuid():N}.json");
         try
         {
             MapFileService.Save(_session, document, tempPath);
@@ -148,26 +148,24 @@ public sealed class MapEditorTests : IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, "map.toml");
-            var copy = Path.Combine(folder, "copy.toml");
+            var path = Path.Combine(folder, "map.json");
+            var copy = Path.Combine(folder, "copy.json");
 
             var document = MapDocument.CreateEmpty(4, 4);
             document.Tilesets.Add(new TilesetDocument { Id = "testTile", FirstGid = 1 });
             MapFileService.Save(_session, document, path);
 
-            File.AppendAllText(path, """
-
-                [[markers]]
-                name = "spawn"
-                position = [1, 2]
-
-                [[markers]]
-                name = "goal"
-                radius = 3
-
-                [triggerSettings]
-                mode = "instant"
+            var rootNode = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            rootNode["markers"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                [
+                	{ "name": "spawn", "position": [1, 2] },
+                	{ "name": "goal", "radius": 3 }
+                ]
                 """);
+            rootNode["triggerSettings"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                { "mode": "instant" }
+                """);
+            File.WriteAllText(path, rootNode.ToJsonString(_session.Content.Schema.IndentedOptions));
 
             var loaded = MapFileService.Load(_session, path, loadTextures: false);
             Assert.Equal(4, loaded.Width);
@@ -179,17 +177,18 @@ public sealed class MapEditorTests : IDisposable
             MapFileService.Save(_session, loaded, path);
             var saved = File.ReadAllText(path);
 
-            Assert.Equal(2, CountSubstring(saved, "[[markers]]"));
-            Assert.Contains("name = \"spawn\"", saved);
-            Assert.Contains("position = [1, 2]", saved);
-            Assert.Contains("radius = 3", saved);
-            Assert.Contains("[triggerSettings]", saved);
-            Assert.Contains("mode = \"instant\"", saved);
-            Assert.Equal(1, CountSubstring(saved, "tiles = "));
-            Assert.Equal(1, CountSubstring(saved, "width = "));
-            Assert.Equal(1, CountSubstring(saved, "height = "));
-            Assert.Equal(1, CountSubstring(saved, "[[tilesets]]"));
-            Assert.Contains("tileSet = \"testTile\"", saved);
+            var savedObj = System.Text.Json.Nodes.JsonNode.Parse(saved)!.AsObject();
+            Assert.Equal(2, savedObj["markers"]!.AsArray().Count);
+            Assert.Contains("\"name\": \"spawn\"", saved);
+            Assert.Contains("\"position\":", saved);
+            Assert.Contains("\"radius\": 3", saved);
+            Assert.Contains("\"triggerSettings\":", saved);
+            Assert.Contains("\"mode\": \"instant\"", saved);
+            Assert.Equal(1, CountSubstring(saved, "\"tiles\":"));
+            Assert.Equal(1, CountSubstring(saved, "\"width\":"));
+            Assert.Equal(1, CountSubstring(saved, "\"height\":"));
+            Assert.Equal(1, CountSubstring(saved, "\"tilesets\":"));
+            Assert.Contains("\"tileSet\": \"testTile\"", saved);
 
             var reloaded = MapFileService.Load(_session, path, loadTextures: false);
             Assert.Equal(7, reloaded.Get(2, 1));
@@ -198,10 +197,11 @@ public sealed class MapEditorTests : IDisposable
 
             MapFileService.Save(_session, reloaded, copy);
             var savedCopy = File.ReadAllText(copy);
-            Assert.Equal(2, CountSubstring(savedCopy, "[[markers]]"));
-            Assert.Contains("[triggerSettings]", savedCopy);
+            var savedCopyObj = System.Text.Json.Nodes.JsonNode.Parse(savedCopy)!.AsObject();
+            Assert.Equal(2, savedCopyObj["markers"]!.AsArray().Count);
+            Assert.Contains("\"triggerSettings\":", savedCopy);
 
-            var freshPath = Path.Combine(folder, "fresh.toml");
+            var freshPath = Path.Combine(folder, "fresh.json");
             MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), freshPath);
             Assert.DoesNotContain("markers", File.ReadAllText(freshPath));
         }
@@ -212,7 +212,7 @@ public sealed class MapEditorTests : IDisposable
     }
 
     [Fact]
-    public void TriggerLayerRoundTripsThroughToml()
+    public void TriggerLayerRoundTripsThroughJson()
     {
         static Vector2d P(int x, int y) => new((Fixed64)x, (Fixed64)y);
 
@@ -220,7 +220,7 @@ public sealed class MapEditorTests : IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, "triggerMap.toml");
+            var path = Path.Combine(folder, "triggerMap.json");
 
             var document = MapDocument.CreateEmpty(6, 6);
             document.Variables.Add(new VariableDef { Id = "flag", InitialValue = TriggerValue.FromBool(false) });
@@ -255,21 +255,21 @@ public sealed class MapEditorTests : IDisposable
             MapFileService.Save(_session, document, path);
             var saved = File.ReadAllText(path);
 
-            Assert.Contains("[[regions]]", saved);
-            Assert.Contains("type = \"point\"", saved);
-            Assert.Contains("type = \"rect\"", saved);
-            Assert.Contains("type = \"circle\"", saved);
-            Assert.Contains("[[triggers]]", saved);
-            Assert.Contains("events = [{type = \"mapStart\"}]", saved);
-            Assert.Contains("type = \"never\"", saved);
-            Assert.Contains("type = \"variableCompare\"", saved);
-            Assert.Contains("type = \"spawnUnit\"", saved);
-            Assert.Contains("type = \"setVariable\"", saved);
-            Assert.Contains("type = \"callTrigger\"", saved);
-            Assert.Contains("operator = \">=\"", saved);
-            Assert.Contains("mode = \"once\"", saved);
-            Assert.Contains("position = [64, 64]", saved);
-            Assert.Contains("radius = 48", saved);
+            Assert.Contains("\"regions\":", saved);
+            Assert.Contains("\"type\": \"point\"", saved);
+            Assert.Contains("\"type\": \"rect\"", saved);
+            Assert.Contains("\"type\": \"circle\"", saved);
+            Assert.Contains("\"triggers\":", saved);
+            Assert.Contains("\"type\": \"mapStart\"", saved);
+            Assert.Contains("\"type\": \"never\"", saved);
+            Assert.Contains("\"type\": \"variableCompare\"", saved);
+            Assert.Contains("\"type\": \"spawnUnit\"", saved);
+            Assert.Contains("\"type\": \"setVariable\"", saved);
+            Assert.Contains("\"type\": \"callTrigger\"", saved);
+            Assert.Contains("\"operator\": \">=\"", saved);
+            Assert.Contains("\"mode\": \"once\"", saved);
+            Assert.Contains("\"position\":", saved);
+            Assert.Contains("\"radius\": 48", saved);
 
             var reloaded = MapFileService.Load(_session, path, loadTextures: false);
             Assert.Equal(2, reloaded.Variables.Count);
@@ -308,8 +308,8 @@ public sealed class MapEditorTests : IDisposable
             Assert.DoesNotContain("regions", cleared);
             Assert.DoesNotContain("triggers", cleared);
             Assert.DoesNotContain("variables", cleared);
-            Assert.Contains("tiles = ", cleared);
-            Assert.Contains("width = 6", cleared);
+            Assert.Contains("\"tiles\": ", cleared);
+            Assert.Contains("\"width\": 6", cleared);
         }
         finally
         {
@@ -387,61 +387,59 @@ public sealed class MapEditorTests : IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, "map.toml");
-            var copy = Path.Combine(folder, "copy.toml");
+            var path = Path.Combine(folder, "map.json");
+            var copy = Path.Combine(folder, "copy.json");
             MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), path);
 
-            File.AppendAllText(path, """
-
-                [[regions]]
-                id = "spawn"
-                futureRegion = "region-extra"
-                [regions.shape]
-                type = "point"
-                position = [16, 32]
-                futureShape = "shape-extra"
-
-                [[variables]]
-                id = "flag"
-                initialValue = true
-                futureVariable = "variable-extra"
-
-                [[triggers]]
-                id = "known"
-                futureTrigger = "trigger-extra"
-                [[triggers.events]]
-                type = "mapStart"
-                futureEvent = "event-extra"
-                [[triggers.conditions]]
-                type = "variableCompare"
-                variable = "flag"
-                operator = "=="
-                value = true
-                futureCondition = "condition-extra"
-                [[triggers.conditions]]
-                type = "futureCondition"
-                mixedConditionData = 7
-                [[triggers.actions]]
-                type = "setVariable"
-                variable = "flag"
-                value = true
-                futureAction = "action-extra"
-                [[triggers.actions]]
-                type = "futureAction"
-                mixedActionData = 8
-
-                [[triggers]]
-                id = "future"
-                [[triggers.events]]
-                type = "futureEvent"
-                futureEventData = 1
-                [[triggers.conditions]]
-                type = "futureCondition"
-                futureConditionData = 2
-                [[triggers.actions]]
-                type = "futureAction"
-                futureActionData = 3
+            var rootObj = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            rootObj["regions"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                [
+                	{
+                		"id": "spawn",
+                		"futureRegion": "region-extra",
+                		"shape": {
+                			"type": "point",
+                			"position": [16, 32],
+                			"futureShape": "shape-extra"
+                		}
+                	}
+                ]
                 """);
+            rootObj["variables"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                [
+                	{
+                		"id": "flag",
+                		"initialValue": true,
+                		"futureVariable": "variable-extra"
+                	}
+                ]
+                """);
+            rootObj["triggers"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                [
+                	{
+                		"id": "known",
+                		"futureTrigger": "trigger-extra",
+                		"events": [
+                			{ "type": "mapStart", "futureEvent": "event-extra" }
+                		],
+                		"conditions": [
+                			{ "type": "variableCompare", "variable": "flag", "operator": "==", "value": true, "futureCondition": "condition-extra" },
+                			{ "type": "futureCondition", "mixedConditionData": 7 }
+                		],
+                		"actions": [
+                			{ "type": "setVariable", "variable": "flag", "value": true, "futureAction": "action-extra" },
+                			{ "type": "futureAction", "mixedActionData": 8 }
+                		]
+                	},
+                	{
+                		"id": "future",
+                		"events": [ { "type": "futureEvent", "futureEventData": 1 } ],
+                		"conditions": [ { "type": "futureCondition", "futureConditionData": 2 } ],
+                		"actions": [ { "type": "futureAction", "futureActionData": 3 } ]
+                	}
+                ]
+                """);
+            File.WriteAllText(path, rootObj.ToJsonString(_session.Content.Schema.IndentedOptions));
 
             var loaded = MapFileService.Load(_session, path, loadTextures: false);
             Assert.Equal(2, loaded.Triggers.Count);
@@ -468,10 +466,10 @@ public sealed class MapEditorTests : IDisposable
                 "mixedConditionData", "mixedActionData",
             };
             Assert.All(markers, marker => Assert.Equal(1, CountSubstring(saved, marker)));
-            Assert.Contains("type = \"futureEvent\"", saved);
-            Assert.Contains("type = \"futureCondition\"", saved);
-            Assert.Contains("type = \"futureAction\"", saved);
-            Assert.Contains("mode = \"once\"", saved);
+            Assert.Contains("\"type\": \"futureEvent\"", saved);
+            Assert.Contains("\"type\": \"futureCondition\"", saved);
+            Assert.Contains("\"type\": \"futureAction\"", saved);
+            Assert.Contains("\"mode\": \"once\"", saved);
 
             var reloaded = MapFileService.Load(_session, path, loadTextures: false);
             var futureReloaded = reloaded.Triggers.Single(trigger => trigger.Id == "future");
@@ -494,7 +492,7 @@ public sealed class MapEditorTests : IDisposable
     public async Task SaveFailureDoesNotCrashAndReportsStatusFailed()
     {
         var folder = Path.Combine(_tempRoot, "save-readonly");
-        var path = Path.Combine(folder, "map.toml");
+        var path = Path.Combine(folder, "map.json");
         try
         {
             Directory.CreateDirectory(folder);
@@ -532,7 +530,7 @@ public sealed class MapEditorTests : IDisposable
     public void SaveOverwritesHiddenFileWithoutUnauthorizedAccess()
     {
         var folder = Path.Combine(_tempRoot, "save-hidden");
-        var path = Path.Combine(folder, "map.toml");
+        var path = Path.Combine(folder, "map.json");
         try
         {
             Directory.CreateDirectory(folder);
@@ -644,7 +642,7 @@ public sealed class MapEditorTests : IDisposable
         var dataDir = Path.Combine(folder, "data");
         var modDir = Path.Combine(folder, "mods");
         var contentDir = Path.Combine(folder, "content");
-        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "customTile.toml");
+        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "customTile.json");
         Directory.CreateDirectory(dataDir);
         Directory.CreateDirectory(modDir);
 
@@ -721,7 +719,7 @@ public sealed class MapEditorTests : IDisposable
         var dataDir = Path.Combine(folder, "data");
         var modDir = Path.Combine(folder, "mods");
         var contentDir = Path.Combine(folder, "content");
-        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "autoCustom.toml");
+        var tilesetPath = Path.Combine(contentDir, "Contents", "Tilesets", "autoCustom.json");
         Directory.CreateDirectory(dataDir);
         Directory.CreateDirectory(modDir);
 
@@ -799,7 +797,7 @@ public sealed class MapEditorTests : IDisposable
     {
         var root = MapFileService.LocateRepositoryContentRoot();
         Assert.NotNull(root);
-        var path = Path.Combine(root, "Map", "terrainShowcase.toml");
+        var path = Path.Combine(root, "Map", "terrainShowcase.json");
         Assert.True(File.Exists(path));
 
         var document = MapFileService.Load(_session, path, loadTextures: false);
@@ -947,7 +945,7 @@ public sealed class MapEditorTests : IDisposable
     [Fact]
     public async Task RecentMapsPersistAcrossSessionsAndCanBeCleared()
     {
-        var mapPath = Path.Combine(_tempRoot, "recentTest.toml");
+        var mapPath = Path.Combine(_tempRoot, "recentTest.json");
         MapFileService.Save(_session, MapDocument.CreateEmpty(4, 4), mapPath);
 
         var main = new MainViewModel(_session, new NullMapFilePicker(), AppSettings.Load());

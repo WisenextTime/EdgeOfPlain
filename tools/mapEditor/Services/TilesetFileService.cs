@@ -1,20 +1,19 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avalonia.Media.Imaging;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Framework.Resources;
-using Tomlyn;
-using Tomlyn.Model;
 using Zio;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
-/// <summary>Loads, discovers references for, and saves <see cref="TilesetDef"/> TOML files.</summary>
+/// <summary>Loads, discovers references for, and saves <see cref="TilesetDef"/> JSON files.</summary>
 public static class TilesetFileService
 {
     public static IReadOnlyList<string> DiscoverTextures(EditorSession session)
@@ -253,7 +252,7 @@ public static class TilesetFileService
         }
 
         var tilesetsDir = Path.Combine(session.ContentOverrideDirectory, "Contents", "Tilesets");
-        var direct = Path.Combine(tilesetsDir, $"{def.Id}.toml");
+        var direct = Path.Combine(tilesetsDir, $"{def.Id}.json");
         if (File.Exists(direct))
         {
             return Path.GetFullPath(direct);
@@ -264,18 +263,26 @@ public static class TilesetFileService
             return null;
         }
 
-        foreach (var file in Directory.EnumerateFiles(tilesetsDir, "*.toml", SearchOption.AllDirectories)
+        var docOptions = new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+
+        foreach (var file in Directory.EnumerateFiles(tilesetsDir, "*.json", SearchOption.AllDirectories)
                      .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
             try
             {
-                var table = TomlSerializer.Deserialize<TomlTable>(File.ReadAllText(file));
-                if (table is not null &&
-                    table.TryGetValue("type", out var typeValue) &&
-                    typeValue is string typeName &&
+                var node = JsonNode.Parse(File.ReadAllText(file), nodeOptions: new JsonNodeOptions { PropertyNameCaseInsensitive = true }, docOptions) as JsonObject;
+                if (node is not null &&
+                    node.TryGetPropertyValue("type", out var typeNode) &&
+                    typeNode is JsonValue typeVal &&
+                    typeVal.TryGetValue<string>(out var typeName) &&
                     string.Equals(typeName, "tileset", StringComparison.OrdinalIgnoreCase) &&
-                    table.TryGetValue("id", out var idValue) &&
-                    idValue is string id &&
+                    node.TryGetPropertyValue("id", out var idNode) &&
+                    idNode is JsonValue idVal &&
+                    idVal.TryGetValue<string>(out var id) &&
                     string.Equals(id, def.Id, StringComparison.Ordinal))
                 {
                     return Path.GetFullPath(file);
@@ -312,135 +319,159 @@ public static class TilesetFileService
 
     public static string Serialize(TilesetDef def)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("type = \"tileset\"");
-        sb.AppendLine();
-        sb.AppendLine($"id = {Quote(def.Id)}");
-        sb.AppendLine($"width = {def.Width.ToString(CultureInfo.InvariantCulture)}");
-        sb.AppendLine($"height = {def.Height.ToString(CultureInfo.InvariantCulture)}");
-        sb.AppendLine($"texture = {Quote(def.Texture)}");
-
-        if (def.TileWidth != 32)
-            sb.AppendLine($"tileWidth = {def.TileWidth.ToString(CultureInfo.InvariantCulture)}");
-        if (def.TileHeight != 32)
-            sb.AppendLine($"tileHeight = {def.TileHeight.ToString(CultureInfo.InvariantCulture)}");
-        if (def.LeftMargin != 0)
-            sb.AppendLine($"leftMargin = {def.LeftMargin.ToString(CultureInfo.InvariantCulture)}");
-        if (def.TopMargin != 0)
-            sb.AppendLine($"topMargin = {def.TopMargin.ToString(CultureInfo.InvariantCulture)}");
-        if (def.RightMargin != 0)
-            sb.AppendLine($"rightMargin = {def.RightMargin.ToString(CultureInfo.InvariantCulture)}");
-        if (def.BottomMargin != 0)
-            sb.AppendLine($"bottomMargin = {def.BottomMargin.ToString(CultureInfo.InvariantCulture)}");
-        if (def.HorizontalSpacing != 0)
-            sb.AppendLine($"horizontalSpacing = {def.HorizontalSpacing.ToString(CultureInfo.InvariantCulture)}");
-        if (def.VerticalSpacing != 0)
-            sb.AppendLine($"verticalSpacing = {def.VerticalSpacing.ToString(CultureInfo.InvariantCulture)}");
-        if (def.PaletteTiles is { Length: > 0 } paletteTiles)
-            sb.AppendLine($"paletteTiles = [{string.Join(", ", paletteTiles)}]");
-
-        var orderedEntries = def.TileData
-            .Where(pair => HasCustomData(pair.Value))
-            .OrderBy(pair => int.TryParse(pair.Key, out var n) ? n : int.MaxValue)
-            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
-            .ToList();
-
-        foreach (var (key, data) in orderedEntries)
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, IndentCharacter = '\t', IndentSize = 1 }))
         {
-            sb.AppendLine();
-            sb.AppendLine($"[tileData.{Quote(key)}]");
+            writer.WriteStartObject();
+            writer.WriteString("type", "tileset");
+            writer.WriteString("id", def.Id);
+            writer.WriteNumber("width", def.Width);
+            writer.WriteNumber("height", def.Height);
+            writer.WriteString("texture", def.Texture);
 
-            if (!string.IsNullOrWhiteSpace(data.Terrain) &&
-                !string.Equals(data.Terrain, "ground", StringComparison.Ordinal))
+            if (def.TileWidth != 32)
+                writer.WriteNumber("tileWidth", def.TileWidth);
+            if (def.TileHeight != 32)
+                writer.WriteNumber("tileHeight", def.TileHeight);
+            if (def.LeftMargin != 0)
+                writer.WriteNumber("leftMargin", def.LeftMargin);
+            if (def.TopMargin != 0)
+                writer.WriteNumber("topMargin", def.TopMargin);
+            if (def.RightMargin != 0)
+                writer.WriteNumber("rightMargin", def.RightMargin);
+            if (def.BottomMargin != 0)
+                writer.WriteNumber("bottomMargin", def.BottomMargin);
+            if (def.HorizontalSpacing != 0)
+                writer.WriteNumber("horizontalSpacing", def.HorizontalSpacing);
+            if (def.VerticalSpacing != 0)
+                writer.WriteNumber("verticalSpacing", def.VerticalSpacing);
+            if (def.PaletteTiles is { Length: > 0 } paletteTiles)
             {
-                sb.AppendLine($"terrain = {Quote(data.Terrain)}");
+                writer.WriteStartArray("paletteTiles");
+                foreach (var tile in paletteTiles) writer.WriteNumberValue(tile);
+                writer.WriteEndArray();
             }
 
-            if (!string.IsNullOrWhiteSpace(data.Renderer))
+            var orderedEntries = def.TileData
+                .Where(pair => HasCustomData(pair.Value))
+                .OrderBy(pair => int.TryParse(pair.Key, out var n) ? n : int.MaxValue)
+                .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                .ToList();
+
+            if (orderedEntries.Count > 0)
             {
-                sb.AppendLine($"renderer = {Quote(data.Renderer)}");
+                writer.WriteStartObject("tileData");
+                foreach (var (key, data) in orderedEntries)
+                {
+                    writer.WriteStartObject(key);
+
+                    if (!string.IsNullOrWhiteSpace(data.Terrain) &&
+                        !string.Equals(data.Terrain, "ground", StringComparison.Ordinal))
+                    {
+                        writer.WriteString("terrain", data.Terrain);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(data.Renderer))
+                        writer.WriteString("renderer", data.Renderer);
+
+                    if (!string.IsNullOrWhiteSpace(data.Group))
+                        writer.WriteString("group", data.Group);
+
+                    if (data.Random is { Length: > 0 } random)
+                    {
+                        writer.WriteStartArray("random");
+                        foreach (var r in random) writer.WriteNumberValue(r);
+                        writer.WriteEndArray();
+                    }
+
+                    if (data.Animation is { Length: > 0 } animation)
+                    {
+                        writer.WriteStartArray("animation");
+                        foreach (var a in animation) writer.WriteNumberValue(a);
+                        writer.WriteEndArray();
+                    }
+
+                    if (data.AutoTile is { Mode: not AutoTileMode.None } autoTile)
+                    {
+                        writer.WriteStartObject("autoTile");
+                        writer.WriteString("mode", autoTile.Mode.ToString());
+                        writer.WriteNumber("baseTile", autoTile.BaseTile);
+                        if (autoTile.ConnectTo is { Length: > 0 } connectTo)
+                        {
+                            writer.WriteStartArray("connectTo");
+                            foreach (var c in connectTo) writer.WriteStringValue(c);
+                            writer.WriteEndArray();
+                        }
+
+                        if (!autoTile.ClampToEdge)
+                            writer.WriteBoolean("clampToEdge", false);
+
+                        if (autoTile.InteriorRandom is { Length: > 0 } interiorRandom)
+                        {
+                            writer.WriteStartArray("interiorRandom");
+                            foreach (var r in interiorRandom) writer.WriteNumberValue(r);
+                            writer.WriteEndArray();
+                        }
+
+                        if (autoTile.TaperBaseTile >= 0)
+                            writer.WriteNumber("taperBaseTile", autoTile.TaperBaseTile);
+
+                        if (autoTile.TaperOnGroups is { Length: > 0 } taperOnGroups)
+                        {
+                            writer.WriteStartArray("taperOnGroups");
+                            foreach (var g in taperOnGroups) writer.WriteStringValue(g);
+                            writer.WriteEndArray();
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(autoTile.TaperRenderer))
+                            writer.WriteString("taperRenderer", autoTile.TaperRenderer);
+
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndObject();
             }
 
-            if (!string.IsNullOrWhiteSpace(data.Group))
+            if (def.Transitions.Count > 0)
             {
-                sb.AppendLine($"group = {Quote(data.Group)}");
+                writer.WriteStartArray("transitions");
+                foreach (var transition in def.Transitions)
+                {
+                    writer.WriteStartObject();
+                    if (transition.SourceGroups is { Length: > 0 } sourceGroups)
+                    {
+                        writer.WriteStartArray("sourceGroups");
+                        foreach (var s in sourceGroups) writer.WriteStringValue(s);
+                        writer.WriteEndArray();
+                    }
+                    else if (!string.IsNullOrWhiteSpace(transition.SourceGroup))
+                    {
+                        writer.WriteString("sourceGroup", transition.SourceGroup);
+                    }
+
+                    writer.WriteStartArray("targetGroups");
+                    foreach (var t in transition.TargetGroups) writer.WriteStringValue(t);
+                    writer.WriteEndArray();
+
+                    writer.WriteNumber("baseTile", transition.BaseTile);
+                    if (transition.Priority != 0)
+                        writer.WriteNumber("priority", transition.Priority);
+                    if (!string.IsNullOrWhiteSpace(transition.Renderer))
+                        writer.WriteString("renderer", transition.Renderer);
+
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
             }
 
-            if (data.Random is { Length: > 0 } random)
-            {
-                sb.AppendLine($"random = [{string.Join(", ", random)}]");
-            }
-
-            if (data.Animation is { Length: > 0 } animation)
-            {
-                sb.AppendLine($"animation = [{string.Join(", ", animation)}]");
-            }
-
-            if (data.AutoTile is { Mode: not AutoTileMode.None } autoTile)
-            {
-                sb.AppendLine();
-                sb.AppendLine($"[tileData.{Quote(key)}.autoTile]");
-                sb.AppendLine($"mode = {Quote(autoTile.Mode.ToString())}");
-                sb.AppendLine($"baseTile = {autoTile.BaseTile.ToString(CultureInfo.InvariantCulture)}");
-                if (autoTile.ConnectTo is { Length: > 0 } connectTo)
-                {
-                    sb.AppendLine($"connectTo = [{string.Join(", ", connectTo.Select(Quote))}]");
-                }
-
-                if (!autoTile.ClampToEdge)
-                {
-                    sb.AppendLine("clampToEdge = false");
-                }
-
-                if (autoTile.InteriorRandom is { Length: > 0 } interiorRandom)
-                {
-                    sb.AppendLine($"interiorRandom = [{string.Join(", ", interiorRandom)}]");
-                }
-
-                if (autoTile.TaperBaseTile >= 0)
-                {
-                    sb.AppendLine($"taperBaseTile = {autoTile.TaperBaseTile.ToString(CultureInfo.InvariantCulture)}");
-                }
-
-                if (autoTile.TaperOnGroups is { Length: > 0 } taperOnGroups)
-                {
-                    sb.AppendLine($"taperOnGroups = [{string.Join(", ", taperOnGroups.Select(Quote))}]");
-                }
-
-                if (!string.IsNullOrWhiteSpace(autoTile.TaperRenderer))
-                {
-                    sb.AppendLine($"taperRenderer = {Quote(autoTile.TaperRenderer)}");
-                }
-            }
+            writer.WriteEndObject();
         }
 
-        foreach (var transition in def.Transitions)
-        {
-            sb.AppendLine();
-            sb.AppendLine("[[transitions]]");
-            if (transition.SourceGroups is { Length: > 0 } sourceGroups)
-            {
-                sb.AppendLine($"sourceGroups = [{string.Join(", ", sourceGroups.Select(Quote))}]");
-            }
-            else if (!string.IsNullOrWhiteSpace(transition.SourceGroup))
-            {
-                sb.AppendLine($"sourceGroup = {Quote(transition.SourceGroup)}");
-            }
-
-            sb.AppendLine($"targetGroups = [{string.Join(", ", transition.TargetGroups.Select(Quote))}]");
-            sb.AppendLine($"baseTile = {transition.BaseTile.ToString(CultureInfo.InvariantCulture)}");
-            if (transition.Priority != 0)
-            {
-                sb.AppendLine($"priority = {transition.Priority.ToString(CultureInfo.InvariantCulture)}");
-            }
-
-            if (!string.IsNullOrWhiteSpace(transition.Renderer))
-            {
-                sb.AppendLine($"renderer = {Quote(transition.Renderer)}");
-            }
-        }
-
-        return sb.ToString();
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static bool HasCustomData(TileData data)
@@ -467,16 +498,6 @@ public static class TilesetFileService
         return definitions
             .Select(definition => counts[definition.Id] == 1 ? definition.Id : definition.FullId)
             .ToList();
-    }
-
-    private static string Quote(string value)
-    {
-        var escaped = value
-            .Replace("\\", @"\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace("\r", @"\r", StringComparison.Ordinal)
-            .Replace("\n", @"\n", StringComparison.Ordinal);
-        return $"\"{escaped}\"";
     }
 
     private static string RelativeFrom(UPath root, UPath file)

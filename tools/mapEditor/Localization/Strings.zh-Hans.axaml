@@ -63,7 +63,7 @@
 	<sys:String x:Key="Start.ColumnName">名称</sys:String>
 	<sys:String x:Key="Start.ColumnPath">路径</sys:String>
 	<sys:String x:Key="Start.Empty">最近还没有打开过地图。</sys:String>
-	<sys:String x:Key="Start.EmptyHint">地图就是一个 .toml 文件，打开之后会出现在这里。</sys:String>
+	<sys:String x:Key="Start.EmptyHint">地图就是一个 .json 文件，打开之后会出现在这里。</sys:String>
 
 	<!-- Editor chrome -->
 	<sys:String x:Key="Editor.Paint">画笔</sys:String>
@@ -133,7 +133,7 @@
 	<sys:String x:Key="Dialog.ExportTitle">导出预览图</sys:String>
 	<sys:String x:Key="Dialog.MapFileType">Edge of Plain 地图</sys:String>
 	<sys:String x:Key="Dialog.PngFileType">PNG 图片</sys:String>
-	<sys:String x:Key="Dialog.TilesetFileType">图块集 TOML</sys:String>
+	<sys:String x:Key="Dialog.TilesetFileType">图块集 JSON</sys:String>
 	<sys:String x:Key="Dialog.NewMapTitle">新建地图</sys:String>
 	<sys:String x:Key="Dialog.ResizeTitle">调整地图尺寸</sys:String>
 	<sys:String x:Key="Dialog.Width">宽度</sys:String>

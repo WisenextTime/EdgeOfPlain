@@ -2,17 +2,23 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.MapEditor.Models;
-using Tomlyn;
-using Tomlyn.Model;
 
 namespace EdgeOfPlain.MapEditor.Services;
 
-/// <summary>Reads and writes <c>.toml</c> maps in the exact format the game serializes.</summary>
+/// <summary>Reads and writes <c>.json</c> (JSONC) maps in the exact format the game serializes.</summary>
 public static class MapFileService
 {
     private static readonly string[] _triggerKeys = ["regions", "variables", "triggers"];
+
+    private static readonly JsonDocumentOptions _documentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
 
     public static MapDocument Load(EditorSession session, string mapPath, bool loadTextures = true)
     {
@@ -21,7 +27,7 @@ public static class MapFileService
         var text = File.ReadAllText(fullPath);
 
         Map map;
-        TomlTable source;
+        JsonObject source;
         var regions = new List<RegionDef>();
         var variables = new List<VariableDef>();
         var triggers = new List<TriggerDef>();
@@ -29,8 +35,8 @@ public static class MapFileService
 
         try
         {
-            source = TomlSerializer.Deserialize<TomlTable>(text, options)
-                     ?? throw new InvalidDataException("The map contains no TOML table.");
+            source = JsonNode.Parse(text, nodeOptions: new JsonNodeOptions { PropertyNameCaseInsensitive = true }, _documentOptions) as JsonObject
+                     ?? throw new InvalidDataException("The map contains no JSON object.");
             map = DeserializeBaseMap(source, options);
             LoadEntries(source, "regions", regions, sourceInfo.Regions, options);
             LoadEntries(source, "variables", variables, sourceInfo.Variables, options);
@@ -92,7 +98,7 @@ public static class MapFileService
         map.Variables.AddRange(document.Variables);
         map.Triggers.AddRange(document.Triggers);
 
-        var text = Serialize(document, map, session.Content.Schema.Options);
+        var text = Serialize(document, map, session.Content.Schema.Options, session.Content.Schema.IndentedOptions);
 
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
@@ -110,25 +116,25 @@ public static class MapFileService
         document.IsDirty = false;
     }
 
-    private static Map DeserializeBaseMap(TomlTable source, TomlSerializerOptions options)
+    private static Map DeserializeBaseMap(JsonObject source, JsonSerializerOptions options)
     {
-        var baseTable = CloneTable(source);
+        var baseObject = CloneObject(source);
         foreach (var key in _triggerKeys)
         {
-            baseTable.Remove(key);
+            baseObject.Remove(key);
         }
 
-        return TomlSerializer.Deserialize<Map>(TomlSerializer.Serialize(baseTable, options), options);
+        return baseObject.Deserialize<Map>(options);
     }
 
     private static void LoadEntries<T>(
-        TomlTable source,
+        JsonObject source,
         string key,
         List<T> target,
         List<MapSourceEntry> sourceEntries,
-        TomlSerializerOptions options) where T : class
+        JsonSerializerOptions options) where T : class
     {
-        foreach (var raw in ReadTables(source, key))
+        foreach (var raw in ReadObjects(source, key))
         {
             var value = DeserializeEntry<T>(raw, options);
             target.Add(value);
@@ -138,20 +144,20 @@ public static class MapFileService
 
     private static void LoadTriggers(
         EditorSession session,
-        TomlTable source,
+        JsonObject source,
         List<TriggerDef> target,
         MapSourceInfo sourceInfo,
-        TomlSerializerOptions options)
+        JsonSerializerOptions options)
     {
         var knownTypes = KnownTriggerTypes(session);
 
-        foreach (var raw in ReadTables(source, "triggers"))
+        foreach (var raw in ReadObjects(source, "triggers"))
         {
-            var rawEvents = ReadTables(raw, "events");
-            var rawConditions = ReadTables(raw, "conditions");
-            var rawActions = ReadTables(raw, "actions");
+            var rawEvents = ReadObjects(raw, "events");
+            var rawConditions = ReadObjects(raw, "conditions");
+            var rawActions = ReadObjects(raw, "actions");
 
-            var filtered = CloneTable(raw);
+            var filtered = CloneObject(raw);
             SetFiltered(filtered, "events", rawEvents, knownTypes);
             SetFiltered(filtered, "conditions", rawConditions, knownTypes);
             SetFiltered(filtered, "actions", rawActions, knownTypes);
@@ -178,9 +184,9 @@ public static class MapFileService
     }
 
     private static void SetFiltered(
-        TomlTable filtered,
+        JsonObject filtered,
         string key,
-        IReadOnlyList<TomlTable> rawEntries,
+        IReadOnlyList<JsonObject> rawEntries,
         HashSet<string> knownTypes)
     {
         if (!filtered.ContainsKey(key))
@@ -188,12 +194,12 @@ public static class MapFileService
             return;
         }
 
-        var entries = new TomlTableArray();
+        var entries = new JsonArray();
         foreach (var entry in rawEntries)
         {
             if (!IsUnknownType(entry, knownTypes))
             {
-                entries.Add(entry);
+                entries.Add(entry.DeepClone());
             }
         }
 
@@ -202,7 +208,7 @@ public static class MapFileService
 
     private static void BindEntries<T>(
         List<MapSourceEntry> target,
-        IReadOnlyList<TomlTable> rawEntries,
+        IReadOnlyList<JsonObject> rawEntries,
         IReadOnlyList<T> knownValues,
         HashSet<string> knownTypes) where T : class
     {
@@ -234,91 +240,83 @@ public static class MapFileService
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in session.Content.Schema.BuildDerivedTypes<TBase>())
         {
-            if (entry.Discriminator is not null)
+            if (!string.IsNullOrEmpty(entry.Discriminator))
             {
-                result.Add(entry.Discriminator!);
+                result.Add(entry.Discriminator);
             }
         }
 
         return result;
     }
 
-    private static bool IsUnknownType(TomlTable entry, HashSet<string> knownTypes)
-        => entry.TryGetValue("type", out var type) &&
-           type is string name &&
+    private static bool IsUnknownType(JsonObject entry, HashSet<string> knownTypes)
+        => entry.TryGetPropertyValue("type", out var typeNode) &&
+           typeNode is JsonValue val &&
+           val.TryGetValue<string>(out var name) &&
            !knownTypes.Contains(name);
 
-    private static T DeserializeEntry<T>(TomlTable raw, TomlSerializerOptions options) where T : class
-    {
-        var text = TomlSerializer.Serialize(raw, options);
-        return TomlSerializer.Deserialize<T>(text, options)
-               ?? throw new InvalidDataException($"The map contains an empty {typeof(T).Name} entry.");
-    }
+    private static T DeserializeEntry<T>(JsonObject raw, JsonSerializerOptions options) where T : class
+        => raw.Deserialize<T>(options)
+           ?? throw new InvalidDataException($"The map contains an empty {typeof(T).Name} entry.");
 
-    private static IReadOnlyList<TomlTable> ReadTables(TomlTable table, string key)
+    private static IReadOnlyList<JsonObject> ReadObjects(JsonObject source, string key)
     {
-        if (!table.TryGetValue(key, out var value))
+        if (!source.TryGetPropertyValue(key, out var value) || value is null)
         {
             return [];
         }
 
-        var result = new List<TomlTable>();
-        if (value is TomlTableArray tableArray)
+        if (value is not JsonArray array)
         {
-            foreach (var entry in tableArray)
-            {
-                result.Add(entry);
-            }
-
-            return result;
+            throw new InvalidDataException($"'{key}' must be an array of objects.");
         }
 
-        if (value is TomlArray array)
+        var result = new List<JsonObject>(array.Count);
+        foreach (var entry in array)
         {
-            foreach (var entry in array)
+            if (entry is not JsonObject entryObject)
             {
-                if (entry is not TomlTable entryTable)
-                {
-                    throw new InvalidDataException($"'{key}' must be an array of tables.");
-                }
-
-                result.Add(entryTable);
+                throw new InvalidDataException($"'{key}' must be an array of objects.");
             }
 
-            return result;
+            result.Add(entryObject);
         }
 
-        throw new InvalidDataException($"'{key}' must be an array of tables.");
+        return result;
     }
 
     /// <summary>
     /// Serializes the map. When the document came from an existing file, only known fields are
     /// updated; unknown fields at every level of the trigger layer are kept from the original file.
     /// </summary>
-    private static string Serialize(MapDocument document, Map map, TomlSerializerOptions options)
+    private static string Serialize(
+        MapDocument document,
+        Map map,
+        JsonSerializerOptions options,
+        JsonSerializerOptions indentedOptions)
     {
         var source = document.SourceDocument;
         if (source is null)
         {
-            var known = ToTable(map, typeof(Map), options);
-            known["width"] = (long)document.Width;
-            known["height"] = (long)document.Height;
+            var known = ToObject(map, typeof(Map), options);
+            known["width"] = document.Width;
+            known["height"] = document.Height;
             RemoveEmptyTriggerKeys(known);
-            return TomlSerializer.Serialize(known, options);
+            return known.ToJsonString(indentedOptions);
         }
 
         var baseMap = map;
         baseMap.Regions = [];
         baseMap.Variables = [];
         baseMap.Triggers = [];
-        var baseKnown = ToTable(baseMap, typeof(Map), options);
+        var baseKnown = ToObject(baseMap, typeof(Map), options);
         foreach (var key in _triggerKeys)
         {
             baseKnown.Remove(key);
         }
 
-        baseKnown["width"] = (long)document.Width;
-        baseKnown["height"] = (long)document.Height;
+        baseKnown["width"] = document.Width;
+        baseKnown["height"] = document.Height;
 
         // A map loaded without a resolvable content root keeps its tilesets only in the file:
         // the editor could not list them, so it must not blank them out on save.
@@ -331,44 +329,44 @@ public static class MapFileService
                 continue;
             }
 
-            source[pair.Key] = pair.Value;
+            source[pair.Key] = pair.Value?.DeepClone();
         }
 
         var info = document.SourceInfo;
         SetList(source, "regions",
-            BuildTableArray(info?.Regions, document.Regions, def => ToTable(def, typeof(RegionDef), options)));
+            BuildObjectArray(info?.Regions, document.Regions, def => ToObject(def, typeof(RegionDef), options)));
         SetList(source, "variables",
-            BuildTableArray(info?.Variables, document.Variables, def => ToTable(def, typeof(VariableDef), options)));
+            BuildObjectArray(info?.Variables, document.Variables, def => ToObject(def, typeof(VariableDef), options)));
         SetList(source, "triggers",
-            BuildTableArray(info?.Triggers, document.Triggers, trigger => BuildTriggerTable(trigger, info, options)));
+            BuildObjectArray(info?.Triggers, document.Triggers, trigger => BuildTriggerObject(trigger, info, options)));
 
-        return TomlSerializer.Serialize(source, options);
+        return source.ToJsonString(indentedOptions);
     }
 
-    private static TomlTable BuildTriggerTable(TriggerDef trigger, MapSourceInfo? info, TomlSerializerOptions options)
+    private static JsonObject BuildTriggerObject(TriggerDef trigger, MapSourceInfo? info, JsonSerializerOptions options)
     {
-        var known = ToTable(trigger, typeof(TriggerDef), options);
+        var known = ToObject(trigger, typeof(TriggerDef), options);
         if (info is null || !info.TriggerDetails.TryGetValue(trigger, out var details))
         {
             return known;
         }
 
-        var merged = MergeTables(details.Raw, known);
-        merged["events"] = BuildTableArray(details.Events, trigger.Events,
-            def => ToTable(def, typeof(TriggerEventDef), options));
-        merged["conditions"] = BuildTableArray(details.Conditions, trigger.Conditions,
-            def => ToTable(def, typeof(TriggerConditionDef), options));
-        merged["actions"] = BuildTableArray(details.Actions, trigger.Actions,
-            def => ToTable(def, typeof(TriggerActionDef), options));
+        var merged = MergeObjects(details.Raw, known);
+        merged["events"] = BuildObjectArray(details.Events, trigger.Events,
+            def => ToObject(def, typeof(TriggerEventDef), options));
+        merged["conditions"] = BuildObjectArray(details.Conditions, trigger.Conditions,
+            def => ToObject(def, typeof(TriggerConditionDef), options));
+        merged["actions"] = BuildObjectArray(details.Actions, trigger.Actions,
+            def => ToObject(def, typeof(TriggerActionDef), options));
         return merged;
     }
 
-    private static TomlTableArray BuildTableArray<T>(
+    private static JsonArray BuildObjectArray<T>(
         IReadOnlyList<MapSourceEntry>? sourceEntries,
         IReadOnlyList<T> current,
-        Func<T, TomlTable> serialize) where T : class
+        Func<T, JsonObject> serialize) where T : class
     {
-        var result = new TomlTableArray();
+        var result = new JsonArray();
         var alive = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (var item in current)
         {
@@ -383,7 +381,7 @@ public static class MapFileService
                 switch (entry.Known)
                 {
                     case null:
-                        result.Add(entry.Raw);
+                        result.Add(entry.Raw.DeepClone());
                         continue;
                     case T known:
                         if (!alive.Contains(known) || !emitted.Add(known))
@@ -391,10 +389,10 @@ public static class MapFileService
                             continue;
                         }
 
-                        result.Add(MergeTables(entry.Raw, serialize(known)));
+                        result.Add(MergeObjects(entry.Raw, serialize(known)));
                         continue;
                     default:
-                        result.Add(entry.Raw);
+                        result.Add(entry.Raw.DeepClone());
                         continue;
                 }
             }
@@ -411,52 +409,53 @@ public static class MapFileService
         return result;
     }
 
-    private static TomlTable MergeTables(TomlTable raw, TomlTable known)
+    private static JsonObject MergeObjects(JsonObject raw, JsonObject known)
     {
-        if (raw.TryGetValue("type", out var rawType) &&
-            known.TryGetValue("type", out var knownType) &&
-            !Equals(rawType, knownType))
+        if (TryGetString(raw, "type", out var rawType) &&
+            TryGetString(known, "type", out var knownType) &&
+            !string.Equals(rawType, knownType, StringComparison.Ordinal))
         {
             return known;
         }
 
-        var merged = CloneTable(raw);
+        var merged = CloneObject(raw);
         foreach (var pair in known)
         {
-            if (pair.Value is TomlTable knownTable &&
-                merged.TryGetValue(pair.Key, out var existing) &&
-                existing is TomlTable rawTable)
+            if (pair.Value is JsonObject knownObject &&
+                merged.TryGetPropertyValue(pair.Key, out var existing) &&
+                existing is JsonObject rawObject)
             {
-                merged[pair.Key] = MergeTables(rawTable, knownTable);
+                merged[pair.Key] = MergeObjects(rawObject, knownObject);
             }
             else
             {
-                merged[pair.Key] = pair.Value;
+                merged[pair.Key] = pair.Value?.DeepClone();
             }
         }
 
         return merged;
     }
 
-    private static TomlTable ToTable(object value, Type type, TomlSerializerOptions options)
+    private static bool TryGetString(JsonObject obj, string key, out string? value)
     {
-        var table = TomlSerializer.Deserialize<TomlTable>(
-            TomlSerializer.Serialize(value, type, options), options);
-        return table ?? throw new InvalidDataException($"Could not serialize {type.Name}.");
-    }
-
-    private static TomlTable CloneTable(TomlTable source)
-    {
-        var clone = new TomlTable();
-        foreach (var pair in source)
+        if (obj.TryGetPropertyValue(key, out var node) && node is JsonValue val && val.TryGetValue<string>(out var str))
         {
-            clone[pair.Key] = pair.Value;
+            value = str;
+            return true;
         }
 
-        return clone;
+        value = null;
+        return false;
     }
 
-    private static void SetList(TomlTable source, string key, TomlTableArray entries)
+    private static JsonObject ToObject(object value, Type type, JsonSerializerOptions options)
+        => JsonSerializer.SerializeToNode(value, type, options) as JsonObject
+           ?? throw new InvalidDataException($"Could not serialize {type.Name}.");
+
+    private static JsonObject CloneObject(JsonObject source)
+        => source.DeepClone().AsObject();
+
+    private static void SetList(JsonObject source, string key, JsonArray entries)
     {
         if (entries.Count == 0)
         {
@@ -468,24 +467,16 @@ public static class MapFileService
         }
     }
 
-    private static void RemoveEmptyTriggerKeys(TomlTable table)
+    private static void RemoveEmptyTriggerKeys(JsonObject obj)
     {
         foreach (var key in _triggerKeys)
         {
-            if (table.TryGetValue(key, out var value) && IsEmptyArray(value))
+            if (obj.TryGetPropertyValue(key, out var value) && value is JsonArray { Count: 0 })
             {
-                table.Remove(key);
+                obj.Remove(key);
             }
         }
     }
-
-    private static bool IsEmptyArray(object? value)
-        => value switch
-        {
-            TomlArray array => array.Count == 0,
-            TomlTableArray tables => tables.Count == 0,
-            _ => false
-        };
 
     /// <summary>
     /// Finds the content root that owns a map: the closest ancestor holding
