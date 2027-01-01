@@ -4,6 +4,7 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;
@@ -44,6 +45,79 @@ public sealed class FogOfWarAndOrdersTests
 		return (entity, unitId);
 	}
 
+	private static TurretDef TestTurret(Fixed64 range, Fixed64 delay, int directDamage) => new()
+	{
+		Range = range,
+		Delay = delay,
+		TurnSpeed = (Fixed64)10,
+		Projectile = new ProjectileDef
+		{
+			DirectDamage = directDamage,
+			Delivery = new InstantDeliveryDef
+			{
+				BeamWidth = (Fixed64)2,
+				BeamDuration = (Fixed64)0.1,
+			},
+		},
+	};
+
+	private static EntityDef CreateVisionUnit()
+	{
+		var def = TestBlueprints.Unit("testVisionUnit", maxHealth: 100, radius: 10);
+		def.Traits.Add(new VisionTrait { Range = (Fixed64)256 });
+		return def;
+	}
+
+	private static EntityDef CreateTestInfantry()
+	{
+		var def = TestBlueprints.Unit("testInfantry", maxHealth: 50, maxVelocity: 32, acceleration: 16,
+			rotationalVelocity: 5, radius: 10);
+		def.Traits.Add(new VisionTrait { Range = (Fixed64)256 });
+		def.Traits.Add(new TurretsTrait
+		{
+			Turrets = [TestTurret((Fixed64)160, (Fixed64)0.1, 2)],
+		});
+		return def;
+	}
+
+	private static EntityDef CreateTestTarget() => new("testTarget")
+	{
+		MaxHealth = 200,
+		Radius = 10,
+		Texture = "Textures/Units/Test/test#circle",
+	};
+
+	private static EntityDef CreateTestMobileBase()
+	{
+		var def = TestBlueprints.Unit("testMobileBase", maxHealth: 800, maxVelocity: 18, acceleration: 5,
+			rotationalVelocity: 1, alignBeforeTurn: true, radius: 38);
+		def.Traits.Add(new VisionTrait { Range = (Fixed64)352 });
+		def.Traits.Add(new TurretsTrait
+		{
+			Turrets =
+			[
+				new TurretDef
+				{
+					Offset = new Vector2d((Fixed64)(-16), Fixed64.Zero),
+					Range = (Fixed64)280,
+					Delay = (Fixed64)0.2,
+					TurnSpeed = (Fixed64)10,
+					CanFireWhileMoving = true,
+					Projectile = new ProjectileDef
+					{
+						DirectDamage = 1,
+						Delivery = new InstantDeliveryDef
+						{
+							BeamWidth = (Fixed64)2,
+							BeamDuration = (Fixed64)0.1,
+						},
+					},
+				},
+			],
+		});
+		return def;
+	}
+
 	[Fact]
 	public void UnitVisionRevealsTilesTransitionsToExploredAndSharesWithAllies()
 	{
@@ -64,7 +138,7 @@ public sealed class FogOfWarAndOrdersTests
 
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(walkableMap, session.Content));
 		var fog = FogOfWarService.GetOrCreate(world);
-		var infantryDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-baseInfantry");
+		var infantryDef = CreateVisionUnit();
 
 		var (unit, _) = SpawnUnit(world, infantryDef, 160f, 160f, ownerPlayerId: 0);
 		var (_, enemyUnitId) = SpawnUnit(world, infantryDef, 800f, 800f, ownerPlayerId: 2);
@@ -177,7 +251,7 @@ public sealed class FogOfWarAndOrdersTests
 				},
 			],
 		};
-		var targetDef = session.Content.Store.Resolve<EntityDef>("base:entity/testUnit");
+		var targetDef = CreateTestTarget();
 
 		// Place enemy within weapon range (300) but OUTSIDE vision range (96).
 		var (shooter, shooterId) = SpawnUnit(world, shooterDef, 160f, 160f, ownerPlayerId: 0);
@@ -253,8 +327,8 @@ public sealed class FogOfWarAndOrdersTests
 			walkableMap.Tiles[x, y] = 1;
 
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(walkableMap, session.Content));
-		var infantryDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-baseInfantry"); // vision 256, weapon range 160
-		var targetDef = session.Content.Store.Resolve<EntityDef>("base:entity/testUnit");
+		var infantryDef = CreateTestInfantry(); // vision 256, weapon range 160
+		var targetDef = CreateTestTarget();
 
 		// Enemy is visible (distance 220 <= 256) but outside weapon range (220 > 160).
 		var (attacker, attackerId) = SpawnUnit(world, infantryDef, 160f, 160f, ownerPlayerId: 0);
@@ -297,7 +371,7 @@ public sealed class FogOfWarAndOrdersTests
 		source.SetPlayerTeam(1, 1);
 
 		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(32, 32), session.Content));
-		var infantryDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-baseInfantry");
+		var infantryDef = CreateTestInfantry();
 		var (unit, unitId) = SpawnUnit(sourceWorld, infantryDef, 160f, 160f, ownerPlayerId: 0);
 		var (_, enemyId) = SpawnUnit(sourceWorld, infantryDef, 320f, 160f, ownerPlayerId: 1);
 
@@ -365,7 +439,7 @@ public sealed class FogOfWarAndOrdersTests
 			walkableMap.Tiles[x, y] = 1;
 
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(walkableMap, session.Content));
-		var mobileBaseDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-mobileBase");
+		var mobileBaseDef = CreateTestMobileBase();
 		var enemyDef = new EntityDef("targetDummy")
 		{
 			MaxHealth = 200,
@@ -373,7 +447,7 @@ public sealed class FogOfWarAndOrdersTests
 			Texture = "Textures/Units/Test/test#circle",
 		};
 
-		// Hull center at (100, 160), VLS offset [-16, 0] -> launcher at (84, 160).
+		// Hull center at (100, 160), turret offset [-16, 0] -> launcher at (84, 160).
 		// Enemy at (388, 160) with radius 10 -> effective range threshold is 280 + 10 = 290.
 		// Hull distance is 288 (<= 290, old bug stopped here!), while launcher distance is 304 (> 290).
 		var (baseEntity, baseId) = SpawnUnit(world, mobileBaseDef, 100f, 160f, ownerPlayerId: 0);

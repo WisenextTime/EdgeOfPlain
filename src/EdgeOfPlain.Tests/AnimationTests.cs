@@ -6,6 +6,7 @@ using EdgeOfPlain.Content.Base.Animations;
 using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.Definitions.Animations;
+using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.Turrets;
@@ -19,7 +20,6 @@ using EdgeOfPlain.Core.MathLib;
 using EdgeOfPlain.Core.Mods.Loading;
 using FixedMathSharp;
 using Xunit;
-using Zio;
 
 namespace EdgeOfPlain.Tests;
 
@@ -115,12 +115,9 @@ public sealed class AnimationTests
 	}
 
 	[Fact]
-	public void BaseInfantryFiresFromMuzzleTriggersAttackAnimationAndReturnsToIdle()
+	public void TestInfantryFiresFromMuzzleTriggersAttackAnimationAndReturnsToIdle()
 	{
 		var content = TestBlueprints.CreateAndSeal();
-		content.Schema.RegisterDefaultConverters();
-		foreach (var type in new BaseMod().RegisterTypes!) content.Schema.RegisterType(type);
-		content.Schema.Refresh();
 
 		content.Systems.RegisterLifecycleListener(new TurretLifecycleListener());
 		content.Systems.RegisterFrameSystem(new PreviousTransformFrameSystem());
@@ -132,8 +129,37 @@ public sealed class AnimationTests
 		content.Systems.RegisterFrameSystem(new ProjectileSystem());
 		content.Systems.RegisterFrameSystem(new EffectLifetimeSystem());
 
-		var json = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/Infantries/baseInfantry.json"));
-		var infantryDef = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(json, content.Schema));
+		var infantryDef = TestBlueprints.Unit("testInfantry", maxHealth: 50, maxVelocity: 32, acceleration: 16,
+			rotationalVelocity: 5, radius: 10);
+		infantryDef.Traits.Add(new VisionTrait { Range = (Fixed64)256 });
+		infantryDef.Traits.Add(new TurretsTrait
+		{
+			Turrets =
+			[
+				new TurretDef
+				{
+					MuzzleOffset = new Vector2d((Fixed64)9, (Fixed64)2.5),
+					LockToHost = true,
+					CanFireWhileMoving = false,
+					TurnSpeed = (Fixed64)10,
+					Range = (Fixed64)160,
+					Delay = (Fixed64)0.1,
+					Projectile = new ProjectileDef
+					{
+						DirectDamage = 2,
+						Texture = "Textures/Bullets/bullets#rifle",
+						Delivery = new FlightDeliveryDef
+						{
+							Speed = (Fixed64)420,
+							TurnSpeed = Fixed64.Zero,
+							Lifetime = (Fixed64)0.5,
+							HitRadius = (Fixed64)2,
+						},
+					},
+				},
+			],
+		});
+		infantryDef.Traits.Add(CreateInfantryAnimationTrait());
 		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
 
 		using var core = new GameCore(content);
@@ -248,10 +274,12 @@ public sealed class AnimationTests
 			walkableMap.Tiles[x, y] = 1;
 
 		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(walkableMap, session.Content));
-		var mobileBaseDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-mobileBase");
+		var turningUnitDef = TestBlueprints.Unit("turningUnit", maxVelocity: 18, acceleration: 5,
+			rotationalVelocity: 1, alignBeforeTurn: true, radius: 38);
+		turningUnitDef.Traits.Add(CreateInfantryAnimationTrait());
 
 		var startPos = new Vector2d((Fixed64)200, (Fixed64)200);
-		var unit = world.SpawnEntity(mobileBaseDef, new TransformComponent
+		var unit = world.SpawnEntity(turningUnitDef, new TransformComponent
 		{
 			Position = startPos,
 			PreviousPosition = startPos,
@@ -262,7 +290,7 @@ public sealed class AnimationTests
 		var handle = new EntityHandle(unit);
 		world.Pathfinding.ComputePath(handle, (6, 2), true);
 
-		// While alignBeforeTurn rotates the mobile base in place, velocity stays 0 but Move animation must play.
+		// While alignBeforeTurn rotates the unit in place, velocity stays 0 but Move animation must play.
 		core.Step((Fixed64)0.1);
 		Assert.Equal(Fixed64.Zero, unit.Get<VelocityComponent>().Velocity);
 		Assert.NotEqual(Fixed64.Zero, unit.Get<TransformComponent>().Rotation);
