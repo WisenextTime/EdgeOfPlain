@@ -74,6 +74,7 @@ public class GameWorld : IDisposable
 	public GameContent Content { get; }
 
 	public GameMap Map { get; private set; }
+	public MatchRules Rules { get; internal set; } = MatchRules.Default;
 	public bool IsPaused { get; internal set; }
 	public long Tick { get; private set; }
 	public long LastSimulationId { get; private set; }
@@ -323,6 +324,7 @@ public class GameWorld : IDisposable
 		_services = state._services;
 		state._services = [];
 		Map = state.Map;
+		Rules = state.Rules;
 		Tick = state.Tick;
 		LastSimulationId = state.LastSimulationId;
 		Triggers = state.Triggers;

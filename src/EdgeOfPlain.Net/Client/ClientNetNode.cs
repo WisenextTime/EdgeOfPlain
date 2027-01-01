@@ -125,6 +125,7 @@ public sealed class ClientNetNode : INetNode
 		=> PendingMapKey is null ? null : _pendingMapInfo;
 	public IMapCache? MapCache { get; set; }
 	public Map? PendingMap { get; private set; }
+	public MatchRules PendingMatchRules { get; private set; } = MatchRules.Default;
 	public bool IsStarted => Room.State == BattleRoomState.Running;
 	public bool IsSynchronizing => _sync.IsSynchronizing;
 	public Exception? SynchronizationError => _sync.SynchronizationError;
@@ -378,7 +379,8 @@ public sealed class ClientNetNode : INetNode
 				case TurnMessage.MapInfo when Room.State == BattleRoomState.Lobby && PlayerId is not null:
 					var info = TurnProtocol.ReadMapInfo(reader);
 					PendingMapKey = info.Key;
-					_pendingMapInfo = info;
+					_pendingMapInfo = (info.Key, info.MapId, info.Checksum);
+					PendingMatchRules = info.Rules;
 					PendingMap = null;
 					_worldSeeds.Remove(info.Key);
 					Room.State = BattleRoomState.Loading;

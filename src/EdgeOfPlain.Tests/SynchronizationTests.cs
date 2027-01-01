@@ -272,8 +272,7 @@ public sealed class SynchronizationTests
 		var sentStart = false;
 		var sentBadBegin = false;
 		LiteNetLib.NetPeer? clientPeer = null;
-		var mapBytes = System.Text.Encoding.UTF8.GetBytes(
-			Tomlyn.TomlSerializer.Serialize(new Map(1, 1), content.Schema.Options));
+		var mapBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Map(1, 1), content.Schema.Options);
 		var listener = new LiteNetLib.EventBasedNetListener();
 		listener.ConnectionRequestEvent += request => request.AcceptIfKey(TurnProtocol.ConnectionKey);
 		listener.PeerConnectedEvent += peer => clientPeer = peer;

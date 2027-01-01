@@ -41,6 +41,22 @@ public sealed class EntityBlueprintBuilder
 		_entries.Add(new Entry(typeof(T), componentType, (definition, entity) => entity.Set(factory(definition))));
 	}
 
+	public void Replace<T>(T component) where T : unmanaged
+	{
+		var componentType = RegisterComponent<T>();
+		var entry = new Entry(typeof(T), componentType, (_, entity) => entity.Set(component));
+		for (var i = 0; i < _entries.Count; i++)
+		{
+			if (_entries[i].Type == typeof(T))
+			{
+				_entries[i] = entry;
+				return;
+			}
+		}
+
+		_entries.Add(entry);
+	}
+
 	public void OnSpawn(Action<EntitySpawnContext> callback)
 	{
 		ArgumentNullException.ThrowIfNull(callback);

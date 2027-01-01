@@ -8,22 +8,27 @@ namespace EdgeOfPlain.Core.Game.Pathfinding;
 public sealed class FlowFieldCache(
 	GameMap map,
 	OccupancyGrid occupancy,
-	Func<int, int, PassageMask, int, bool, int> cost)
+	Func<int, int, PassageMask, SpatialLayer, int, bool, int> cost)
 {
 	private const int MaxFields = 32;
 
-	private readonly Dictionary<(long Goal, PassageMask Mask, int Radius, bool Collision, int Version), FlowField> _fields = [];
+	private readonly Dictionary<(long Goal, PassageMask Mask, SpatialLayer Layer, int Radius, bool Collision, int Version), FlowField> _fields = [];
 	private readonly LinkedList<FlowField> _order = new();
-	private readonly List<(long Goal, PassageMask Mask, int Radius, bool Collision, int Version)> _staleKeys = [];
+	private readonly List<(long Goal, PassageMask Mask, SpatialLayer Layer, int Radius, bool Collision, int Version)> _staleKeys = [];
 
-	public FlowField GetOrCreate(long goalTile, PassageMask mask, int radius = 0, bool enableCollision = true)
+	public FlowField GetOrCreate(
+		long goalTile,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
+		int radius = 0,
+		bool enableCollision = true)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(radius);
 		if (!enableCollision) radius = 0;
 		var version = occupancy.Version;
 		CleanStale(version);
 
-		var key = (goalTile, mask, radius, enableCollision, version);
+		var key = (goalTile, mask, collisionLayer, radius, enableCollision, version);
 
 		if (_fields.TryGetValue(key, out var field))
 		{
@@ -32,7 +37,7 @@ public sealed class FlowFieldCache(
 			return field;
 		}
 
-		field = new FlowField(map, goalTile, mask, (x, y, passage) => cost(x, y, passage, radius, enableCollision));
+		field = new FlowField(map, goalTile, mask, (x, y, passage) => cost(x, y, passage, collisionLayer, radius, enableCollision));
 		_fields.Add(key, field);
 		_order.AddFirst(field);
 
@@ -51,6 +56,9 @@ public sealed class FlowFieldCache(
 
 		return field;
 	}
+
+	public FlowField GetOrCreate(long goalTile, PassageMask mask, int radius = 0, bool enableCollision = true)
+		=> GetOrCreate(goalTile, mask, SpatialLayers.DefaultFromPassage(mask), radius, enableCollision);
 
 	private void CleanStale(int version)
 	{

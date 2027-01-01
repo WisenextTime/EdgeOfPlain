@@ -2,13 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
-using System.Text;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
+using System.Text.Json;
 using LiteNetLib;
 using LiteNetLib.Utils;
-using Tomlyn;
 
 namespace EdgeOfPlain.Net;
 
@@ -175,23 +174,26 @@ internal static class TurnProtocol
 		return (administrator, players);
 	}
 
-	public static NetDataWriter MapInfo(WorldKey key, string mapId, string checksum)
+	public static NetDataWriter MapInfo(WorldKey key, string mapId, string checksum, MatchRules? rules = null)
 	{
 		var writer = Create(TurnMessage.MapInfo);
 		writer.Put(key.Value);
 		writer.Put(mapId);
 		writer.Put(checksum);
+		writer.Put((rules ?? MatchRules.Default).ToFlags());
 		return writer;
 	}
 
-	public static (WorldKey Key, string MapId, string Checksum) ReadMapInfo(NetDataReader reader)
+	public static (WorldKey Key, string MapId, string Checksum, MatchRules Rules) ReadMapInfo(NetDataReader reader)
 	{
 		var key = new WorldKey(reader.GetInt());
 		var mapId = ReadString(reader, MaxStringCharacters);
 		var checksum = ReadString(reader, ChecksumCharacters);
+		Require(reader.AvailableBytes == sizeof(byte));
+		var rules = MatchRules.FromFlags(reader.GetByte());
 		Require(key.IsValid && mapId.Length > 0 && checksum.Length > 0);
 		RequireEnd(reader);
-		return (key, mapId, checksum);
+		return (key, mapId, checksum, rules);
 	}
 
 	public static NetDataWriter MapDataRequest(WorldKey key)
@@ -261,7 +263,7 @@ internal static class TurnProtocol
 		var bytes = ReadPayload(reader, options.MaxMapBytes);
 		Require(bytes.Length > 0);
 		RequireEnd(reader);
-		return (key, TomlSerializer.Deserialize<Map>(Encoding.UTF8.GetString(bytes), schema.Options));
+		return (key, JsonSerializer.Deserialize<Map>(bytes, schema.Options));
 	}
 
 	public static NetDataWriter Start(int count)

@@ -66,15 +66,16 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 			}
 		}
 
-		var orderedBuildings = new List<(int Index, IReadOnlyCollection<long> Tiles)>(Occupancy.Buildings.Count);
+		var orderedBuildings = new List<(int Index, SpatialLayer Layers, IReadOnlyCollection<long> Tiles)>(Occupancy.Buildings.Count);
 		foreach (var (handle, tiles) in Occupancy.Buildings)
-			orderedBuildings.Add((snapshotWriter.GetEntityIndex(handle), tiles));
+			orderedBuildings.Add((snapshotWriter.GetEntityIndex(handle), Occupancy.GetBuildingLayers(handle), tiles));
 		orderedBuildings.Sort(static (left, right) => left.Index.CompareTo(right.Index));
 
 		writer.Write(orderedBuildings.Count);
-		foreach (var (entityIndex, tiles) in orderedBuildings)
+		foreach (var (entityIndex, layers, tiles) in orderedBuildings)
 		{
 			writer.Write(entityIndex);
+			writer.Write((byte)layers);
 			writer.Write(tiles.Count);
 			foreach (var tile in tiles) writer.Write(tile);
 		}
@@ -115,15 +116,18 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 			_paths.Add(handle, restored);
 		}
 
-		var occupied = new Dictionary<EntityHandle, long[]>();
-		var buildingCount = snapshotReader.ReadCount(2 * sizeof(int));
+		var occupied = new Dictionary<EntityHandle, (SpatialLayer Layers, long[] Tiles)>();
+		var buildingCount = snapshotReader.ReadCount(2 * sizeof(int) + sizeof(byte));
 		for (var i = 0; i < buildingCount; i++)
 		{
 			var handle = snapshotReader.GetEntityHandle(reader.ReadInt32());
+			var layers = (SpatialLayer)reader.ReadByte();
+			if ((layers & ~SpatialLayer.All) != SpatialLayer.None)
+				throw new InvalidDataException("Invalid occupancy layer mask.");
 			var tileCount = snapshotReader.ReadCount(sizeof(long));
 			var tiles = new long[tileCount];
 			for (var k = 0; k < tileCount; k++) tiles[k] = reader.ReadInt64();
-			if (!occupied.TryAdd(handle, tiles))
+			if (!occupied.TryAdd(handle, (layers, tiles)))
 				throw new InvalidDataException("Duplicate occupied entity.");
 		}
 
@@ -143,21 +147,29 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		var entity = handle.Value;
 		if (!entity.IsAlive()) return;
 
-		var move = entity.Get<MoveTypeComponent>();
+		if (!entity.TryGet<NavigationMaskComponent>(out var nav) || !nav.CanMove || nav.ActivePassage == PassageMask.None)
+		{
+			ClearPath(handle);
+			return;
+		}
+
+		var collisionLayer = entity.TryGet<SpatialLayerComponent>(out var layer)
+			? layer.CollisionLayer
+			: SpatialLayer.Ground;
 		var hasCollision = entity.TryGet<CollisionComponent>(out var collision) && collision.EnableCollision;
 		var radius = hasCollision ? Math.Max(0, collision.Radius) : 0;
-		var clamped = ClampGoal(goalTile, move.Type, radius, hasCollision);
-		if (Cost(clamped.X, clamped.Y, move.Type, radius, hasCollision) <= 0)
+		var clamped = ClampGoal(goalTile, nav.ActivePassage, collisionLayer, radius, hasCollision);
+		if (Cost(clamped.X, clamped.Y, nav.ActivePassage, collisionLayer, radius, hasCollision) <= 0)
 		{
 			ClearPath(handle);
 			return;
 		}
 		var packed = FlowField.Pack(clamped.X, clamped.Y);
-		var field = Fields.GetOrCreate(packed, move.Type, radius, hasCollision);
+		var field = Fields.GetOrCreate(packed, nav.ActivePassage, collisionLayer, radius, hasCollision);
 
 		var position = entity.Get<TransformComponent>().Position;
 		var tile = Map.WorldToTile(position);
-		var waypoints = BuildPath(field, position, tile.X, tile.Y, move.Type, hasCollision);
+		var waypoints = BuildPath(field, position, tile.X, tile.Y, nav.ActivePassage, collisionLayer, hasCollision);
 
 		if (fresh || !HasPath(handle))
 			SetPath(handle, waypoints, packed);
@@ -171,6 +183,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		int startX,
 		int startY,
 		PassageMask mask,
+		SpatialLayer collisionLayer,
 		bool enableCollision)
 	{
 		var waypoints = new List<Vector2d>();
@@ -192,10 +205,10 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 				var ny = y + dy;
 				var fieldDist = field.Distance(nx, ny);
 				if (fieldDist >= Fixed64.MaxValue) continue;
-				if (!IsTilePassable(nx, ny, mask, enableCollision)) continue;
+				if (!IsTilePassable(nx, ny, mask, collisionLayer, enableCollision)) continue;
 				if (dx != 0 && dy != 0 &&
-				    (!IsTilePassable(x + dx, y, mask, enableCollision) ||
-				     !IsTilePassable(x, y + dy, mask, enableCollision)))
+				    (!IsTilePassable(x + dx, y, mask, collisionLayer, enableCollision) ||
+				     !IsTilePassable(x, y + dy, mask, collisionLayer, enableCollision)))
 					continue;
 
 				var center = Map.TileCenter(nx, ny);
@@ -272,10 +285,33 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 
 	public int Count => _paths.Count;
 
+	public bool CanPlace(int tileX, int tileY, Footprint construction, PassageMask placementMask, SpatialLayer occupiedLayers)
+	{
+		if (placementMask == PassageMask.None) return false;
+
+		for (var y = tileY - construction.Up; y <= tileY + construction.Down; y++)
+		for (var x = tileX - construction.Left; x <= tileX + construction.Right; x++)
+		{
+			if (!Map.IsInside(x, y)) return false;
+			if ((Map.GetTerrainPassage(x, y) & placementMask) == PassageMask.None) return false;
+			if (Occupancy.IsOccupied(x, y, occupiedLayers)) return false;
+		}
+
+		return true;
+	}
+
 	public (int X, int Y) ClampGoal((int X, int Y) goal, PassageMask mask, int collisionRadius = 0, bool enableCollision = true)
+		=> ClampGoal(goal, mask, SpatialLayers.DefaultFromPassage(mask), collisionRadius, enableCollision);
+
+	public (int X, int Y) ClampGoal(
+		(int X, int Y) goal,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
+		int collisionRadius = 0,
+		bool enableCollision = true)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(collisionRadius);
-		if (Cost(goal.X, goal.Y, mask, collisionRadius, enableCollision) > 0) return goal;
+		if (Cost(goal.X, goal.Y, mask, collisionLayer, collisionRadius, enableCollision) > 0) return goal;
 
 		for (var radius = 1; radius <= Map.Width + Map.Height; radius++)
 		{
@@ -287,13 +323,13 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 				var dy = radius - Math.Abs(dx);
 
 				var yPlus = goal.Y + dy;
-				if ((uint)yPlus < (uint)Map.Height && Cost(x, yPlus, mask, collisionRadius, enableCollision) > 0)
+				if ((uint)yPlus < (uint)Map.Height && Cost(x, yPlus, mask, collisionLayer, collisionRadius, enableCollision) > 0)
 					return (x, yPlus);
 
 				if (dy != 0)
 				{
 					var yMinus = goal.Y - dy;
-					if ((uint)yMinus < (uint)Map.Height && Cost(x, yMinus, mask, collisionRadius, enableCollision) > 0)
+					if ((uint)yMinus < (uint)Map.Height && Cost(x, yMinus, mask, collisionLayer, collisionRadius, enableCollision) > 0)
 						return (x, yMinus);
 				}
 			}
@@ -302,12 +338,16 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		return goal;
 	}
 
-	public int Cost(int tileX, int tileY, PassageMask mask) => Cost(tileX, tileY, mask, 0, true);
+	public int Cost(int tileX, int tileY, PassageMask mask)
+		=> Cost(tileX, tileY, mask, SpatialLayers.DefaultFromPassage(mask), 0, true);
 
 	public int Cost(int tileX, int tileY, PassageMask mask, int radius, bool enableCollision)
+		=> Cost(tileX, tileY, mask, SpatialLayers.DefaultFromPassage(mask), radius, enableCollision);
+
+	public int Cost(int tileX, int tileY, PassageMask mask, SpatialLayer collisionLayer, int radius, bool enableCollision)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(radius);
-		var centerCost = PointCost(tileX, tileY, mask, enableCollision);
+		var centerCost = PointCost(tileX, tileY, mask, collisionLayer, enableCollision);
 		if (centerCost == 0 || !enableCollision || radius == 0) return centerCost;
 		var centerX = (long)tileX * GameMap.TileSize + GameMap.TileSize / 2;
 		var centerY = (long)tileY * GameMap.TileSize + GameMap.TileSize / 2;
@@ -325,23 +365,23 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 			var dx = Math.Max(0, Math.Max((long)x * GameMap.TileSize - centerX, centerX - ((long)x + 1) * GameMap.TileSize));
 			var dy = Math.Max(0, Math.Max((long)y * GameMap.TileSize - centerY, centerY - ((long)y + 1) * GameMap.TileSize));
 			if (dx * dx + dy * dy >= squaredRadius) continue;
-			if (PointCost(x, y, mask, true) == 0) return 0;
+			if (PointCost(x, y, mask, collisionLayer, true) == 0) return 0;
 		}
 		return centerCost;
 	}
 
-	private int PointCost(int tileX, int tileY, PassageMask mask, bool enableCollision)
+	private int PointCost(int tileX, int tileY, PassageMask mask, SpatialLayer collisionLayer, bool enableCollision)
 	{
+		if (enableCollision && collisionLayer != SpatialLayer.None && Occupancy.IsOccupied(tileX, tileY, collisionLayer))
+			return 0;
+
 		var best = 0;
 
-		for (var bit = 1; bit <= 8; bit <<= 1)
+		for (var bit = 1; bit <= (int)PassageMask.Cliff; bit <<= 1)
 		{
 			if ((mask & (PassageMask)bit) == 0) continue;
 
 			var cost = Map.GetMoveCost(tileX, tileY, (PassageMask)bit);
-
-			if (enableCollision && Occupancy.IsOccupied(tileX, tileY) && (PassageMask)bit != PassageMask.Air)
-				cost = 0;
 
 			if (cost > 0)
 				best = best == 0 ? cost : Math.Min(best, cost);
@@ -351,9 +391,20 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 	}
 
 	public bool IsTilePassable(int tileX, int tileY, PassageMask mask, bool enableCollision = true)
-		=> Map.IsInside(tileX, tileY) && PointCost(tileX, tileY, mask, enableCollision) > 0;
+		=> IsTilePassable(tileX, tileY, mask, SpatialLayers.DefaultFromPassage(mask), enableCollision);
+
+	public bool IsTilePassable(int tileX, int tileY, PassageMask mask, SpatialLayer collisionLayer, bool enableCollision = true)
+		=> Map.IsInside(tileX, tileY) && PointCost(tileX, tileY, mask, collisionLayer, enableCollision) > 0;
 
 	public bool OverlapsBlockedTile(Vector2d position, PassageMask mask, int radius, bool enableCollision = true)
+		=> OverlapsBlockedTile(position, mask, SpatialLayers.DefaultFromPassage(mask), radius, enableCollision);
+
+	public bool OverlapsBlockedTile(
+		Vector2d position,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
+		int radius,
+		bool enableCollision = true)
 	{
 		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
 		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
@@ -366,7 +417,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 				return true;
 
 			var tile = Map.WorldToTile(position);
-			return !IsTilePassable(tile.X, tile.Y, mask, enableCollision);
+			return !IsTilePassable(tile.X, tile.Y, mask, collisionLayer, enableCollision);
 		}
 
 		var r = (Fixed64)effectiveRadius;
@@ -381,7 +432,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		for (var y = minY; y <= maxY; y++)
 		for (var x = minX; x <= maxX; x++)
 		{
-			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+			if (IsTilePassable(x, y, mask, collisionLayer, enableCollision)) continue;
 
 			var tileMinX = (Fixed64)x * _tileSize;
 			var tileMinY = (Fixed64)y * _tileSize;
@@ -398,6 +449,15 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 	public Vector2d ComputeWallNormal(
 		Vector2d position,
 		PassageMask mask,
+		int radius,
+		Fixed64 probeMargin,
+		bool enableCollision = true)
+		=> ComputeWallNormal(position, mask, SpatialLayers.DefaultFromPassage(mask), radius, probeMargin, enableCollision);
+
+	public Vector2d ComputeWallNormal(
+		Vector2d position,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
 		int radius,
 		Fixed64 probeMargin,
 		bool enableCollision = true)
@@ -437,7 +497,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		for (var y = minY; y <= maxY; y++)
 		for (var x = minX; x <= maxX; x++)
 		{
-			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+			if (IsTilePassable(x, y, mask, collisionLayer, enableCollision)) continue;
 
 			var tileMinX = (Fixed64)x * _tileSize;
 			var tileMinY = (Fixed64)y * _tileSize;
@@ -458,10 +518,10 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 				var toTop = position.Y - tileMinY;
 				var toBottom = tileMaxY - position.Y;
 
-				var leftOpen = IsTilePassable(x - 1, y, mask, enableCollision);
-				var rightOpen = IsTilePassable(x + 1, y, mask, enableCollision);
-				var topOpen = IsTilePassable(x, y - 1, mask, enableCollision);
-				var bottomOpen = IsTilePassable(x, y + 1, mask, enableCollision);
+				var leftOpen = IsTilePassable(x - 1, y, mask, collisionLayer, enableCollision);
+				var rightOpen = IsTilePassable(x + 1, y, mask, collisionLayer, enableCollision);
+				var topOpen = IsTilePassable(x, y - 1, mask, collisionLayer, enableCollision);
+				var bottomOpen = IsTilePassable(x, y + 1, mask, collisionLayer, enableCollision);
 
 				if (!leftOpen && !rightOpen && !topOpen && !bottomOpen)
 				{
@@ -502,13 +562,22 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		PassageMask mask,
 		int radius,
 		bool enableCollision = true)
+		=> MoveWithTerrainCollision(start, displacement, mask, SpatialLayers.DefaultFromPassage(mask), radius, enableCollision);
+
+	public Vector2d MoveWithTerrainCollision(
+		Vector2d start,
+		Vector2d displacement,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
+		int radius,
+		bool enableCollision = true)
 	{
 		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
 
 		if (displacement.MagnitudeSquared == Fixed64.Zero)
 		{
-			return OverlapsBlockedTile(start, mask, effectiveRadius, enableCollision)
-				? ResolveTerrainCollision(start, start, mask, effectiveRadius, enableCollision)
+			return OverlapsBlockedTile(start, mask, collisionLayer, effectiveRadius, enableCollision)
+				? ResolveTerrainCollision(start, start, mask, collisionLayer, effectiveRadius, enableCollision)
 				: start;
 		}
 
@@ -520,7 +589,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 
 		for (var i = 0; i < steps; i++)
 		{
-			var next = ResolveTerrainCollision(current + stepDelta, current, mask, effectiveRadius, enableCollision);
+			var next = ResolveTerrainCollision(current + stepDelta, current, mask, collisionLayer, effectiveRadius, enableCollision);
 			if ((next - current).MagnitudeSquared == Fixed64.Zero) break;
 			current = next;
 		}
@@ -534,11 +603,20 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		PassageMask mask,
 		int radius,
 		bool enableCollision = true)
+		=> HasLineOfSight(start, end, mask, SpatialLayers.DefaultFromPassage(mask), radius, enableCollision);
+
+	public bool HasLineOfSight(
+		Vector2d start,
+		Vector2d end,
+		PassageMask mask,
+		SpatialLayer collisionLayer,
+		int radius,
+		bool enableCollision = true)
 	{
 		var effectiveRadius = enableCollision ? Math.Max(0, radius) : 0;
 		var delta = end - start;
 		var lengthSq = delta.MagnitudeSquared;
-		if (lengthSq == Fixed64.Zero) return !OverlapsBlockedTile(end, mask, effectiveRadius, enableCollision);
+		if (lengthSq == Fixed64.Zero) return !OverlapsBlockedTile(end, mask, collisionLayer, effectiveRadius, enableCollision);
 
 		var maxStep = ComputeMaxStep(effectiveRadius);
 		var length = FixedMath.Sqrt(lengthSq);
@@ -547,7 +625,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		for (var i = 1; i <= steps; i++)
 		{
 			var sample = i == steps ? end : start + delta * ((Fixed64)i / (Fixed64)steps);
-			if (OverlapsBlockedTile(sample, mask, effectiveRadius, enableCollision)) return false;
+			if (OverlapsBlockedTile(sample, mask, collisionLayer, effectiveRadius, enableCollision)) return false;
 		}
 
 		return true;
@@ -592,6 +670,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		Vector2d candidate,
 		Vector2d fallback,
 		PassageMask mask,
+		SpatialLayer collisionLayer,
 		int effectiveRadius,
 		bool enableCollision)
 	{
@@ -606,29 +685,29 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 				FixedMath.Clamp(candidate.X, Fixed64.Zero, maxX),
 				FixedMath.Clamp(candidate.Y, Fixed64.Zero, maxY));
 			var tile = Map.WorldToTile(clamped);
-			if (IsTilePassable(tile.X, tile.Y, mask, enableCollision)) return clamped;
+			if (IsTilePassable(tile.X, tile.Y, mask, collisionLayer, enableCollision)) return clamped;
 
 			var slideX = new Vector2d(clamped.X, FixedMath.Clamp(fallback.Y, Fixed64.Zero, maxY));
 			var slideXTile = Map.WorldToTile(slideX);
-			if (IsTilePassable(slideXTile.X, slideXTile.Y, mask, enableCollision)) return slideX;
+			if (IsTilePassable(slideXTile.X, slideXTile.Y, mask, collisionLayer, enableCollision)) return slideX;
 
 			var slideY = new Vector2d(FixedMath.Clamp(fallback.X, Fixed64.Zero, maxX), clamped.Y);
 			var slideYTile = Map.WorldToTile(slideY);
-			if (IsTilePassable(slideYTile.X, slideYTile.Y, mask, enableCollision)) return slideY;
+			if (IsTilePassable(slideYTile.X, slideYTile.Y, mask, collisionLayer, enableCollision)) return slideY;
 
 			return fallback;
 		}
 
 		var r = (Fixed64)effectiveRadius;
-		var resolved = Depenetrate(candidate, r, mask, enableCollision);
-		var resolvedPen = MaxBlockedPenetration(resolved, r, mask, enableCollision);
+		var resolved = Depenetrate(candidate, r, mask, collisionLayer, enableCollision);
+		var resolvedPen = MaxBlockedPenetration(resolved, r, mask, collisionLayer, enableCollision);
 		if (resolvedPen <= _overlapTolerance) return resolved;
 
-		var fallbackPen = MaxBlockedPenetration(fallback, r, mask, enableCollision);
-		var slideXPos = Depenetrate(new Vector2d(candidate.X, fallback.Y), r, mask, enableCollision);
-		var slideXPen = MaxBlockedPenetration(slideXPos, r, mask, enableCollision);
-		var slideYPos = Depenetrate(new Vector2d(fallback.X, candidate.Y), r, mask, enableCollision);
-		var slideYPen = MaxBlockedPenetration(slideYPos, r, mask, enableCollision);
+		var fallbackPen = MaxBlockedPenetration(fallback, r, mask, collisionLayer, enableCollision);
+		var slideXPos = Depenetrate(new Vector2d(candidate.X, fallback.Y), r, mask, collisionLayer, enableCollision);
+		var slideXPen = MaxBlockedPenetration(slideXPos, r, mask, collisionLayer, enableCollision);
+		var slideYPos = Depenetrate(new Vector2d(fallback.X, candidate.Y), r, mask, collisionLayer, enableCollision);
+		var slideYPen = MaxBlockedPenetration(slideYPos, r, mask, collisionLayer, enableCollision);
 
 		var bestPos = fallback;
 		var bestPen = fallbackPen;
@@ -675,7 +754,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		}
 	}
 
-	private Vector2d Depenetrate(Vector2d position, Fixed64 r, PassageMask mask, bool enableCollision)
+	private Vector2d Depenetrate(Vector2d position, Fixed64 r, PassageMask mask, SpatialLayer collisionLayer, bool enableCollision)
 	{
 		var threshold = FixedMath.Max(Fixed64.Zero, r - _overlapTolerance);
 		var thresholdSq = threshold * threshold;
@@ -694,7 +773,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 			for (var y = minY; y <= maxY; y++)
 			for (var x = minX; x <= maxX; x++)
 			{
-				if (IsTilePassable(x, y, mask, enableCollision)) continue;
+				if (IsTilePassable(x, y, mask, collisionLayer, enableCollision)) continue;
 
 				var tileMinX = (Fixed64)x * _tileSize;
 				var tileMinY = (Fixed64)y * _tileSize;
@@ -715,10 +794,10 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 					var toTop = current.Y - tileMinY;
 					var toBottom = tileMaxY - current.Y;
 
-					var leftOpen = IsTilePassable(x - 1, y, mask, enableCollision);
-					var rightOpen = IsTilePassable(x + 1, y, mask, enableCollision);
-					var topOpen = IsTilePassable(x, y - 1, mask, enableCollision);
-					var bottomOpen = IsTilePassable(x, y + 1, mask, enableCollision);
+					var leftOpen = IsTilePassable(x - 1, y, mask, collisionLayer, enableCollision);
+					var rightOpen = IsTilePassable(x + 1, y, mask, collisionLayer, enableCollision);
+					var topOpen = IsTilePassable(x, y - 1, mask, collisionLayer, enableCollision);
+					var bottomOpen = IsTilePassable(x, y + 1, mask, collisionLayer, enableCollision);
 
 					if (!leftOpen && !rightOpen && !topOpen && !bottomOpen)
 					{
@@ -795,7 +874,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		return current;
 	}
 
-	private Fixed64 MaxBlockedPenetration(Vector2d position, Fixed64 r, PassageMask mask, bool enableCollision)
+	private Fixed64 MaxBlockedPenetration(Vector2d position, Fixed64 r, PassageMask mask, SpatialLayer collisionLayer, bool enableCollision)
 	{
 		var mapWidth = (Fixed64)(Map.Width * GameMap.TileSize);
 		var mapHeight = (Fixed64)(Map.Height * GameMap.TileSize);
@@ -812,7 +891,7 @@ public sealed class WorldPathfinding : IWorldSnapshotParticipant
 		for (var y = minY; y <= maxY; y++)
 		for (var x = minX; x <= maxX; x++)
 		{
-			if (IsTilePassable(x, y, mask, enableCollision)) continue;
+			if (IsTilePassable(x, y, mask, collisionLayer, enableCollision)) continue;
 
 			var tileMinX = (Fixed64)x * _tileSize;
 			var tileMinY = (Fixed64)y * _tileSize;

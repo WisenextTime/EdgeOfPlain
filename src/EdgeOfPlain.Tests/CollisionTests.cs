@@ -29,15 +29,15 @@ public sealed class CollisionTests : PathSystemTestBase
 	}
 
 	[Fact]
-	public void TomlSettingsAndDefaultsReachTheSpawnedComponent()
+	public void JsonSettingsAndDefaultsReachTheSpawnedComponent()
 	{
 		Content.Schema.RegisterType(typeof(EntityDef));
 		var defaults = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'entity'\nid = 'default'\nmaxHealth = 10\ntexture = 'unit'", Content.Schema));
+			"""{ "type": "entity", "id": "default", "maxHealth": 10, "texture": "unit" }""", Content.Schema));
 		Assert.True(defaults.EnableCollision);
 		Assert.Equal(16, defaults.Radius);
 		var definition = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(
-			"type = 'entity'\nid = 'custom'\nmaxHealth = 10\ntexture = 'unit'\nenableCollision = false\nradius = 29", Content.Schema));
+			"""{ "type": "entity", "id": "custom", "maxHealth": 10, "texture": "unit", "enableCollision": false, "radius": 29 }""", Content.Schema));
 		using var game = new GameWorld(PathTestMaps.Build(5, 5, (_, _) => PathTestMaps.GroundKind, Content), Content);
 		var entity = Spawn(game, definition, V(80, 80));
 		var collision = entity.Get<CollisionComponent>();

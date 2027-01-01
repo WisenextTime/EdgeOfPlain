@@ -278,7 +278,7 @@ public sealed class BlueprintManager
 		});
 		components.Add(new TransformComponent());
 		components.Add(new OwnerComponent());
-		components.Add(new MoveTypeComponent(definition.MoveType));
+		components.Add(SpatialLayerComponent.CreateDefault(definition.ResolveInitialLayer()));
 		components.Add(new CollisionComponent(definition.EnableCollision, definition.Radius));
 
 		return components;

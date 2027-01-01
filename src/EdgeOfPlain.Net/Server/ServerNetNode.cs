@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using EdgeOfPlain.Core.Definitions;
@@ -13,9 +12,9 @@ using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 using LiteNetLib;
+using System.Text.Json;
 using LiteNetLib.Utils;
 using Microsoft.Extensions.Logging;
-using Tomlyn;
 
 namespace EdgeOfPlain.Net.Server;
 
@@ -56,6 +55,7 @@ public sealed class ServerNetNode : INetNode
 	private byte[] _mapBytes = [];
 	private string _mapId = "";
 	private string _mapChecksum = "";
+	private MatchRules _matchRules = MatchRules.Default;
 	private long _phaseStarted;
 	private long _nextTurnAt;
 	private long _hashTick;
@@ -145,13 +145,13 @@ public sealed class ServerNetNode : INetNode
 		return _sync.BeginSynchronizeAsync(cancellationToken);
 	}
 
-	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null)
+	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null, MatchRules? rules = null)
 	{
 		ThrowIfDisposed();
 		if (Room.State != BattleRoomState.Lobby || ActivePlayerCount == 0)
 			throw new InvalidOperationException("The room cannot start.");
 
-		var bytes = Encoding.UTF8.GetBytes(TomlSerializer.Serialize(map, _content.Schema.Options));
+		var bytes = JsonSerializer.SerializeToUtf8Bytes(map, _content.Schema.Options);
 		if (bytes.Length > Room.Options.MaxMapBytes)
 			throw new ArgumentOutOfRangeException(nameof(map), "Map is too large for this room.");
 
@@ -160,9 +160,10 @@ public sealed class ServerNetNode : INetNode
 		_mapBytes = bytes;
 		_mapChecksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 		_mapId = $"map-{_mapChecksum[..16]}";
+		_matchRules = rules ?? MatchRules.Default;
 		Room.State = BattleRoomState.Loading;
 		_phaseStarted = _options.TimeProvider.GetTimestamp();
-		Broadcast(TurnProtocol.MapInfo(WorldKey.Primary, _mapId, _mapChecksum));
+		Broadcast(TurnProtocol.MapInfo(WorldKey.Primary, _mapId, _mapChecksum, _matchRules));
 	}
 
 	public bool TryGetWorldSeed(WorldKey key, out WorldRandomSeed seed) => _worldSeeds.TryGetValue(key, out seed);
@@ -552,9 +553,14 @@ public sealed class ServerNetNode : INetNode
 	private void PollTurnTimer()
 	{
 		if (!IsStarted) return;
-		if (_options.TimeProvider.GetElapsedTime(_nextTurnAt) < _options.TurnInterval) return;
+		var elapsed = _options.TimeProvider.GetElapsedTime(_nextTurnAt);
+		if (elapsed < _options.TurnInterval) return;
 		BroadcastFrame();
-		_nextTurnAt = _options.TimeProvider.GetTimestamp();
+		var intervalTicks = (long)Math.Round(_options.TurnInterval.TotalSeconds * _options.TimeProvider.TimestampFrequency);
+		if (intervalTicks > 0 && elapsed < _options.TurnInterval + _options.TurnInterval)
+			_nextTurnAt += intervalTicks;
+		else
+			_nextTurnAt = _options.TimeProvider.GetTimestamp();
 	}
 
 	private void BroadcastFrame()

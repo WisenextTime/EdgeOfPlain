@@ -128,7 +128,8 @@ public sealed class GameContent
 		components.Register<HealthComponent>();
 		components.Register<TransformComponent>();
 		components.Register<OwnerComponent>();
-		components.Register<MoveTypeComponent>();
+		components.Register<SpatialLayerComponent>();
+		components.Register<NavigationMaskComponent>();
 		components.Register<CollisionComponent>();
 		components.Register<SimulationIdComponent>();
 	}

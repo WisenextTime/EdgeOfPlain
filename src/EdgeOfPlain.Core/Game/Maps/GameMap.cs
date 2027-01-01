@@ -70,6 +70,8 @@ public sealed class GameMap
 	public RectangleF Bounds { get; }
 	public IReadOnlyList<MapTileset> Tilesets => _tilesets;
 	public IReadOnlyList<TileRendererDef> Renderers => _renderers;
+	public IReadOnlyList<RegionDef> Regions => _regions;
+	public IReadOnlyList<TriggerDef> Triggers => _triggers;
 	public IReadOnlyList<MapChunk> Chunks { get; }
 	public TriggerProgram Program { get; }
 
@@ -145,6 +147,11 @@ public sealed class GameMap
 		=> IsInside(tileX, tileY) && _terrainGrid[tileY * _width + tileX] is { } terrain
 			? terrain.GetMoveCost(passage)
 			: 0;
+
+	public PassageMask GetTerrainPassage(int tileX, int tileY)
+		=> IsInside(tileX, tileY) && _terrainGrid[tileY * _width + tileX] is { } terrain
+			? terrain.Passage
+			: PassageMask.None;
 
 	public Vector2d TileToWorld(int tileX, int tileY)
 		=> new((Fixed64)(tileX * TileSize), (Fixed64)(tileY * TileSize));

@@ -30,7 +30,8 @@ public sealed class BlueprintManagerTests
 		Assert.Equal(15, entity.Get<HealthComponent>().Health);
 		Assert.True(entity.Has<TransformComponent>());
 		Assert.True(entity.Has<OwnerComponent>());
-		Assert.True(entity.Has<MoveTypeComponent>());
+		Assert.True(entity.Has<SpatialLayerComponent>());
+		Assert.True(entity.Has<NavigationMaskComponent>());
 		Assert.True(entity.Has<CollisionComponent>());
 		Assert.Equal((Fixed64)60, entity.Get<VelocityComponent>().MaxVelocity);
 		Assert.False(entity.Has<BuildingComponent>());

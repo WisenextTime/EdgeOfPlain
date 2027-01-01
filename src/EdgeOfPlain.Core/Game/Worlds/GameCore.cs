@@ -30,6 +30,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 	public CoreCommandDispatcher Dispatcher { get; }
 	public PlayerTable Players { get; }
 	public ResourceManager Resources { get; }
+	public MatchRules Rules { get; set; } = MatchRules.Default;
 
 	public void Pause()
 	{
@@ -71,7 +72,7 @@ public sealed class GameCore : IDisposable, ICommandSink
 		if (!key.IsValid) throw new ArgumentOutOfRangeException(nameof(key), key, "World key must be positive.");
 		if (_byKey.ContainsKey(key)) throw new InvalidOperationException($"World '{key}' already exists.");
 
-		var world = new GameWorld(map, Content, key, Resources, randomSeed) { IsPaused = IsPaused };
+		var world = new GameWorld(map, Content, key, Resources, randomSeed) { IsPaused = IsPaused, Rules = Rules };
 		_byKey.Add(key, world);
 		_worlds.Add(world);
 		return world;

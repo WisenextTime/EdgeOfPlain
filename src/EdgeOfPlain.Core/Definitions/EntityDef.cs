@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Core.Definitions;
 
@@ -22,7 +22,7 @@ public class EntityDef(string id) : ContentDef(id)
 		}
 	} = DefaultCollisionRadius;
 
-	[TomlRequired]
+	[JsonRequired]
 	public int MaxHealth { get; set; }
 
 	public Fixed64 InitHealth
@@ -34,10 +34,21 @@ public class EntityDef(string id) : ContentDef(id)
 			field = value;
 		}
 	} = (Fixed64)1;
-	[TomlRequired]
+	[JsonRequired]
 	public string Texture { get; set; } = "";
 
-	public PassageMask MoveType { get; set; } = PassageMask.Ground;
+	/// <summary>
+	/// Terrain mask used strictly for build/placement validation, not runtime movement or combat targeting.
+	/// </summary>
+	public PassageMask PlacementMask { get; set; } = PassageMask.Ground;
+
+	/// <summary>
+	/// Optional initial spatial layer for static entities and buildings.
+	/// </summary>
+	public SpatialLayer? DefaultLayer { get; set; }
 
 	public List<TraitDef> Traits { get; set; } = [];
+
+	public SpatialLayer ResolveInitialLayer()
+		=> DefaultLayer ?? SpatialLayers.DefaultFromPassage(PlacementMask);
 }

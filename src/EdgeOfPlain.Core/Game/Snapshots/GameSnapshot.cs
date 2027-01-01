@@ -5,27 +5,29 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Arch.Core;
 using EdgeOfPlain.Core.Framework.Serialization;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
-using Tomlyn;
 
 namespace EdgeOfPlain.Core.Game.Snapshots;
 
 public sealed class GameSnapshot
 {
 	public const int DefaultMaxExpandedBytes = 64 * 1024 * 1024;
-	private const int FormatVersion = 2;
+	private const int FormatVersion = 4;
 	private readonly WorldState[] _worlds;
 	private readonly PlayerEntry[] _players;
+	private readonly byte _rulesFlags;
 
-	private GameSnapshot(WorldState[] worlds, PlayerEntry[] players)
+	private GameSnapshot(WorldState[] worlds, PlayerEntry[] players, byte rulesFlags)
 	{
 		_worlds = worlds;
 		_players = players;
+		_rulesFlags = rulesFlags;
 	}
 
 	public static Task<byte[]> CaptureAsync(GameCore core, CancellationToken cancellationToken = default)
@@ -42,8 +44,9 @@ public sealed class GameSnapshot
 			.OrderBy(pair => pair.Key)
 			.Select(pair => new PlayerEntry(pair.Key, pair.Value.Serialize()))
 			.ToArray();
+		var rulesFlags = core.Rules.ToFlags();
 		var schema = core.Content.Schema;
-		var snapshot = new GameSnapshot(worlds, players);
+		var snapshot = new GameSnapshot(worlds, players, rulesFlags);
 		return Task.Run(() => snapshot.Encode(schema, cancellationToken), cancellationToken);
 	}
 
@@ -65,13 +68,14 @@ public sealed class GameSnapshot
 		if (!core.IsPaused) throw new InvalidOperationException("Pause the game before applying a snapshot.");
 		if (core.Resources.HasPendingChanges)
 			throw new InvalidOperationException("Apply queued resource changes before applying a snapshot.");
+		var rules = MatchRules.FromFlags(_rulesFlags);
 		var prepared = new List<GameWorld>();
 		try
 		{
 			foreach (var state in _worlds)
 			{
 				var world = new GameWorld(GameMap.Build(state.Map, core.Content, state.ChunkSize), core.Content,
-					new WorldKey(state.Key), core.Resources);
+					new WorldKey(state.Key), core.Resources) { Rules = rules };
 				prepared.Add(world);
 				var entities = new Entity[state.Entities.Length];
 				var units = new Dictionary<UnitId, Entity>();
@@ -125,6 +129,7 @@ public sealed class GameSnapshot
 						throw new InvalidDataException($"Snapshot section '{section.SectionId}' has trailing data.");
 				}
 			}
+			core.Rules = rules;
 			core.ReplaceWorlds(prepared);
 			core.Players.Restore(_players.Select(player =>
 				new KeyValuePair<int, PlayerData>(player.PlayerId, PlayerData.Deserialize(player.Data))));
@@ -251,20 +256,21 @@ public sealed class GameSnapshot
 			.ToArray();
 		using var output = new MemoryStream();
 		using (var writer = new BinaryWriter(output, Encoding.UTF8, true))
-			WriteCanonical(writer, worlds, players, core.Content.Schema, CancellationToken.None);
+			WriteCanonical(writer, worlds, players, core.Rules.ToFlags(), core.Content.Schema, CancellationToken.None);
 		return SHA256.HashData(output.ToArray());
 	}
 
 	private static void WriteCanonical(BinaryWriter writer, WorldState[] worlds, PlayerEntry[] players,
-		SchemaRegistry schema, CancellationToken cancellationToken)
+		byte rulesFlags, SchemaRegistry schema, CancellationToken cancellationToken)
 	{
 		writer.Write(FormatVersion);
+		writer.Write(rulesFlags);
 		writer.Write(worlds.Length);
 		foreach (var world in worlds)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			writer.Write(world.Key);
-			writer.Write(TomlSerializer.Serialize(world.Map, schema.Options));
+			writer.Write(JsonSerializer.Serialize(world.Map, schema.Options));
 			writer.Write(world.ChunkSize);
 			writer.Write(world.LastUnitId);
 			writer.Write(world.LastSimulationId);
@@ -306,7 +312,7 @@ public sealed class GameSnapshot
 		using var output = new MemoryStream();
 		using (var compressed = new DeflateStream(output, CompressionLevel.Fastest, true))
 		using (var writer = new BinaryWriter(compressed, Encoding.UTF8, true))
-			WriteCanonical(writer, _worlds, _players, schema, cancellationToken);
+			WriteCanonical(writer, _worlds, _players, _rulesFlags, schema, cancellationToken);
 		return output.ToArray();
 	}
 
@@ -329,6 +335,8 @@ public sealed class GameSnapshot
 		expanded.Position = 0;
 		using var reader = new BinaryReader(expanded, Encoding.UTF8, true);
 		if (reader.ReadInt32() != FormatVersion) throw new InvalidDataException("Unknown snapshot version.");
+		var rulesFlags = reader.ReadByte();
+		_ = MatchRules.FromFlags(rulesFlags);
 		var worlds = new WorldState[ReadCount(reader, sizeof(int))];
 		var keys = new HashSet<int>();
 		for (var i = 0; i < worlds.Length; i++)
@@ -336,7 +344,7 @@ public sealed class GameSnapshot
 			cancellationToken.ThrowIfCancellationRequested();
 			var key = reader.ReadInt32();
 			if (key <= 0 || !keys.Add(key)) throw new InvalidDataException("Invalid world key.");
-			var map = TomlSerializer.Deserialize<Map>(reader.ReadString(), schema.Options);
+			var map = JsonSerializer.Deserialize<Map>(reader.ReadString(), schema.Options);
 			var chunkSize = reader.ReadInt32();
 			var lastUnitId = reader.ReadInt32();
 			var lastSimulationId = reader.ReadInt64();
@@ -387,7 +395,7 @@ public sealed class GameSnapshot
 		}
 		if (expanded.Position != expanded.Length)
 			throw new InvalidDataException("Invalid snapshot contents.");
-		return new GameSnapshot(worlds, players);
+		return new GameSnapshot(worlds, players, rulesFlags);
 	}
 
 	private static int ReadCount(BinaryReader reader, int minimumBytes)
