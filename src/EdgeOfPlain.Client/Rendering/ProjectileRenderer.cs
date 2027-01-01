@@ -21,6 +21,7 @@ public sealed class ProjectileRenderer
 		new QueryDescription().WithAll<TransformComponent, ProjectileComponent>();
 
 	private readonly Dictionary<UPath, Vector2> _originCache = [];
+	private readonly RenderMetadata _metadata = new();
 
 	public void Draw(
 		SpriteBatch sprites,
@@ -48,7 +49,22 @@ public sealed class ProjectileRenderer
 
 		if (!world.Content.TryGetExtension<ProjectileCatalog>(out var catalog)) return;
 
-		world.World.Query(in _flightQuery, (ref TransformComponent transform, ref ProjectileComponent projectile) =>
+		var forEach = new DrawProjectileForEach(this, sprites, catalog, alpha, layer);
+		world.World.InlineQuery<DrawProjectileForEach, TransformComponent, ProjectileComponent>(
+			in _flightQuery, ref forEach);
+	}
+
+	public void Reset() => _originCache.Clear();
+
+	private struct DrawProjectileForEach(
+		ProjectileRenderer renderer,
+		SpriteBatch sprites,
+		ProjectileCatalog catalog,
+		Fixed64 alpha,
+		uint layer)
+		: IForEach<TransformComponent, ProjectileComponent>
+	{
+		public void Update(ref TransformComponent transform, ref ProjectileComponent projectile)
 		{
 			if (!catalog.TryGet(projectile.ProjectileId, out var blueprint)) return;
 			if (blueprint.TexturePath is not { IsEmpty: false } texturePath) return;
@@ -62,22 +78,25 @@ public sealed class ProjectileRenderer
 
 			var position = Vector2d.Lerp(transform.PreviousPosition, transform.Position, effectiveAlpha);
 			var rotation = AngleExtension.LerpAngle(transform.PreviousRotation, transform.Rotation, effectiveAlpha);
-			var origin = ResolveOrigin(sprites, texturePath);
+			var origin = renderer.ResolveOrigin(sprites, texturePath);
 
-			sprites.Draw(
-				new RenderMetadata
-				{
-					Texture = texturePath,
-					Layer = layer,
-					Origin = origin,
-					Rotation = (float)rotation,
-				},
-				(float)position.X,
-				(float)position.Y);
-		});
+			var metadata = renderer._metadata;
+			metadata.Texture = texturePath;
+			metadata.Shader = null;
+			metadata.Layer = layer;
+			metadata.Color = ColorF.White;
+			metadata.Source = null;
+			metadata.Animation = null;
+			metadata.AnimationTime = 0f;
+			metadata.NineSlice = null;
+			metadata.Size = null;
+			metadata.Scale = Vector2.One;
+			metadata.Rotation = (float)rotation;
+			metadata.Origin = origin;
+
+			sprites.Draw(metadata, (float)position.X, (float)position.Y);
+		}
 	}
-
-	public void Reset() => _originCache.Clear();
 
 	private Vector2 ResolveOrigin(SpriteBatch sprites, UPath texturePath)
 	{

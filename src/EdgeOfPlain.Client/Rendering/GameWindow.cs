@@ -20,6 +20,7 @@ namespace EdgeOfPlain.Client.Rendering;
 public sealed class GameWindow : IGameWindow, IDisposable
 {
 	private readonly RenderWindow _window;
+	private readonly View _view = new();
 	private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
 	private readonly Lock _stateGate = new();
 	private volatile bool _closeRequested;
@@ -188,7 +189,11 @@ public sealed class GameWindow : IGameWindow, IDisposable
 			_window.Close();
 	}
 
-	public void Dispose() => _window.Dispose();
+	public void Dispose()
+	{
+		_view.Dispose();
+		_window.Dispose();
+	}
 
 	private void EnsureOwnerThread()
 	{
@@ -217,14 +222,12 @@ public sealed class GameWindow : IGameWindow, IDisposable
 		var camera = Camera;
 		var worldSize = camera.WorldSize(new Vector2(size.Width, size.Height));
 
-		_window.SetView(new View(
-			new Vector2f(camera.Position.X, camera.Position.Y),
-			new Vector2f(worldSize.X, worldSize.Y))
-		{
-			Rotation = Angle.FromRadians(camera.Rotation),
-			Viewport = new FloatRect(
-				new Vector2f((float)viewport.X / size.Width, (float)viewport.Y / size.Height),
-				new Vector2f((float)viewport.Width / size.Width, (float)viewport.Height / size.Height)),
-		});
+		_view.Center = new Vector2f(camera.Position.X, camera.Position.Y);
+		_view.Size = new Vector2f(worldSize.X, worldSize.Y);
+		_view.Rotation = Angle.FromRadians(camera.Rotation);
+		_view.Viewport = new FloatRect(
+			new Vector2f((float)viewport.X / size.Width, (float)viewport.Y / size.Height),
+			new Vector2f((float)viewport.Width / size.Width, (float)viewport.Height / size.Height));
+		_window.SetView(_view);
 	}
 }

@@ -13,6 +13,7 @@ public sealed class KeyBindingRegistry
 	private readonly List<KeyBindingEntry> _defaults = [];
 	private readonly List<KeyBindingEntry> _userBindings = [];
 	private readonly HashSet<(string ActionId, InputTrigger Trigger)> _overridden = new(TriggeredKeyComparer.Instance);
+	private readonly HashSet<(string ActionId, InputTrigger Trigger)> _emittedBuffer = new(TriggeredKeyComparer.Instance);
 
 	public IReadOnlyList<KeyBindingEntry> DefaultBindings => _defaults;
 
@@ -298,9 +299,9 @@ public sealed class KeyBindingRegistry
 		results.Clear();
 		if (_defaults.Count == 0 && _userBindings.Count == 0) return 0;
 
-		var emitted = new HashSet<(string ActionId, InputTrigger Trigger)>(TriggeredKeyComparer.Instance);
-		EvaluateSource(_defaults, skipOverridden: true, input, emitted, results);
-		EvaluateSource(_userBindings, skipOverridden: false, input, emitted, results);
+		_emittedBuffer.Clear();
+		EvaluateSource(_defaults, skipOverridden: true, input, _emittedBuffer, results);
+		EvaluateSource(_userBindings, skipOverridden: false, input, _emittedBuffer, results);
 
 		return results.Count;
 	}

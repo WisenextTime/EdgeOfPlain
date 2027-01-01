@@ -69,6 +69,7 @@ public class GameScene : Scene
 	private IGameHud? _activeHud;
 	private GameHudContext? _hudContext;
 	private string? _explicitHudKey;
+	private string? _checkedExplicitHudKey;
 	private string? _resolvedHudKey;
 	private string? _resolvedFactionId;
 	private GameWorld? _notifiedWorld;
@@ -151,11 +152,7 @@ public class GameScene : Scene
 		EnsureCameraClamped();
 		PruneSelectedUnits();
 
-		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
-		var nextFactionId = _matchView.LocalFactionId;
-		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
-		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
-			RebuildHud();
+		EnsureHudUpToDate();
 
 		NotifyMatchStateIfChanged();
 
@@ -246,11 +243,7 @@ public class GameScene : Scene
 		EnsurePipeline();
 		EnsureCameraClamped();
 
-		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
-		var nextFactionId = _matchView.LocalFactionId;
-		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
-		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
-			RebuildHud();
+		EnsureHudUpToDate();
 
 		NotifyMatchStateIfChanged();
 
@@ -328,7 +321,7 @@ public class GameScene : Scene
 		_pipeline = null;
 		_unitRenderer.Reset();
 		_projectileRenderer.Reset();
-		_selectionRenderer.Reset();
+		_selectionRenderer.Dispose();
 		_selectedUnits.Clear();
 		_isBoxSelecting = false;
 		_isPanningCamera = false;
@@ -363,6 +356,7 @@ public class GameScene : Scene
 		DisposeHud();
 
 		_resolvedHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+		_checkedExplicitHudKey = _explicitHudKey;
 		_resolvedFactionId = _matchView.LocalFactionId;
 		var localFaction = _matchView.LocalFaction;
 
@@ -442,6 +436,22 @@ public class GameScene : Scene
 		_notifiedWorld = _matchView.World;
 		_notifiedMap = _matchView.GameMap;
 		_notifiedLocalPlayer = _matchView.LocalPlayer;
+	}
+
+	private void EnsureHudUpToDate()
+	{
+		var nextFactionId = _matchView.LocalFactionId;
+		if (_client.Huds.ActiveHudKeyResolver is null &&
+		    _hudContext is not null &&
+		    string.Equals(_explicitHudKey, _checkedExplicitHudKey, StringComparison.Ordinal) &&
+		    string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
+			return;
+
+		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
+		_checkedExplicitHudKey = _explicitHudKey;
+		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
+		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
+			RebuildHud();
 	}
 
 	private void NotifyMatchStateIfChanged()

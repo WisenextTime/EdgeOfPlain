@@ -24,11 +24,13 @@ public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets,
 	private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
 	private readonly ClientAssetCatalog _assets = assets ?? throw new ArgumentNullException(nameof(assets));
 	private readonly UiFonts _fonts = fonts ?? throw new ArgumentNullException(nameof(fonts));
+	private readonly View _view = new();
 
 	private readonly Dictionary<GroupKey, Bucket> _buckets = [];
 	private readonly List<GroupKey> _activeKeys = [];
 	private readonly List<TextEntry> _texts = [];
 	private readonly Dictionary<uint, Text> _textCache = [];
+	private readonly Dictionary<UPath, TextureData> _textureCache = new(UPathComparer.Ordinal);
 	private readonly Stack<RectangleF> _clips = [];
 	private readonly HashSet<(string SpriteId, UPath TexturePath)> _warnedAnimationFrames = [];
 
@@ -230,10 +232,12 @@ public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets,
 		foreach (var text in _textCache.Values) text.Dispose();
 
 		_textCache.Clear();
+		_textureCache.Clear();
 		_texts.Clear();
 		_buckets.Clear();
 		_activeKeys.Clear();
 		_clips.Clear();
+		_view.Dispose();
 	}
 
 	private Bucket ResolveBucket(in GroupKey key)
@@ -443,15 +447,15 @@ public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets,
 		var camera = source ?? new Camera2D(new Vector2(_target.Size.X, _target.Size.Y) / 2);
 		var world = camera.WorldSize(_pixels);
 		var current = _target.GetView();
+		var viewport = current.Viewport;
+		var scissor = current.Scissor;
 
-		_target.SetView(new View(
-			new Vector2f(camera.Position.X, camera.Position.Y),
-			new Vector2f(world.X, world.Y))
-		{
-			Rotation = Angle.FromRadians(camera.Rotation),
-			Viewport = current.Viewport,
-			Scissor = current.Scissor,
-		});
+		_view.Center = new Vector2f(camera.Position.X, camera.Position.Y);
+		_view.Size = new Vector2f(world.X, world.Y);
+		_view.Rotation = Angle.FromRadians(camera.Rotation);
+		_view.Viewport = viewport;
+		_view.Scissor = scissor;
+		_target.SetView(_view);
 	}
 
 	private void DrawGroup(in GroupKey key)
@@ -509,7 +513,13 @@ public sealed class SpriteBatch(IRenderTarget target, ClientAssetCatalog assets,
 	}
 
 	internal TextureData ResolveTexture(UPath key)
-		=> _assets.Get<TextureData>(TextureData.NormalizeKey(key));
+	{
+		if (_textureCache.TryGetValue(key, out var cached)) return cached;
+
+		var resolved = _assets.Get<TextureData>(TextureData.NormalizeKey(key));
+		_textureCache[key] = resolved;
+		return resolved;
+	}
 
 	private Shader ResolveShader(UPath path) => _assets.Get<Shader>(path);
 

@@ -14,7 +14,7 @@ using SfColor = SFML.Graphics.Color;
 
 namespace EdgeOfPlain.Client.Rendering;
 
-public sealed class WorldSelectionRenderer(IRenderTarget target)
+public sealed class WorldSelectionRenderer(IRenderTarget target) : IDisposable
 {
 	private const float DefaultSelectionRadius = 20f;
 	private const int RingSegments = 32;
@@ -25,6 +25,7 @@ public sealed class WorldSelectionRenderer(IRenderTarget target)
 	private static readonly SfColor _selectionBoxBorderColor = new(100, 245, 150, 230);
 
 	private readonly IRenderTarget _target = target ?? throw new ArgumentNullException(nameof(target));
+	private View? _view;
 	private readonly Vertex[] _boxFillVertices = new Vertex[6];
 	private Vertex[] _lineVertices = new Vertex[256];
 	private int _lineVertexCount;
@@ -95,6 +96,14 @@ public sealed class WorldSelectionRenderer(IRenderTarget target)
 	{
 		_lineVertices = [];
 		_lineVertexCount = 0;
+		_view?.Dispose();
+		_view = null;
+	}
+
+	public void Dispose()
+	{
+		_view?.Dispose();
+		_view = null;
 	}
 
 	private void ApplyCamera(Camera2D camera)
@@ -104,15 +113,16 @@ public sealed class WorldSelectionRenderer(IRenderTarget target)
 
 		var worldSize = camera.WorldSize(pixels);
 		var current = _target.GetView();
+		var viewport = current.Viewport;
+		var scissor = current.Scissor;
+		_view ??= new View();
 
-		_target.SetView(new View(
-			new Vector2f(camera.Position.X, camera.Position.Y),
-			new Vector2f(worldSize.X, worldSize.Y))
-		{
-			Rotation = Angle.FromRadians(camera.Rotation),
-			Viewport = current.Viewport,
-			Scissor = current.Scissor,
-		});
+		_view.Center = new Vector2f(camera.Position.X, camera.Position.Y);
+		_view.Size = new Vector2f(worldSize.X, worldSize.Y);
+		_view.Rotation = Angle.FromRadians(camera.Rotation);
+		_view.Viewport = viewport;
+		_view.Scissor = scissor;
+		_target.SetView(_view);
 	}
 
 	private void AppendLine(Vector2 from, Vector2 to, SfColor color)

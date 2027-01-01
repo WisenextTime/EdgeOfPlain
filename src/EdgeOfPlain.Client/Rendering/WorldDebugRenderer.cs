@@ -18,6 +18,9 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 {
 	private const uint UnitLayer = 10;
 
+	private static readonly QueryDescription _collisionQuery =
+		new QueryDescription().WithAll<TransformComponent, CollisionComponent>();
+
 	private static readonly Vector2[] _radiusCircle = CreateRadiusCircle();
 	private static readonly SfColor _collisionColor = new(80, 230, 120, 220);
 	private static readonly SfColor _disabledCollisionColor = new(150, 150, 150, 170);
@@ -51,21 +54,10 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 		_debugVertexCount = 0;
 		var size = _target.Size;
 		var bounds = camera.CullingBounds(new Vector2(size.X, size.Y));
-		var description = new QueryDescription().WithAll<TransformComponent, CollisionComponent>();
 
-		world.World.Query(description, (ref TransformComponent transform, ref CollisionComponent collision) =>
-		{
-			if (collision.Radius <= 0) return;
-			var interpolated = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
-			var center = new Vector2((float)interpolated.X, (float)interpolated.Y);
-			var radius = (float)collision.Radius;
-			if (center.X + radius < bounds.Left || center.X - radius > bounds.Right ||
-			    center.Y + radius < bounds.Top || center.Y - radius > bounds.Bottom) return;
-			var color = collision.EnableCollision ? _collisionColor : _disabledCollisionColor;
-			for (var i = 0; i < _radiusCircle.Length; i++)
-				AppendDebugLine(center + _radiusCircle[i] * radius,
-					center + _radiusCircle[(i + 1) % _radiusCircle.Length] * radius, color);
-		});
+		var forEach = new DrawCollisionForEach(this, bounds, alpha);
+		world.World.InlineQuery<DrawCollisionForEach, TransformComponent, CollisionComponent>(
+			in _collisionQuery, ref forEach);
 
 		foreach (var (handle, path) in world.Pathfinding.Paths)
 		{
@@ -120,5 +112,23 @@ public sealed class WorldDebugRenderer(IRenderTarget target)
 		}
 
 		return points;
+	}
+
+	private struct DrawCollisionForEach(WorldDebugRenderer renderer, System.Drawing.RectangleF bounds, Fixed64 alpha)
+		: IForEach<TransformComponent, CollisionComponent>
+	{
+		public void Update(ref TransformComponent transform, ref CollisionComponent collision)
+		{
+			if (collision.Radius <= 0) return;
+			var interpolated = Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha);
+			var center = new Vector2((float)interpolated.X, (float)interpolated.Y);
+			var radius = (float)collision.Radius;
+			if (center.X + radius < bounds.Left || center.X - radius > bounds.Right ||
+			    center.Y + radius < bounds.Top || center.Y - radius > bounds.Bottom) return;
+			var color = collision.EnableCollision ? _collisionColor : _disabledCollisionColor;
+			for (var i = 0; i < _radiusCircle.Length; i++)
+				renderer.AppendDebugLine(center + _radiusCircle[i] * radius,
+					center + _radiusCircle[(i + 1) % _radiusCircle.Length] * radius, color);
+		}
 	}
 }

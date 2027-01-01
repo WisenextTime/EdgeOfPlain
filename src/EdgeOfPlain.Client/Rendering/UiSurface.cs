@@ -20,6 +20,7 @@ public sealed class UiSurface : IUiSurface, IDisposable
 
 	private RenderTexture _target;
 	private Sprite _sprite;
+	private readonly View _composeView = new();
 	private Vector2u _windowSize;
 	private float _scale = 1f;
 	private Vector2 _offset;
@@ -96,9 +97,9 @@ public sealed class UiSurface : IUiSurface, IDisposable
 
 		_target.Display();
 
-		window.SetView(new View(
-			new Vector2f(windowSize.X / 2f, windowSize.Y / 2f),
-			new Vector2f(windowSize.X, windowSize.Y)));
+		_composeView.Center = new Vector2f(windowSize.X / 2f, windowSize.Y / 2f);
+		_composeView.Size = new Vector2f(windowSize.X, windowSize.Y);
+		window.SetView(_composeView);
 
 		_sprite.Texture = _target.Texture;
 		_sprite.Position = new Vector2f(_offset.X, _offset.Y);
@@ -115,6 +116,7 @@ public sealed class UiSurface : IUiSurface, IDisposable
 		_disposed = true;
 		_sprite.Dispose();
 		_target.Dispose();
+		_composeView.Dispose();
 	}
 
 	private static RenderTexture CreateTarget()
@@ -127,9 +129,10 @@ public sealed class UiSurface : IUiSurface, IDisposable
 
 		target.Texture.Smooth = false;
 		target.Texture.Repeated = false;
-		target.SetView(new View(
+		using var initialView = new View(
 			new Vector2f(size.X / 2f, size.Y / 2f),
-			new Vector2f(size.X, size.Y)));
+			new Vector2f(size.X, size.Y));
+		target.SetView(initialView);
 
 		return target;
 	}

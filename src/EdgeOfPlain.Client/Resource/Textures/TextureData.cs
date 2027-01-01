@@ -53,11 +53,14 @@ public sealed class TextureData
 		if (key.IsNull || key.IsEmpty) return key;
 
 		var full = key.FullName;
-		var hash = full.IndexOf('#');
-		var path = hash < 0 ? full : full[..hash];
-		var spriteId = hash < 0 ? "main" : full[(hash + 1)..];
+		var span = full.AsSpan();
+		var hash = span.IndexOf('#');
+		if (hash >= 0 && hash < span.Length - 1 &&
+		    !span[..hash].EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+			return key;
 
-		if (spriteId.Length == 0) spriteId = "main";
+		var path = hash < 0 ? span : span[..hash];
+		var spriteId = hash < 0 || hash == span.Length - 1 ? "main".AsSpan() : span[(hash + 1)..];
 		if (path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) path = path[..^4];
 
 		return new UPath($"{path}#{spriteId}");

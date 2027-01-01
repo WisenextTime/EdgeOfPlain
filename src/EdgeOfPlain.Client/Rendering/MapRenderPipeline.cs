@@ -128,6 +128,7 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 
 	private readonly IRenderTarget _target;
 	private readonly ClientAssetCatalog _assets;
+	private readonly View _view = new();
 	private readonly List<TileRenderer> _renderers;
 	private readonly Dictionary<string, TileRenderer> _renderersById;
 	private readonly TileRenderer _defaultRenderer;
@@ -281,15 +282,15 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 		var camera = source ?? new Camera2D(pixels / 2f);
 		var world = camera.WorldSize(pixels);
 		var current = _target.GetView();
+		var viewport = current.Viewport;
+		var scissor = current.Scissor;
 
-		_target.SetView(new View(
-			new Vector2f(camera.Position.X, camera.Position.Y),
-			new Vector2f(world.X, world.Y))
-		{
-			Rotation = Angle.FromRadians(camera.Rotation),
-			Viewport = current.Viewport,
-			Scissor = current.Scissor,
-		});
+		_view.Center = new Vector2f(camera.Position.X, camera.Position.Y);
+		_view.Size = new Vector2f(world.X, world.Y);
+		_view.Rotation = Angle.FromRadians(camera.Rotation);
+		_view.Viewport = viewport;
+		_view.Scissor = scissor;
+		_target.SetView(_view);
 	}
 
 	public void Dispose()
@@ -299,6 +300,7 @@ public sealed class MapRenderPipeline : IRenderPipeline, IDisposable
 		_defaultRenderer.Dispose();
 		for (var i = 0; i < _overlayPasses.Count; i++)
 			_overlayPasses[i].Renderer.Dispose();
+		_view.Dispose();
 	}
 }
 

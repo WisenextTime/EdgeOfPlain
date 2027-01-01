@@ -58,7 +58,24 @@ public sealed class UnitRenderer
 		world.Content.TryGetExtension<AnimationCatalog>(out var animations);
 		var animOffset = alpha * (stepDuration ?? GameLoop.DefaultFixedStep);
 
-		world.World.Query(in _unitQuery, (Entity entity, ref TransformComponent transform, ref HealthComponent health) =>
+		var forEach = new DrawUnitForEach(_metadata, sprites, animations, alpha, fallbackTexture, animOffset, layer);
+		world.World.InlineEntityQuery<DrawUnitForEach, TransformComponent, HealthComponent>(
+			in _unitQuery, ref forEach);
+	}
+
+	public void Reset() { }
+
+	private struct DrawUnitForEach(
+		RenderMetadata metadata,
+		SpriteBatch sprites,
+		AnimationCatalog? animations,
+		Fixed64 alpha,
+		UPath? fallbackTexture,
+		Fixed64 animOffset,
+		uint layer)
+		: IForEachWithEntity<TransformComponent, HealthComponent>
+	{
+		public void Update(Entity entity, ref TransformComponent transform, ref HealthComponent health)
 		{
 			if (health.Health <= 0) return;
 
@@ -78,41 +95,39 @@ public sealed class UnitRenderer
 				var texture = animBp.TexturePath ?? fallbackTexture;
 				if (texture is not { IsEmpty: false } resolvedTexture) return;
 
-				_metadata.Texture = resolvedTexture;
-				_metadata.Shader = FactionColorShaderPath;
-				_metadata.Layer = layer;
-				_metadata.Color = factionColor;
-				_metadata.Source = null;
-				_metadata.Animation = spriteAnimation;
-				_metadata.AnimationTime = animationTime;
-				_metadata.NineSlice = null;
-				_metadata.Size = new Vector2(animBp.FrameWidth, animBp.FrameHeight);
-				_metadata.Scale = Vector2.One;
-				_metadata.Rotation = (float)rotation;
-				_metadata.Origin = new Vector2(animBp.FrameWidth / 2f, animBp.FrameHeight / 2f);
+				metadata.Texture = resolvedTexture;
+				metadata.Shader = FactionColorShaderPath;
+				metadata.Layer = layer;
+				metadata.Color = factionColor;
+				metadata.Source = null;
+				metadata.Animation = spriteAnimation;
+				metadata.AnimationTime = animationTime;
+				metadata.NineSlice = null;
+				metadata.Size = new Vector2(animBp.FrameWidth, animBp.FrameHeight);
+				metadata.Scale = Vector2.One;
+				metadata.Rotation = (float)rotation;
+				metadata.Origin = new Vector2(animBp.FrameWidth / 2f, animBp.FrameHeight / 2f);
 
-				sprites.Draw(_metadata, (float)position.X, (float)position.Y);
+				sprites.Draw(metadata, (float)position.X, (float)position.Y);
 				return;
 			}
 
 			if (fallbackTexture is not { IsEmpty: false } fallback) return;
 
-			_metadata.Texture = fallback;
-			_metadata.Shader = FactionColorShaderPath;
-			_metadata.Layer = layer;
-			_metadata.Color = factionColor;
-			_metadata.Source = null;
-			_metadata.Animation = null;
-			_metadata.AnimationTime = 0f;
-			_metadata.NineSlice = null;
-			_metadata.Size = new Vector2(DefaultUnitVisualSize);
-			_metadata.Scale = Vector2.One;
-			_metadata.Rotation = (float)rotation;
-			_metadata.Origin = _defaultUnitOrigin;
+			metadata.Texture = fallback;
+			metadata.Shader = FactionColorShaderPath;
+			metadata.Layer = layer;
+			metadata.Color = factionColor;
+			metadata.Source = null;
+			metadata.Animation = null;
+			metadata.AnimationTime = 0f;
+			metadata.NineSlice = null;
+			metadata.Size = new Vector2(DefaultUnitVisualSize);
+			metadata.Scale = Vector2.One;
+			metadata.Rotation = (float)rotation;
+			metadata.Origin = _defaultUnitOrigin;
 
-			sprites.Draw(_metadata, (float)position.X, (float)position.Y);
-		});
+			sprites.Draw(metadata, (float)position.X, (float)position.Y);
+		}
 	}
-
-	public void Reset() { }
 }

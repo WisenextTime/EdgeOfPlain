@@ -22,11 +22,9 @@ internal sealed class ClientAssetStore
 
 	public bool TryGet<T>(UPath key, out T value) where T : class
 	{
-		if (_resources.TryGetValue(typeof(T), out var map) && map.Contains(key))
-		{
-			value = (T)map[key]!;
+		if (_resources.TryGetValue(typeof(T), out var map) &&
+		    ((Dictionary<UPath, T>)map).TryGetValue(key, out value!))
 			return true;
-		}
 
 		value = null!;
 		return false;
