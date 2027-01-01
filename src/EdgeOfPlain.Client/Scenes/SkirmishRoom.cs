@@ -19,6 +19,7 @@ using EdgeOfPlain.Core.Framework.Input;
 using EdgeOfPlain.Core.Framework.Localization;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Net;
 using Zio;
 
@@ -44,6 +45,8 @@ public class SkirmishRoom : UiScene
 	private bool _mapsDiscovered;
 	private bool _teamsLocked;
 	private bool _autoBalance = true;
+	private bool _fogOfWarEnabled = true;
+	private bool _sandboxMode;
 	private int _nextAiIndex = 1;
 	private int _selectedMapIndex;
 	private Map? _selectedMap;
@@ -69,6 +72,8 @@ public class SkirmishRoom : UiScene
 	private Label? _modeValue;
 	private Switch? _lockTeamsSwitch;
 	private Switch? _autoBalanceSwitch;
+	private Switch? _fogOfWarSwitch;
+	private Switch? _sandboxModeSwitch;
 	private Label? _statusLabel;
 	private TextureButton? _startButton;
 
@@ -100,7 +105,9 @@ public class SkirmishRoom : UiScene
 			.OnClick("nextMap", OnNextMap)
 			.OnClick("start", OnStart)
 			.OnToggle("toggleLockTeams", OnToggleLockTeams)
-			.OnToggle("toggleAutoBalance", OnToggleAutoBalance);
+			.OnToggle("toggleAutoBalance", OnToggleAutoBalance)
+			.OnToggle("toggleFogOfWar", OnToggleFogOfWar)
+			.OnToggle("toggleSandboxMode", OnToggleSandboxMode);
 	}
 
 	protected override void OnUiLoaded(UiRoot ui)
@@ -122,11 +129,15 @@ public class SkirmishRoom : UiScene
 		_modeValue = ui.Find<Label>("modeValue");
 		_lockTeamsSwitch = ui.Find<Switch>("lockTeamsSwitch");
 		_autoBalanceSwitch = ui.Find<Switch>("autoBalanceSwitch");
+		_fogOfWarSwitch = ui.Find<Switch>("fogOfWarSwitch");
+		_sandboxModeSwitch = ui.Find<Switch>("sandboxModeSwitch");
 		_statusLabel = ui.Find<Label>("statusLabel");
 		_startButton = ui.Find<TextureButton>("startButton");
 
 		_lockTeamsSwitch?.SetCheckedSilent(_teamsLocked);
 		_autoBalanceSwitch?.SetCheckedSilent(_autoBalance);
+		_fogOfWarSwitch?.SetCheckedSilent(_fogOfWarEnabled);
+		_sandboxModeSwitch?.SetCheckedSilent(_sandboxMode);
 
 		if (!_mapsDiscovered)
 		{
@@ -215,7 +226,7 @@ public class SkirmishRoom : UiScene
 		{
 			SessionType.Host => Localize("room-mode-host"),
 			SessionType.Client => Localize("room-mode-client"),
-			_ => Localize("room-mode-single"),
+			_ => _sandboxMode ? Localize("room-mode-sandbox") : Localize("room-mode-single"),
 		};
 
 		_addAiButton?.Enabled = isAdmin && isLobby && room.Count < room.Options.MaxPlayers;
@@ -229,6 +240,10 @@ public class SkirmishRoom : UiScene
 		_lockTeamsSwitch?.Enabled = isAdmin && isLobby;
 
 		_autoBalanceSwitch?.Enabled = isAdmin && isLobby;
+
+		_fogOfWarSwitch?.Enabled = isAdmin && isLobby;
+
+		_sandboxModeSwitch?.Enabled = _sessionContext.Type == SessionType.Single && isAdmin && isLobby;
 
 		_startButton?.Enabled = _session.IsHost && isAdmin && isLobby && _selectedMap is not null && room.Count > 0;
 
@@ -527,7 +542,9 @@ public class SkirmishRoom : UiScene
 
 		try
 		{
-			_session.StartMatch(map);
+			_session.StartMatch(map, rules: new MatchRules(
+				FogOfWarEnabled: _fogOfWarEnabled,
+				SandboxMode: _sandboxMode && _sessionContext.Type == SessionType.Single));
 			SetStatus(Localize("room-status-loading"));
 			_started = true;
 			Context?.Scenes.ReplaceAll(new GameScene(_client, _session));
@@ -549,6 +566,27 @@ public class SkirmishRoom : UiScene
 	{
 		_autoBalance = isChecked;
 		if (!isChecked) _pendingAutoBalanceAi.Clear();
+	}
+
+	private void OnToggleFogOfWar(bool isChecked)
+	{
+		_fogOfWarEnabled = isChecked;
+		RefreshUi();
+	}
+
+	private void OnToggleSandboxMode(bool isChecked)
+	{
+		if (_sessionContext.Type != SessionType.Single)
+		{
+			_sandboxMode = false;
+			_sandboxModeSwitch?.SetCheckedSilent(false);
+			return;
+		}
+
+		_sandboxMode = isChecked;
+		_fogOfWarEnabled = !isChecked;
+		_fogOfWarSwitch?.SetCheckedSilent(_fogOfWarEnabled);
+		RefreshUi();
 	}
 
 	private void ProcessPendingAutoBalance()
@@ -577,7 +615,7 @@ public class SkirmishRoom : UiScene
 		var fileSystem = _client.RequiredSession.Files.Root;
 		if (fileSystem.DirectoryExists("/assets"))
 		{
-			foreach (var file in fileSystem.EnumerateFiles("/assets", "*.toml", SearchOption.AllDirectories))
+			foreach (var file in fileSystem.EnumerateFiles("/assets", "*.json", SearchOption.AllDirectories))
 			{
 				if (file.FullName.Contains("/Map/Skirmish/", StringComparison.OrdinalIgnoreCase))
 					_mapPaths.Add(file);
@@ -666,7 +704,7 @@ public class SkirmishRoom : UiScene
 		var checksum = _session.Server?.Room.ModChecksum ?? room.ModChecksum;
 		var playersKey = string.Join('|',
 			room.Players.Select(p => $"{p.Id}:{p.Name}:{p.Team}:{(int)p.Kind}:{p.FactionId}"));
-		return $"{room.State}:{room.AdministratorId}:{checksum}:{_session.IsHost}:{_session.IsAdministrator}:{_teamsLocked}:{_selectedMapIndex}:{_statusMessage}:{playersKey}";
+		return $"{room.State}:{room.AdministratorId}:{checksum}:{_session.IsHost}:{_session.IsAdministrator}:{_teamsLocked}:{_fogOfWarEnabled}:{_sandboxMode}:{_selectedMapIndex}:{_statusMessage}:{playersKey}";
 	}
 
 	private void SetStatus(string message, bool isError = false)

@@ -62,16 +62,19 @@ public sealed class MatchSession : IDisposable
 
 	public GameMap? GameMap { get; private set; }
 
+	public MatchRules Rules { get; private set; } = MatchRules.Default;
+
 	public bool IsHost => Server is not null;
 
 	public bool IsAdministrator => Client.PlayerId is { } id && Client.Room.AdministratorId == id;
 
 	public bool IsStarted => Client.IsStarted;
 
-	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null)
+	public void StartMatch(Map map, WorldRandomSeed? randomSeed = null, MatchRules? rules = null)
 	{
 		if (Server is null) throw new InvalidOperationException("Only the room creator can start the match.");
-		Server.StartMatch(map, randomSeed);
+		Rules = rules ?? MatchRules.Default;
+		Server.StartMatch(map, randomSeed, Rules);
 	}
 
 	public void Poll()
@@ -84,8 +87,9 @@ public sealed class MatchSession : IDisposable
 
 		if (Core is null && Client is { PendingMap: { } map, PendingWorldSeed: { } randomSeed })
 		{
+			Rules = Client.PendingMatchRules;
 			GameMap ??= GameMap.Build(map, Content);
-			Core = new GameCore(Content);
+			Core = new GameCore(Content) { Rules = Rules };
 			MapKey = Client.PendingMapKey ?? WorldKey.Primary;
 			var world = Core.CreateWorld(MapKey.Value, GameMap, randomSeed);
 			Client.BindGameCore(Core, GameLoop.DefaultFixedStep);

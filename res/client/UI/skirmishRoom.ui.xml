@@ -178,7 +178,7 @@
 			<!-- Top Right Panel: Map Selection -->
 			<Panel name="mapPanel"
 			       anchorMin="0,0"
-			       anchorMax="1,0.56"
+			       anchorMax="1,0.50"
 			       offsetMin="0,0"
 			       offsetMax="0,-6">
 				<Label name="mapHeader"
@@ -246,7 +246,7 @@
 
 			<!-- Bottom Right Panel: Match Rules -->
 			<Panel name="rulesPanel"
-			       anchorMin="0,0.56"
+			       anchorMin="0,0.50"
 			       anchorMax="1,1"
 			       offsetMin="0,6"
 			       offsetMax="0,0">
@@ -254,8 +254,8 @@
 				       text="@room-rules-header"
 				       anchorMin="0,0"
 				       anchorMax="1,0"
-				       offsetMin="18,12"
-				       offsetMax="-18,38"
+				       offsetMin="18,10"
+				       offsetMax="-18,34"
 				       fontSize="20"
 				       color="White"
 				       textAlign="Left" />
@@ -263,11 +263,11 @@
 				<VStack name="rulesList"
 				        anchorMin="0,0"
 				        anchorMax="1,1"
-				        offsetMin="18,44"
-				        offsetMax="-18,-12"
-				        spacing="8"
+				        offsetMin="18,38"
+				        offsetMax="-18,-10"
+				        spacing="6"
 				        crossAlign="Stretch">
-					<UiElement name="ruleMaxPlayersRow" size="0,30">
+					<UiElement name="ruleMaxPlayersRow" size="0,26">
 						<Label text="@room-rule-max-players"
 						       anchorMin="0,0"
 						       anchorMax="0.58,1"
@@ -283,7 +283,7 @@
 						       textAlign="Right" />
 					</UiElement>
 
-					<UiElement name="ruleModeRow" size="0,30">
+					<UiElement name="ruleModeRow" size="0,26">
 						<Label text="@room-rule-mode"
 						       anchorMin="0,0"
 						       anchorMax="0.5,1"
@@ -299,7 +299,7 @@
 						       textAlign="Right" />
 					</UiElement>
 
-					<UiElement name="ruleLockTeamsRow" size="0,30">
+					<UiElement name="ruleLockTeamsRow" size="0,26">
 						<Label text="@room-rule-lock-teams"
 						       anchorMin="0,0"
 						       anchorMax="0.72,1"
@@ -313,7 +313,7 @@
 						        tooltip="@room-rule-lock-teams-tooltip" />
 					</UiElement>
 
-					<UiElement name="ruleAutoBalanceRow" size="0,30">
+					<UiElement name="ruleAutoBalanceRow" size="0,26">
 						<Label text="@room-rule-auto-balance"
 						       anchorMin="0,0"
 						       anchorMax="0.72,1"
@@ -325,6 +325,34 @@
 						        checked="true"
 						        onToggle="toggleAutoBalance"
 						        tooltip="@room-rule-auto-balance-tooltip" />
+					</UiElement>
+
+					<UiElement name="ruleFogOfWarRow" size="0,26">
+						<Label text="@room-rule-fog-of-war"
+						       anchorMin="0,0"
+						       anchorMax="0.72,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Switch name="fogOfWarSwitch"
+						        align="Right,Center"
+						        checked="true"
+						        onToggle="toggleFogOfWar"
+						        tooltip="@room-rule-fog-of-war-tooltip" />
+					</UiElement>
+
+					<UiElement name="ruleSandboxModeRow" size="0,26">
+						<Label text="@room-rule-sandbox-mode"
+						       anchorMin="0,0"
+						       anchorMax="0.72,1"
+						       fontSize="16"
+						       color="#C4D4E4"
+						       textAlign="Left" />
+						<Switch name="sandboxModeSwitch"
+						        align="Right,Center"
+						        checked="false"
+						        onToggle="toggleSandboxMode"
+						        tooltip="@room-rule-sandbox-mode-tooltip" />
 					</UiElement>
 				</VStack>
 			</Panel>

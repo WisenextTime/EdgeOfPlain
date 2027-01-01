@@ -9,4 +9,5 @@ public struct TurretMountComponent
 	public int SlotIndex;
 	public Vector2d Offset;
 	public Fixed64 LocalRotation;
+	public int VisualId;
 }

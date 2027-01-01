@@ -28,7 +28,7 @@ namespace EdgeOfPlain.Client.Scenes.Tests;
 
 public sealed class TestMapScene : Scene
 {
-	public const string MapPath = "/assets/base/Map/testMap.toml";
+	public const string MapPath = "/assets/base/Map/testMap.json";
 
 	private const int UiLayer = 1000;
 	private const float DeleteRadius = 24f;
@@ -51,7 +51,7 @@ public sealed class TestMapScene : Scene
 	private UPath? _unitTexture;
 	private SceneContext? _context;
 	private EventSubscription _resizeSubscription;
-	private Fixed64 _stepTimer;
+	private SimulationRenderClock _renderClock = new(_stepDuration);
 	private Vector2 _viewport;
 
 	public TestMapScene(ClientContext client, MatchSession session)
@@ -124,9 +124,8 @@ public sealed class TestMapScene : Scene
 
 	public override void Draw(RenderTime time)
 	{
-		if (!PumpMatch(_stepDuration))
-			_stepTimer += time.FrameDelta;
-		var alpha = FixedMath.Clamp(_stepTimer / _stepDuration, Fixed64.Zero, Fixed64.One);
+		PumpMatch(_stepDuration);
+		var alpha = _renderClock.Advance(time.FrameDelta);
 
 		var camera = _client.WorldCamera.Evaluate((float)time.Alpha);
 		_client.Window.Camera = camera;
@@ -177,6 +176,7 @@ public sealed class TestMapScene : Scene
 
 		_pipeline?.Dispose();
 		_pipeline = null;
+		_renderClock.Reset();
 		_context = null;
 	}
 
@@ -194,9 +194,10 @@ public sealed class TestMapScene : Scene
 		EnsureWorldResources();
 
 		if (!_loop.IsRunning) return false;
-		if (_loop.Step(delta) <= 0) return false;
+		var advanced = _loop.Step(delta);
+		if (advanced <= 0) return false;
 
-		_stepTimer = Fixed64.Zero;
+		_renderClock.RecordSteps(advanced);
 		return true;
 	}
 
@@ -280,7 +281,7 @@ public sealed class TestMapScene : Scene
 	{
 		_pipeline?.Dispose();
 		_pipeline = null;
-		_stepTimer = Fixed64.Zero;
+		_renderClock.Reset();
 		EnsureWorldResources();
 	}
 

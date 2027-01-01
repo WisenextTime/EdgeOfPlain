@@ -45,5 +45,11 @@ public interface IMatchSessionView
 
 	string? DisconnectReason { get; }
 
+	MatchRules Rules => MatchRules.Default;
+
+	bool IsSandboxMode => Rules.SandboxMode;
+
+	bool FogOfWarEnabled => Rules.FogOfWarEnabled;
+
 	void SubmitCommand<TCommand>(in TCommand command) where TCommand : struct, INetworkCommand;
 }

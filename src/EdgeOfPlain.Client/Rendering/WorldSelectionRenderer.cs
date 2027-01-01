@@ -35,7 +35,7 @@ public sealed class WorldSelectionRenderer(IRenderTarget target) : IDisposable
 		GameWorld? world,
 		IReadOnlyList<UnitId> selectedUnits,
 		RectangleF? selectionBoxWorld,
-		Fixed64 alpha = default)
+		Fixed64? alpha = null)
 	{
 		ArgumentNullException.ThrowIfNull(selectedUnits);
 
@@ -49,8 +49,8 @@ public sealed class WorldSelectionRenderer(IRenderTarget target) : IDisposable
 				if (!world.Units.TryResolve(world.World, selectedUnits[i], out var entity)) continue;
 				if (!entity.TryGet<TransformComponent>(out var transform)) continue;
 
-				var position = alpha > Fixed64.Zero
-					? Vector2d.Lerp(transform.PreviousPosition, transform.Position, alpha)
+				var position = alpha is { } t
+					? Vector2d.Lerp(transform.PreviousPosition, transform.Position, t)
 					: transform.Position;
 				var center = new Vector2((float)position.X, (float)position.Y);
 				var radius = entity.TryGet<CollisionComponent>(out var collision) && collision.Radius > 0

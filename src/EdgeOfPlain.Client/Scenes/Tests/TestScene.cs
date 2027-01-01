@@ -35,7 +35,7 @@ public class TestScene(ClientContext client) : Scene
 		try
 		{
 			var game = new GameScene(_client, session);
-			var map = _client.RequiredSession.Assets.Load<Map>("/assets/base/Map/testMap.toml");
+			var map = _client.RequiredSession.Assets.Load<Map>("/assets/base/Map/testMap.json");
 			session.AddAi("AI");
 			session.StartMatch(map);
 			LogUtils.Logger<TestScene>().LogInformation("Game started.");

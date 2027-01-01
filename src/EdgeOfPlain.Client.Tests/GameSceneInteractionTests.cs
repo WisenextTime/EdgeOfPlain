@@ -14,6 +14,10 @@ using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Scenes;
 using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Content.Base;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Triggers.Actions;
+using EdgeOfPlain.Content.Base.UI;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -22,6 +26,7 @@ using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Commands;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods;
 using EdgeOfPlain.Core.Mods.Loading;
@@ -80,7 +85,7 @@ public sealed class GameSceneInteractionTests : IDisposable
 	}
 
 	private (EngineSession Session, ClientModSession ClientMods, MatchSession Match, GameScene Scene, MatchLoop Loop, int LocalPlayerId)
-		StartGameScene(int mapWidth = 64, int mapHeight = 64)
+		StartGameScene(int mapWidth = 64, int mapHeight = 64, Map? customMap = null, MatchRules? rules = null)
 	{
 		var session = EngineHost.Load(new EngineHostOptions
 		{
@@ -99,7 +104,7 @@ public sealed class GameSceneInteractionTests : IDisposable
 			return match.Client.PlayerId is not null && match.Client.Room.Players.Count == 1;
 		}, TimeSpan.FromSeconds(5)));
 
-		match.StartMatch(new Map(mapWidth, mapHeight));
+		match.StartMatch(customMap ?? new Map(mapWidth, mapHeight), rules: rules);
 
 		var scene = new GameScene(_client, match);
 		var manager = new SceneManager();
@@ -611,5 +616,342 @@ public sealed class GameSceneInteractionTests : IDisposable
 		Assert.Equal(72, target.VertexBatches[1].Vertices.Length);
 
 		renderer.Reset();
+	}
+
+	[Fact]
+	public void CameraInitializesAtLocalPlayerSpawnPointOrFallsBackToMapCenter()
+	{
+		var map = new Map(128, 128);
+		map.Regions.Add(new RegionDef
+		{
+			Id = "p0",
+			Shape = new PointRegionShapeDef { Position = new Vector2d((Fixed64)1000, (Fixed64)1200) },
+		});
+		map.Triggers.Add(new TriggerDef
+		{
+			Id = "spawn",
+			Events = [new MapStartEventDef()],
+			Actions = [new PlayerSpawnPointActionDef { At = "p0", Owner = 0 }],
+		});
+
+		var (_, spawnClientMods, _, spawnScene, _, _) = StartGameScene(customMap: map);
+		try
+		{
+			var cam = _client.WorldCamera.Current;
+			Assert.Equal(1000f, cam.Position.X, 1);
+			Assert.Equal(1200f, cam.Position.Y, 1);
+		}
+		finally
+		{
+			spawnScene.Exit();
+			spawnClientMods.Dispose();
+		}
+
+		// Without spawn point -> falls back to map center.
+		var (_, centerClientMods, _, centerScene, _, _) = StartGameScene(mapWidth: 64, mapHeight: 64);
+		try
+		{
+			var cam = _client.WorldCamera.Current;
+			Assert.Equal(1024f, cam.Position.X, 1);
+			Assert.Equal(1024f, cam.Position.Y, 1);
+		}
+		finally
+		{
+			centerScene.Exit();
+			centerClientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void RightClickIssuesMoveOnGroundAttackOnVisibleEnemyAndNeverLocksThroughFog()
+	{
+		var (session, clientMods, _, scene, loop, localPlayerId) = StartGameScene(
+			rules: new MatchRules(FogOfWarEnabled: true, SandboxMode: false));
+		try
+		{
+			var world = loop.World!;
+			world.Players.SetTeam(localPlayerId, 0);
+			world.Players.SetTeam(localPlayerId + 1, 1);
+
+			var unitDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-baseInfantry");
+			var center = _client.WorldCamera.Current.Position;
+			var viewport = new Vector2(_window.Size.Width, _window.Size.Height);
+			var camera = _client.WorldCamera.Current;
+
+			var ally = SpawnUnit(world, unitDef, center.X, center.Y, localPlayerId);
+			var visibleEnemy = SpawnUnit(world, unitDef, center.X + 100f, center.Y, localPlayerId + 1);
+			var hiddenEnemy = SpawnUnit(world, unitDef, center.X + 500f, center.Y, localPlayerId + 1);
+			FogOfWarService.GetOrCreate(world).Refresh(world);
+
+			// Select ally.
+			var allyScreen = camera.WorldToScreen(center, viewport);
+			var input = new InputState();
+			input.BeginFrame();
+			input.OnMouseMoved(allyScreen.X, allyScreen.Y);
+			input.OnMouseButtonDown(MouseButton.Left);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseButtonUp(MouseButton.Left);
+			scene.HandleInput(input);
+			Assert.Equal([ally], scene.SelectedUnits);
+
+			// Right-click ground -> Move command.
+			var groundScreen = camera.WorldToScreen(center + new Vector2(0f, 120f), viewport);
+			input.BeginFrame();
+			input.OnMouseMoved(groundScreen.X, groundScreen.Y);
+			input.OnMouseButtonDown(MouseButton.Right);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseButtonUp(MouseButton.Right);
+			scene.HandleInput(input);
+
+			var commands = GetQueuedCommands(loop.Input);
+			var moveCmd = Assert.IsType<WaypointCommand>(Assert.Single(commands));
+			Assert.Equal(WaypointType.Move, moveCmd.Type);
+			Assert.IsType<GroundTarget>(moveCmd.Target);
+
+			// Right-click visible enemy -> Attack command.
+			var visibleEnemyScreen = camera.WorldToScreen(center + new Vector2(100f, 0f), viewport);
+			input.BeginFrame();
+			input.OnMouseMoved(visibleEnemyScreen.X, visibleEnemyScreen.Y);
+			input.OnMouseButtonDown(MouseButton.Right);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseButtonUp(MouseButton.Right);
+			scene.HandleInput(input);
+
+			Assert.Equal(2, commands.Count);
+			var attackCmd = Assert.IsType<WaypointCommand>(commands[1]);
+			Assert.Equal(WaypointType.Attack, attackCmd.Type);
+			Assert.Equal(visibleEnemy, Assert.IsType<UnitTarget>(attackCmd.Target).Unit);
+
+			// Right-click hidden enemy inside fog -> Move command (cannot lock through fog!).
+			var hiddenEnemyScreen = camera.WorldToScreen(center + new Vector2(500f, 0f), viewport);
+			input.BeginFrame();
+			input.OnMouseMoved(hiddenEnemyScreen.X, hiddenEnemyScreen.Y);
+			input.OnMouseButtonDown(MouseButton.Right);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseButtonUp(MouseButton.Right);
+			scene.HandleInput(input);
+
+			Assert.Equal(3, commands.Count);
+			var fogMoveCmd = Assert.IsType<WaypointCommand>(commands[2]);
+			Assert.Equal(WaypointType.Move, fogMoveCmd.Type);
+			Assert.IsType<GroundTarget>(fogMoveCmd.Target);
+			Assert.NotEqual(hiddenEnemy, fogMoveCmd.Target is UnitTarget ut ? ut.Unit : UnitId.Invalid);
+
+			// Right-click drag >= 4px pans without issuing an extra order.
+			input.BeginFrame();
+			input.OnMouseMoved(400f, 300f);
+			input.OnMouseButtonDown(MouseButton.Right);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseMoved(450f, 340f);
+			scene.HandleInput(input);
+			input.BeginFrame();
+			input.OnMouseButtonUp(MouseButton.Right);
+			scene.HandleInput(input);
+
+			Assert.Equal(3, commands.Count);
+		}
+		finally
+		{
+			scene.Exit();
+			clientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void WarSandboxHudOverlayOnlyActivatesInSandboxModeAndExposesControls()
+	{
+		var (_, normalClientMods, _, normalScene, _, _) = StartGameScene(
+			rules: new MatchRules(FogOfWarEnabled: true, SandboxMode: false));
+		try
+		{
+			Assert.Null(normalScene.HudRoot.Find("warSandboxPanel"));
+		}
+		finally
+		{
+			normalScene.Exit();
+			normalClientMods.Dispose();
+		}
+
+		var (_, sandboxClientMods, _, sandboxScene, loop, _) = StartGameScene(
+			rules: new MatchRules(FogOfWarEnabled: false, SandboxMode: true));
+		try
+		{
+			var panel = sandboxScene.HudRoot.Find("warSandboxPanel");
+			Assert.NotNull(panel);
+			var fogSwitch = sandboxScene.HudRoot.Find<Switch>("sandboxFogSwitch");
+			Assert.NotNull(fogSwitch);
+			Assert.False(fogSwitch.IsChecked);
+
+			fogSwitch.IsChecked = true;
+			var commands = GetQueuedCommands(loop.Input);
+			var fogCmd = Assert.IsType<SetFogOfWarCommand>(Assert.Single(commands));
+			Assert.True(fogCmd.Enabled);
+		}
+		finally
+		{
+			sandboxScene.Exit();
+			sandboxClientMods.Dispose();
+		}
+	}
+
+	[Fact]
+	public void SimulationRenderClockProducesMonotonicSmoothMotionAcrossRefreshRatesAndDoublePumps()
+	{
+		var stepDuration = GameLoop.DefaultFixedStep;
+		const double stepSeconds = 0.1;
+		const double speedPerTick = 10.0;
+		const double speedPerSecond = speedPerTick / stepSeconds;
+
+		double[] frameRates = [60.0, 75.0];
+		foreach (var hz in frameRates)
+		{
+			var frameDeltaSeconds = 1.0 / hz;
+			var frameDelta = (Fixed64)frameDeltaSeconds;
+			var clock = new SimulationRenderClock(stepDuration);
+
+			var simTime = 0.0;
+			var nextTickTime = stepSeconds;
+			var prevPos = (Fixed64)0;
+			var currPos = (Fixed64)0;
+			double? lastRendered = null;
+			var expectedStepDelta = speedPerSecond * frameDeltaSeconds;
+
+			for (var frame = 0; frame < 60; frame++)
+			{
+				simTime += frameDeltaSeconds;
+				var stepped = false;
+				while (simTime + 1e-9 >= nextTickTime)
+				{
+					// Simulate Update() pumping a tick before Draw() runs on the same frame.
+					prevPos = currPos;
+					currPos += (Fixed64)speedPerTick;
+					clock.RecordSteps(1);
+					nextTickTime += stepSeconds;
+					stepped = true;
+				}
+
+				var alpha = clock.Advance(frameDelta);
+				var rendered = (double)FixedMath.Lerp(prevPos, currPos, alpha);
+
+				if (lastRendered is { } previous)
+				{
+					Assert.True(rendered >= previous - 0.001,
+						$"Backward snap at {hz}Hz frame {frame}: {previous} -> {rendered} (alpha={(double)alpha}, stepped={stepped})");
+					// Once the unit has started moving (frame > first tick), per-frame displacement stays smooth.
+					if (prevPos > Fixed64.Zero)
+					{
+						var delta = rendered - previous;
+						Assert.InRange(delta, -0.001, expectedStepDelta * 1.5);
+					}
+				}
+
+				lastRendered = rendered;
+			}
+		}
+
+		// Mid-cycle tick arrival never snaps backward either.
+		{
+			var clock = new SimulationRenderClock(stepDuration);
+			var prevPos = (Fixed64)0;
+			var currPos = (Fixed64)10;
+			var frameDelta = (Fixed64)0.016;
+
+			var a1 = clock.Advance(frameDelta);
+			var a2 = clock.Advance(frameDelta);
+			var beforeTick = (double)FixedMath.Lerp(prevPos, currPos, a2);
+			Assert.True(a2 > a1);
+
+			prevPos = currPos;
+			currPos += (Fixed64)10;
+			clock.RecordSteps(1);
+			var a3 = clock.Advance(frameDelta);
+			var afterTick = (double)FixedMath.Lerp(prevPos, currPos, a3);
+			Assert.True(afterTick >= beforeTick);
+		}
+	}
+
+	[Fact]
+	public void WorldSelectionRendererInterpolatesAtZeroAlphaAndUsesPositionWhenOmitted()
+	{
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+		});
+
+		var map = GameMap.Build(new Map(16, 16), session.Content);
+		using var world = new GameWorld(map, session.Content);
+		var unitDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-baseInfantry");
+		var unit = SpawnUnit(world, unitDef, 120f, 100f, ownerPlayerId: 0);
+		Assert.True(world.Units.TryResolve(world.World, unit, out var entity));
+
+		var transform = entity.Get<TransformComponent>();
+		transform.PreviousPosition = new Vector2d((Fixed64)100, (Fixed64)100);
+		transform.Position = new Vector2d((Fixed64)120, (Fixed64)100);
+		entity.Set(transform);
+
+		var camera = new Camera2D(new Vector2(110f, 100f));
+
+		var zeroTarget = new FakeRenderTarget { Size = new Vector2u(800, 600) };
+		using var zeroRenderer = new WorldSelectionRenderer(zeroTarget);
+		zeroRenderer.Draw(camera, world, [unit], selectionBoxWorld: null, alpha: Fixed64.Zero);
+
+		Assert.Single(zeroTarget.VertexBatches);
+		var zeroCenterX = AverageVertexX(zeroTarget.VertexBatches[0].Vertices);
+		Assert.InRange(zeroCenterX, 99.5f, 100.5f);
+
+		var omittedTarget = new FakeRenderTarget { Size = new Vector2u(800, 600) };
+		using var omittedRenderer = new WorldSelectionRenderer(omittedTarget);
+		omittedRenderer.Draw(camera, world, [unit], selectionBoxWorld: null);
+
+		Assert.Single(omittedTarget.VertexBatches);
+		var omittedCenterX = AverageVertexX(omittedTarget.VertexBatches[0].Vertices);
+		Assert.InRange(omittedCenterX, 119.5f, 120.5f);
+	}
+
+	[Fact]
+	public void GameSceneRenderAlphaIgnoresOutOfPhaseWindowLoopAlpha()
+	{
+		var (session, clientMods, _, scene, _, _) = StartGameScene();
+		try
+		{
+			session.Assets.TryRegister(ShaderOperatorBuilder.Build);
+			_client.Assets.AttachReader(session.Assets);
+			using var glContext = new RenderTexture(new Vector2u(64, 64));
+
+			double[] outOfPhaseAlphas = [0.9, 0.05, 0.8, 0.1, 0.95];
+			var frameDelta = (Fixed64)0.016;
+			var lastAlpha = Fixed64.Zero;
+
+			for (var i = 0; i < outOfPhaseAlphas.Length; i++)
+			{
+				scene.Draw(new RenderTime(i, (Fixed64)outOfPhaseAlphas[i], frameDelta, (Fixed64)(i * 0.016)));
+				var currentAlpha = scene.RenderAlpha;
+				Assert.True(currentAlpha >= lastAlpha,
+					$"RenderAlpha snapped backward on frame {i}: {(double)lastAlpha} -> {(double)currentAlpha}");
+				lastAlpha = currentAlpha;
+			}
+
+			Assert.InRange((double)lastAlpha, 0.78, 0.82);
+		}
+		finally
+		{
+			scene.Exit();
+			clientMods.Dispose();
+		}
+	}
+
+	private static float AverageVertexX(Vertex[] vertices)
+	{
+		var sum = 0f;
+		for (var i = 0; i < vertices.Length; i++)
+			sum += vertices[i].Position.X;
+		return sum / vertices.Length;
 	}
 }

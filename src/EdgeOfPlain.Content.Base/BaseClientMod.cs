@@ -12,5 +12,6 @@ public class BaseClientMod : ClientMod
 	public override void InitClient(ClientModContext context)
 	{
 		context.RegisterHud("example", static _ => new ExampleFactionHud());
+		context.RegisterHudOverlay("warSandbox", static _ => new WarSandboxHudOverlay(), order: 100);
 	}
 }

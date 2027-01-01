@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EdgeOfPlain.Client.Api.UI.Hud;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using EdgeOfPlain.Core.Game.Commands;
@@ -114,6 +115,15 @@ internal sealed class MatchSessionHudView(MatchSession session, MatchLoop loop) 
 	public bool IsDisconnected => _loop.IsDisconnected;
 
 	public string? DisconnectReason => _loop.DisconnectReason;
+
+	public MatchRules Rules => _session.Rules;
+
+	public bool IsSandboxMode => _session.Rules.SandboxMode;
+
+	public bool FogOfWarEnabled
+		=> _loop.World is { } world && world.TryGetService<FogOfWarService>(out var fog)
+			? fog.Enabled
+			: _session.Rules.FogOfWarEnabled;
 
 	public void SubmitCommand<TCommand>(in TCommand command) where TCommand : struct, INetworkCommand
 		=> _loop.Input.Add(in command);

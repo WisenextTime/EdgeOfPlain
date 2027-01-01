@@ -6,6 +6,7 @@ using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Worlds;
+using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
 
 namespace EdgeOfPlain.Content.Base.Animations;
@@ -13,6 +14,7 @@ namespace EdgeOfPlain.Content.Base.Animations;
 public sealed class AnimationSystem : IFrameSystem
 {
 	public static readonly Fixed64 MoveVelocityThreshold = (Fixed64)0.5;
+	public static readonly Fixed64 TurnAngleThreshold = (Fixed64)0.001;
 
 	private static readonly QueryDescription _animationQuery =
 		new QueryDescription().WithAll<AnimationComponent>();
@@ -48,9 +50,20 @@ public sealed class AnimationSystem : IFrameSystem
 
 			var isMoving = false;
 			if (entity.TryGet<VelocityComponent>(out var velocity))
+			{
 				isMoving = velocity.Velocity > MoveVelocityThreshold;
+				if (!isMoving && entity.TryGet<TransformComponent>(out var transform))
+				{
+					isMoving = FixedMath.Abs(AngleExtension.ShortestDelta(transform.PreviousRotation, transform.Rotation)) >
+					           TurnAngleThreshold;
+				}
+			}
 			else if (entity.TryGet<TransformComponent>(out var transform))
-				isMoving = transform.Position != transform.PreviousPosition;
+			{
+				isMoving = transform.Position != transform.PreviousPosition ||
+				           FixedMath.Abs(AngleExtension.ShortestDelta(transform.PreviousRotation, transform.Rotation)) >
+				           TurnAngleThreshold;
+			}
 
 			var targetState = isMoving ? AnimationState.Move : AnimationState.Idle;
 			if (anim.State != targetState)

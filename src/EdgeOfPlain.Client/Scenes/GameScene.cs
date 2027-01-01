@@ -8,8 +8,12 @@ using EdgeOfPlain.Client.Api.Input;
 using EdgeOfPlain.Client.Input;
 using EdgeOfPlain.Client.Net;
 using EdgeOfPlain.Client.Rendering;
+using EdgeOfPlain.Client.Rendering.Particles;
 using EdgeOfPlain.Client.Api.UI;
 using EdgeOfPlain.Client.Api.UI.Hud;
+using EdgeOfPlain.Content.Base.Commands;
+using EdgeOfPlain.Content.Base.Triggers.Actions;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.Input;
@@ -17,6 +21,8 @@ using EdgeOfPlain.Core.Framework.Scenes;
 using EdgeOfPlain.Core.Framework.Time;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
+using EdgeOfPlain.Core.Game.Pathfinding;
+using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
 using FixedMathSharp;
 using SFML.System;
@@ -29,7 +35,9 @@ public class GameScene : Scene
 	public const float DefaultMaxZoom = 4f;
 	public const float DefaultZoomStepFactor = 1.15f;
 	public const float BoxSelectDragThreshold = 4f;
+	public const float RightClickDragThreshold = 4f;
 	private const float DefaultClickSelectRadius = 20f;
+	private static readonly Fixed64 _stepDuration = GameLoop.DefaultFixedStep;
 
 	private static readonly QueryDescription _selectableUnitQuery =
 		new QueryDescription().WithAll<TransformComponent, HealthComponent, OwnerComponent>();
@@ -45,8 +53,11 @@ public class GameScene : Scene
 	private readonly MatchLoop _loop;
 	private readonly MatchSessionHudView _matchView;
 	private readonly WorldSelectionRenderer _selectionRenderer;
+	private readonly FogOfWarRenderer _fogRenderer;
 	private readonly UnitRenderer _unitRenderer = new();
 	private readonly ProjectileRenderer _projectileRenderer = new();
+	private readonly ParticleSystem _particles = new();
+	private SimulationRenderClock _renderClock = new(_stepDuration);
 	private MapRenderPipeline? _pipeline;
 	private float _mapRenderTime;
 	private SpriteBatch? _worldSprites;
@@ -54,6 +65,8 @@ public class GameScene : Scene
 	private bool _exited;
 	private bool _cameraInitialized;
 	private bool _isPanningCamera;
+	private bool _rightPanDragged;
+	private Vector2 _rightPanStartScreen;
 	private Vector2 _lastPanScreenPosition;
 	private bool _isBoxSelecting;
 	private Vector2 _selectionStartScreen;
@@ -72,6 +85,7 @@ public class GameScene : Scene
 	private string? _checkedExplicitHudKey;
 	private string? _resolvedHudKey;
 	private string? _resolvedFactionId;
+	private bool _resolvedSandboxMode;
 	private GameWorld? _notifiedWorld;
 	private GameMap? _notifiedMap;
 	private PlayerData? _notifiedLocalPlayer;
@@ -88,6 +102,7 @@ public class GameScene : Scene
 		_loop = new MatchLoop(_session);
 		_matchView = new MatchSessionHudView(_session, _loop);
 		_selectionRenderer = new WorldSelectionRenderer(_client.RenderTarget);
+		_fogRenderer = new FogOfWarRenderer(_client.RenderTarget);
 		if (_isMultiWorld) _currentWorld = WorldKey.Primary;
 	}
 
@@ -120,6 +135,8 @@ public class GameScene : Scene
 
 	public IGameHud? ActiveHud => _activeHud;
 
+	internal Fixed64 RenderAlpha => _renderClock.Alpha;
+
 	public void ClearSelection() => _selectedUnits.Clear();
 
 	public void SetHudKey(string? hudKey)
@@ -146,8 +163,7 @@ public class GameScene : Scene
 
 	public override void Update(LogicTime time, IInputState input)
 	{
-		_loop.Poll();
-		_loop.Step(time);
+		PumpMatch(time.Delta);
 		EnsureCameraInitialized();
 		EnsureCameraClamped();
 		PruneSelectedUnits();
@@ -238,8 +254,8 @@ public class GameScene : Scene
 
 	public override void Draw(RenderTime time)
 	{
-		_loop.Poll();
-		_loop.Step(GameLoop.DefaultFixedStep);
+		PumpMatch(_stepDuration);
+		var alpha = _renderClock.Advance(time.FrameDelta);
 		EnsurePipeline();
 		EnsureCameraClamped();
 
@@ -255,13 +271,20 @@ public class GameScene : Scene
 			_pipeline.Begin(camera, _mapRenderTime);
 			_pipeline.End();
 
-			var alpha = FixedMath.Clamp(time.Alpha, Fixed64.Zero, Fixed64.One);
 			if (_loop.World is { } world && _worldSprites is not null)
 			{
+				world.TryGetService<FogOfWarService>(out var fog);
+				var viewerPlayerId = _matchView.LocalPlayerId ?? -1;
+				var frameDelta = (float)time.FrameDelta;
+
+				_particles.Update(frameDelta);
 				_worldSprites.Begin(camera);
-				_unitRenderer.DrawUnits(_worldSprites, world, alpha);
-				_projectileRenderer.DrawProjectiles(_worldSprites, world, alpha);
+				_unitRenderer.DrawUnits(_worldSprites, world, alpha, stepDuration: _stepDuration, fog: fog, viewerPlayerId: viewerPlayerId);
+				_projectileRenderer.DrawProjectiles(_worldSprites, world, alpha, fog: fog, viewerPlayerId: viewerPlayerId, particles: _particles, frameDelta: frameDelta);
+				_particles.Draw(_worldSprites, world, fog, viewerPlayerId);
 				_worldSprites.End();
+
+				_fogRenderer.Draw(camera, world, fog, viewerPlayerId);
 			}
 
 			_selectionRenderer.Draw(camera, _loop.World, _selectedUnits, SelectionBoxWorld, alpha);
@@ -321,11 +344,15 @@ public class GameScene : Scene
 		_pipeline = null;
 		_unitRenderer.Reset();
 		_projectileRenderer.Reset();
+		_particles.Reset();
+		_fogRenderer.Dispose();
 		_selectionRenderer.Dispose();
 		_selectedUnits.Clear();
 		_isBoxSelecting = false;
 		_isPanningCamera = false;
+		_rightPanDragged = false;
 		_cameraInitialized = false;
+		_renderClock.Reset();
 		_loop.Dispose();
 		_session.Dispose();
 		_context = null;
@@ -337,11 +364,15 @@ public class GameScene : Scene
 		_pipeline = null;
 		_unitRenderer.Reset();
 		_projectileRenderer.Reset();
+		_particles.Reset();
+		_fogRenderer.Reset();
 		_selectionRenderer.Reset();
 		_selectedUnits.Clear();
 		_isBoxSelecting = false;
 		_isPanningCamera = false;
+		_rightPanDragged = false;
 		_cameraInitialized = false;
+		_renderClock.Reset();
 
 		if (_hudContext is not null)
 		{
@@ -351,6 +382,14 @@ public class GameScene : Scene
 		}
 	}
 
+	private int PumpMatch(Fixed64 delta)
+	{
+		_loop.Poll();
+		var advanced = _loop.Step(delta);
+		if (advanced > 0) _renderClock.RecordSteps(advanced);
+		return advanced;
+	}
+
 	private void RebuildHud()
 	{
 		DisposeHud();
@@ -358,6 +397,7 @@ public class GameScene : Scene
 		_resolvedHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
 		_checkedExplicitHudKey = _explicitHudKey;
 		_resolvedFactionId = _matchView.LocalFactionId;
+		_resolvedSandboxMode = _matchView.IsSandboxMode;
 		var localFaction = _matchView.LocalFaction;
 
 		var hudLayer = new UiElement { Name = "hudLayer" };
@@ -441,16 +481,19 @@ public class GameScene : Scene
 	private void EnsureHudUpToDate()
 	{
 		var nextFactionId = _matchView.LocalFactionId;
+		var nextSandboxMode = _matchView.IsSandboxMode;
 		if (_client.Huds.ActiveHudKeyResolver is null &&
 		    _hudContext is not null &&
 		    string.Equals(_explicitHudKey, _checkedExplicitHudKey, StringComparison.Ordinal) &&
-		    string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
+		    string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal) &&
+		    nextSandboxMode == _resolvedSandboxMode)
 			return;
 
 		var nextHudKey = _client.Huds.ResolveHudKey(_matchView, _explicitHudKey);
 		_checkedExplicitHudKey = _explicitHudKey;
 		if (!string.Equals(nextHudKey, _resolvedHudKey, StringComparison.OrdinalIgnoreCase) ||
-		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal))
+		    !string.Equals(nextFactionId, _resolvedFactionId, StringComparison.Ordinal) ||
+		    nextSandboxMode != _resolvedSandboxMode)
 			RebuildHud();
 	}
 
@@ -511,11 +554,100 @@ public class GameScene : Scene
 	{
 		if (_cameraInitialized || _session.GameMap is not { } map) return;
 
-		var center = new Vector2(
-			map.Bounds.X + map.Bounds.Width / 2f,
-			map.Bounds.Y + map.Bounds.Height / 2f);
+		var center = ResolveInitialCameraCenter(map);
 		_client.WorldCamera.Reset(ClampCamera(new Camera2D(center), GetViewportSize()));
 		_cameraInitialized = true;
+	}
+
+	private Vector2 ResolveInitialCameraCenter(GameMap map)
+	{
+		var localPlayerId = _matchView.LocalPlayerId;
+
+		if (localPlayerId is { } playerId)
+		{
+			if (TryFindSpawnActionPosition(map, playerId, out var spawnPos))
+				return spawnPos;
+
+			if (_loop.World is { } world && TryFindFirstOwnedUnitPosition(world, playerId, out var unitPos))
+				return unitPos;
+		}
+
+		return new Vector2(
+			map.Bounds.X + map.Bounds.Width / 2f,
+			map.Bounds.Y + map.Bounds.Height / 2f);
+	}
+
+	private static bool TryFindSpawnActionPosition(GameMap map, int playerId, out Vector2 position)
+	{
+		position = default;
+
+		var triggers = map.Triggers;
+		for (var i = 0; i < triggers.Count; i++)
+		{
+			var actions = triggers[i].Actions;
+			for (var j = 0; j < actions.Count; j++)
+			{
+				if (actions[j] is PlayerSpawnPointActionDef playerSpawn &&
+				    playerSpawn.Owner == playerId &&
+				    TryFindPointRegion(map, playerSpawn.At, out position))
+					return true;
+			}
+		}
+
+		for (var i = 0; i < triggers.Count; i++)
+		{
+			var actions = triggers[i].Actions;
+			for (var j = 0; j < actions.Count; j++)
+			{
+				if (actions[j] is SpawnUnitActionDef spawnUnit &&
+				    spawnUnit.Owner == playerId &&
+				    TryFindPointRegion(map, spawnUnit.At, out position))
+					return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool TryFindPointRegion(GameMap map, string regionId, out Vector2 position)
+	{
+		var regions = map.Regions;
+		for (var i = 0; i < regions.Count; i++)
+		{
+			if (string.Equals(regions[i].Id, regionId, StringComparison.Ordinal) &&
+			    regions[i].Shape is PointRegionShapeDef point)
+			{
+				position = new Vector2((float)point.Position.X, (float)point.Position.Y);
+				return true;
+			}
+		}
+
+		position = default;
+		return false;
+	}
+
+	private static bool TryFindFirstOwnedUnitPosition(GameWorld world, int playerId, out Vector2 position)
+	{
+		position = default;
+		var found = false;
+		var bestUnit = default(UnitId);
+		var bestPos = default(Vector2);
+
+		world.World.Query(in _selectableUnitQuery,
+			(Entity entity, ref TransformComponent transform, ref HealthComponent health, ref OwnerComponent owner) =>
+			{
+				if (health.Health <= 0 || owner.PlayerId != playerId) return;
+				if (!world.Units.TryGet(entity, out var unitId)) return;
+				if (found && unitId.Value >= bestUnit.Value) return;
+
+				found = true;
+				bestUnit = unitId;
+				bestPos = new Vector2((float)transform.Position.X, (float)transform.Position.Y);
+			});
+
+		if (!found) return false;
+		position = bestPos;
+		return true;
 	}
 
 	private void EnsureCameraClamped()
@@ -575,8 +707,17 @@ public class GameScene : Scene
 				return false;
 
 			_isPanningCamera = true;
+			_rightPanDragged = false;
+			_rightPanStartScreen = input.MousePosition;
 			_lastPanScreenPosition = input.MousePosition;
 			return true;
+		}
+
+		if (!_rightPanDragged &&
+		    Vector2.DistanceSquared(input.MousePosition, _rightPanStartScreen) >=
+		    RightClickDragThreshold * RightClickDragThreshold)
+		{
+			_rightPanDragged = true;
 		}
 
 		var camera = _client.WorldCamera.Current;
@@ -591,9 +732,109 @@ public class GameScene : Scene
 
 		_lastPanScreenPosition = input.MousePosition;
 		if (input.WasMouseButtonReleased(MouseButton.Right) || !input.IsMouseButtonDown(MouseButton.Right))
+		{
+			var wasDrag = _rightPanDragged;
 			_isPanningCamera = false;
+			_rightPanDragged = false;
+
+			if (!wasDrag && !hudHandled)
+				IssueRightClickOrder(input);
+		}
 
 		return true;
+	}
+
+	private void IssueRightClickOrder(IInputState input)
+	{
+		if (_loop.World is not { } world || _matchView.LocalPlayerId is not { } localPlayerId)
+			return;
+
+		PruneSelectedUnits();
+		if (_selectedUnits.Count == 0) return;
+
+		var owned = new List<UnitId>(_selectedUnits.Count);
+		for (var i = 0; i < _selectedUnits.Count; i++)
+		{
+			var unitId = _selectedUnits[i];
+			if (!world.Units.TryResolve(world.World, unitId, out var entity)) continue;
+			if (entity.TryGet<OwnerComponent>(out var owner) && owner.PlayerId == localPlayerId)
+				owned.Add(unitId);
+		}
+
+		if (owned.Count == 0) return;
+
+		var group = new UnitGroup(owned.ToArray());
+		var worldPos = ScreenToWorld(input.MousePosition);
+		var fog = world.TryGetService<FogOfWarService>(out var foundFog) && foundFog.Enabled
+			? foundFog
+			: null;
+
+		if (TryPickVisibleHostileUnit(world, fog, localPlayerId, worldPos, out var targetUnit))
+		{
+			_loop.Input.Add(new WaypointCommand(
+				group,
+				WaypointType.Attack,
+				WaypointAddType.Replace,
+				new UnitTarget(targetUnit))
+			{
+				WorldKey = world.Key,
+				PlayerId = localPlayerId,
+			});
+			return;
+		}
+
+		_loop.Input.Add(new WaypointCommand(
+			group,
+			WaypointType.Move,
+			WaypointAddType.Replace,
+			new GroundTarget(new Vector2d((Fixed64)worldPos.X, (Fixed64)worldPos.Y)))
+		{
+			WorldKey = world.Key,
+			PlayerId = localPlayerId,
+		});
+	}
+
+	private bool TryPickVisibleHostileUnit(
+		GameWorld world,
+		FogOfWarService? fog,
+		int localPlayerId,
+		Vector2 worldPoint,
+		out UnitId targetUnit)
+	{
+		var camera = _client.WorldCamera.Current;
+		var minClickRadius = DefaultClickSelectRadius / MathF.Max(Camera2D.MinZoom, camera.Zoom);
+		var bestDistSq = float.MaxValue;
+		var found = false;
+		var bestUnit = default(UnitId);
+
+		world.World.Query(in _selectableUnitQuery,
+			(Entity entity, ref TransformComponent transform, ref HealthComponent health, ref OwnerComponent owner) =>
+			{
+				if (health.Health <= 0) return;
+				if (!world.Players.AreHostile(localPlayerId, owner.PlayerId)) return;
+				if (fog is not null && !fog.IsUnitVisibleTo(world, localPlayerId, entity)) return;
+				if (!world.Units.TryGet(entity, out var unitId)) return;
+
+				var radius = entity.TryGet<CollisionComponent>(out var collision) && collision.Radius > 0
+					? collision.Radius
+					: 0f;
+				var maxRadius = MathF.Max(radius, minClickRadius);
+				var dx = (float)transform.Position.X - worldPoint.X;
+				var dy = (float)transform.Position.Y - worldPoint.Y;
+				var distSq = dx * dx + dy * dy;
+
+				if (distSq > maxRadius * maxRadius) return;
+				if (found && (distSq > bestDistSq ||
+				              (MathF.Abs(distSq - bestDistSq) <= float.Epsilon && unitId.Value >= bestUnit.Value)))
+					return;
+
+				found = true;
+				bestDistSq = distSq;
+				bestUnit = unitId;
+			});
+
+		targetUnit = bestUnit;
+		return found;
 	}
 
 	private bool HandleBoxSelection(IInputState input, bool hudHandled)

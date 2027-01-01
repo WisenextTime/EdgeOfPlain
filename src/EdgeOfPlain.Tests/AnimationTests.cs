@@ -16,6 +16,7 @@ using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.MathLib;
+using EdgeOfPlain.Core.Mods.Loading;
 using FixedMathSharp;
 using Xunit;
 using Zio;
@@ -131,8 +132,8 @@ public sealed class AnimationTests
 		content.Systems.RegisterFrameSystem(new ProjectileSystem());
 		content.Systems.RegisterFrameSystem(new EffectLifetimeSystem());
 
-		var toml = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/Infantries/baseInfantry.toml"));
-		var infantryDef = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, content.Schema));
+		var json = BaseAssets.Content.ReadAllText(new UPath("/Contents/Units/Union/Infantries/baseInfantry.json"));
+		var infantryDef = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(json, content.Schema));
 		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
 
 		using var core = new GameCore(content);
@@ -227,6 +228,57 @@ public sealed class AnimationTests
 			Assert.Equal((Fixed64)0.1, restored.AttackRemaining);
 		});
 		Assert.Equal(1, count);
+	}
+
+	[Fact]
+	public void UnitTurningInPlacePlaysMoveAnimationAndReturnsToIdleWhenAligned()
+	{
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+		});
+
+		using var core = new GameCore(session.Content);
+		var walkableMap = new Map(16, 16);
+		walkableMap.Tilesets.Add(new TileSetData { TileSet = "base:tileset/testTile", FirstGid = 1 });
+		for (var y = 0; y < 16; y++)
+		for (var x = 0; x < 16; x++)
+			walkableMap.Tiles[x, y] = 1;
+
+		var world = core.CreateWorld(WorldKey.Primary, GameMap.Build(walkableMap, session.Content));
+		var mobileBaseDef = session.Content.Store.Resolve<EntityDef>("base:entity/nns-mobileBase");
+
+		var startPos = new Vector2d((Fixed64)200, (Fixed64)200);
+		var unit = world.SpawnEntity(mobileBaseDef, new TransformComponent
+		{
+			Position = startPos,
+			PreviousPosition = startPos,
+			Rotation = Fixed64.Zero,
+			PreviousRotation = Fixed64.Zero,
+		}, ownerPlayerId: 0);
+
+		var handle = new EntityHandle(unit);
+		world.Pathfinding.ComputePath(handle, (6, 2), true);
+
+		// While alignBeforeTurn rotates the mobile base in place, velocity stays 0 but Move animation must play.
+		core.Step((Fixed64)0.1);
+		Assert.Equal(Fixed64.Zero, unit.Get<VelocityComponent>().Velocity);
+		Assert.NotEqual(Fixed64.Zero, unit.Get<TransformComponent>().Rotation);
+		Assert.Equal(AnimationState.Move, unit.Get<AnimationComponent>().State);
+
+		core.Step((Fixed64)0.1);
+		Assert.Equal(AnimationState.Move, unit.Get<AnimationComponent>().State);
+		Assert.True(unit.Get<AnimationComponent>().StateTime > Fixed64.Zero);
+
+		// Once path is cleared and rotation stops, the unit returns to Idle.
+		world.Pathfinding.ClearPath(handle);
+		var vel = unit.Get<VelocityComponent>();
+		vel.Velocity = Fixed64.Zero;
+		unit.Set(vel);
+		core.Step((Fixed64)0.1);
+		Assert.Equal(AnimationState.Idle, unit.Get<AnimationComponent>().State);
 	}
 
 	private static AnimationTrait CreateInfantryAnimationTrait() => new()

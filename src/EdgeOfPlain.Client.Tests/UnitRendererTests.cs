@@ -10,6 +10,10 @@ using EdgeOfPlain.Client.Resource.Shaders;
 using EdgeOfPlain.Client.Resource.Textures;
 using EdgeOfPlain.Client.Utils;
 using EdgeOfPlain.Content.Base;
+using EdgeOfPlain.Content.Base.Definitions.Traits;
+using EdgeOfPlain.Content.Base.Definitions.Turrets;
+using EdgeOfPlain.Content.Base.Turrets;
+using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Game.Components;
@@ -177,7 +181,12 @@ public sealed class UnitRendererTests : IDisposable
 		using var batch = new SpriteBatch(target, _assets, _fonts);
 		var renderer = new UnitRenderer();
 
-		renderer.Draw(batch, world, camera: null, alpha: Fixed64.Zero);
+		renderer.Draw(
+			batch,
+			world,
+			camera: null,
+			alpha: Fixed64.Zero,
+			fallbackTexture: new UPath("/assets/base/Textures/Units/Test/test#circle"));
 
 		Assert.Equal(3, batch.DrawnSprites);
 		Assert.Equal(1, batch.DrawCalls);
@@ -224,6 +233,107 @@ public sealed class UnitRendererTests : IDisposable
 		Assert.Contains("/assets/base/Shaders/defaultTile.glsl", paths);
 		Assert.Contains("/assets/base/Shaders/randomTileColor.glsl", paths);
 		Assert.Contains("/assets/base/Shaders/factionColor.glsl", paths);
+	}
+
+	[Fact]
+	public void UnitRendererDrawsIndependentTurretOnUpperLayerWithParentFactionColorAndSkipsDeadParent()
+	{
+		using var session = EngineHost.Load(new EngineHostOptions
+		{
+			BaseAssets = BaseAssets.Content,
+			BuiltInMods = [new BaseMod()],
+			LoadModPackages = false,
+			ConfigureAssets = static (assets, _) =>
+			{
+				assets.TryRegister(TextureOperatorBuilder.Build);
+				assets.TryRegister(ShaderOperatorBuilder.Build);
+			},
+			ConfigureResourcePipeline = (pipeline, files, assets, _) =>
+			{
+				TextureLoader.Register(pipeline, files, assets, _assets);
+			},
+		});
+
+		_assets.AttachReader(session.Assets);
+		var expectedShader = _assets.Get<Shader>(UnitRenderer.FactionColorShaderPath);
+
+		using var world = new GameWorld(GameMap.Build(new Map(16, 16), session.Content), session.Content);
+		var turretedDef = new EntityDef("turretTestUnit")
+		{
+			MaxHealth = 100,
+			Texture = "Textures/Units/Union/union#Vehicles/mobileBase",
+			Traits =
+			[
+				new TurretsTrait
+				{
+					Turrets =
+					[
+						new TurretDef
+						{
+							Offset = new Vector2d((Fixed64)2, Fixed64.Zero),
+							Texture = "Textures/Units/Test/test#circle",
+							TurnSpeed = (Fixed64)2,
+							Range = (Fixed64)200,
+							Delay = Fixed64.One,
+						},
+					],
+				},
+			],
+		};
+		var visuals = session.Content.GetOrAddExtension(static () => new TurretVisualCatalog());
+		var visualId = visuals.Register(
+			$"{turretedDef.SafeKey}#turret0",
+			new UPath("/assets/base/Textures/Units/Test/test#circle"));
+
+		var aliveHull = SpawnUnit(world, turretedDef, 128f, 128f, ownerPlayerId: 0);
+		var deadHull = SpawnUnit(world, turretedDef, 256f, 128f, ownerPlayerId: 1);
+		deadHull.Set(new HealthComponent { Health = 0 });
+
+		var turretRotation = Fixed64.TwoPi / (Fixed64)4;
+		var hierarchy = TurretHierarchy.GetOrCreate(world);
+		var aliveTurret = Assert.Single(hierarchy.GetChildren(world, aliveHull));
+		var turretTransform = aliveTurret.Get<TransformComponent>();
+		turretTransform.Rotation = turretRotation;
+		turretTransform.PreviousRotation = turretRotation;
+		aliveTurret.Set(turretTransform);
+
+		var deadTurret = Assert.Single(hierarchy.GetChildren(world, deadHull));
+		var deadMount = deadTurret.Get<TurretMountComponent>();
+		deadMount.VisualId = visualId;
+		deadTurret.Set(deadMount);
+
+		var aliveMount = aliveTurret.Get<TurretMountComponent>();
+		aliveMount.VisualId = visualId;
+		aliveTurret.Set(aliveMount);
+
+		var target = new FakeRenderTarget();
+		using var batch = new SpriteBatch(target, _assets, _fonts);
+		var renderer = new UnitRenderer();
+
+		renderer.Draw(
+			batch,
+			world,
+			camera: null,
+			alpha: Fixed64.Zero,
+			fallbackTexture: new UPath("/assets/base/Textures/Units/Test/test#circle"));
+
+		Assert.Equal(2, batch.DrawnSprites);
+		Assert.Equal(2, batch.DrawCalls);
+		Assert.Equal(2, target.VertexBatches.Count);
+
+		var hullBatch = target.VertexBatches[0];
+		var turretBatch = target.VertexBatches[1];
+		Assert.Same(expectedShader, hullBatch.States.Shader);
+		Assert.Same(expectedShader, turretBatch.States.Shader);
+		Assert.Equal(ColorF.GetFactionColor(0), ToColorF(hullBatch.Vertices[0].Color));
+		Assert.Equal(ColorF.GetFactionColor(0), ToColorF(turretBatch.Vertices[0].Color));
+
+		// Turret texture (test#circle) is 128x128 (half-size = 64); rotated +90 deg while hull is at 0 deg:
+		// top-left vertex (v0) shifts from (-64,-64) to (+64,-64).
+		var turretOrigin = turretTransform.Position;
+		var v0 = turretBatch.Vertices[0].Position;
+		Assert.Equal((float)turretOrigin.X + 64f, v0.X, 1);
+		Assert.Equal((float)turretOrigin.Y - 64f, v0.Y, 1);
 	}
 
 	private static Arch.Core.Entity SpawnUnit(GameWorld world, EntityDef def, float x, float y, int ownerPlayerId)
