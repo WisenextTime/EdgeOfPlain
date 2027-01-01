@@ -6,6 +6,7 @@ using EdgeOfPlain.Content.Base.Animations;
 using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -68,7 +69,16 @@ public sealed class TurretFireSystem : IFrameSystem
 			ref readonly var mount = ref turret.Get<TurretMountComponent>();
 			ref readonly var aim = ref turret.Get<TurretAimComponent>();
 
-			if (!aim.Target.IsValid || !IsTargetReady(gameWorld, turretTransform, aim, blueprint))
+			var hostLayer = parent.TryGet<SpatialLayerComponent>(out var hostLayerComp)
+				? hostLayerComp.CurrentLayer
+				: SpatialLayer.Ground;
+			if ((weapon.AllowedHostLayers & hostLayer) == SpatialLayer.None)
+			{
+				weapon.WarmupRemaining = weapon.WarmupTime;
+				continue;
+			}
+
+			if (!aim.Target.IsValid || !IsTargetReady(gameWorld, turretTransform, aim, weapon.TargetLayers, blueprint, out var targetLayer))
 			{
 				weapon.WarmupRemaining = weapon.WarmupTime;
 				continue;
@@ -98,6 +108,7 @@ public sealed class TurretFireSystem : IFrameSystem
 			var sourceId = mount.Parent;
 			var target = aim.Target;
 			var range = aim.Range;
+			var shotLayers = CombatDamage.ResolveShotTargetLayers(weapon.TargetLayers, targetLayer);
 
 			weapon.DelayRemaining = weapon.DelayTime;
 			weapon.WarmupRemaining = weapon.WarmupTime;
@@ -111,17 +122,30 @@ public sealed class TurretFireSystem : IFrameSystem
 					ownerId,
 					sourceId,
 					target,
-					gameWorld.AllocateSimulationId());
+					gameWorld.AllocateSimulationId(),
+					shotLayers);
+			}
+			else if (blueprint.IsVerticalMissile)
+			{
+				blueprint.CreateVerticalMissileEntity(
+					world,
+					firePos,
+					fireRot,
+					ownerId,
+					sourceId,
+					target,
+					gameWorld.AllocateSimulationId(),
+					shotLayers);
 			}
 			else if (blueprint.IsInstant)
 			{
 				ProjectileExecutor.FireInstant(
-					gameWorld, catalog, blueprint, firePos, fireRot, range, ownerId, sourceId, target);
+					gameWorld, catalog, blueprint, firePos, fireRot, range, ownerId, sourceId, target, shotLayers);
 			}
 			else if (blueprint.IsArc)
 			{
 				ProjectileExecutor.FireArc(
-					gameWorld, catalog, blueprint, firePos, fireRot, range, ownerId, sourceId, target);
+					gameWorld, catalog, blueprint, firePos, fireRot, range, ownerId, sourceId, target, shotLayers);
 			}
 
 			if (parent.IsAlive() &&
@@ -142,8 +166,11 @@ public sealed class TurretFireSystem : IFrameSystem
 		GameWorld gameWorld,
 		in TransformComponent turretTransform,
 		in TurretAimComponent aim,
-		ProjectileBlueprint blueprint)
+		SpatialLayer weaponTargetLayers,
+		ProjectileBlueprint blueprint,
+		out SpatialLayer targetLayer)
 	{
+		targetLayer = SpatialLayer.None;
 		var targetPos = aim.Target.Position;
 		var targetRadius = Fixed64.Zero;
 
@@ -156,6 +183,12 @@ public sealed class TurretFireSystem : IFrameSystem
 			    !targetEntity.TryGet<TransformComponent>(out var targetTransform))
 				return false;
 
+			targetLayer = targetEntity.TryGet<SpatialLayerComponent>(out var layerComp)
+				? layerComp.CurrentLayer
+				: SpatialLayer.Ground;
+			if ((targetLayer & weaponTargetLayers) == SpatialLayer.None)
+				return false;
+
 			targetPos = targetTransform.Position;
 			if (targetEntity.TryGet<CollisionComponent>(out var collision))
 				targetRadius = (Fixed64)Math.Max(0, collision.Radius);
@@ -165,6 +198,9 @@ public sealed class TurretFireSystem : IFrameSystem
 		if (UnitSpatialIndex.DistanceSquaredRaw(turretTransform.Position, targetPos) >
 		    UnitSpatialIndex.SquareAbs(limitRaw))
 			return false;
+
+		if (blueprint.IsVerticalMissile)
+			return true;
 
 		if (blueprint.IsArc && blueprint.ArcDelivery!.ArcAngle >= Fixed64.TwoPi)
 			return true;

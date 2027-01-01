@@ -1,11 +1,11 @@
 using System;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Definitions.Turrets;
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class ProjectileTraitDef;
 
 public enum PierceFalloffMode : byte
@@ -107,6 +107,8 @@ public class AreaDamageProjectileTrait : ProjectileTraitDef
 	public bool FriendlyFire { get; set; }
 
 	public bool ExcludeDirectTarget { get; set; }
+
+	public SpatialLayer? TargetLayers { get; set; }
 }
 
 [ContentTypeName("split")]

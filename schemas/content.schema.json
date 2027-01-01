@@ -1,0 +1,1060 @@
+{
+	"type": "object",
+	"required": [
+		"type"
+	],
+	"anyOf": [
+		{
+			"properties": {
+				"type": {
+					"const": "terrain"
+				},
+				"passage": {
+					"type": [
+						"string",
+						"integer"
+					]
+				},
+				"moveCost": {
+					"type": "integer"
+				},
+				"moveCosts": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "integer"
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id"
+			]
+		},
+		{
+			"properties": {
+				"type": {
+					"const": "tileset"
+				},
+				"width": {
+					"type": "integer"
+				},
+				"height": {
+					"type": "integer"
+				},
+				"texture": {
+					"type": "string"
+				},
+				"tileWidth": {
+					"type": "integer"
+				},
+				"tileHeight": {
+					"type": "integer"
+				},
+				"leftMargin": {
+					"type": "integer"
+				},
+				"topMargin": {
+					"type": "integer"
+				},
+				"rightMargin": {
+					"type": "integer"
+				},
+				"bottomMargin": {
+					"type": "integer"
+				},
+				"horizontalSpacing": {
+					"type": "integer"
+				},
+				"verticalSpacing": {
+					"type": "integer"
+				},
+				"tileData": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"terrain": {
+								"type": "string"
+							},
+							"renderer": {
+								"type": "string"
+							},
+							"group": {
+								"type": "string"
+							},
+							"animation": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "integer"
+								}
+							},
+							"random": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "integer"
+								}
+							},
+							"autoTile": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"mode": {
+										"enum": [
+											"none",
+											"cardinal16",
+											"blob47"
+										]
+									},
+									"baseTile": {
+										"type": "integer"
+									},
+									"connectTo": {
+										"type": [
+											"array",
+											"null"
+										],
+										"items": {
+											"type": "string"
+										}
+									},
+									"clampToEdge": {
+										"type": "boolean"
+									},
+									"interiorRandom": {
+										"type": [
+											"array",
+											"null"
+										],
+										"items": {
+											"type": "integer"
+										}
+									},
+									"taperBaseTile": {
+										"type": "integer"
+									},
+									"taperOnGroups": {
+										"type": [
+											"array",
+											"null"
+										],
+										"items": {
+											"type": "string"
+										}
+									},
+									"taperRenderer": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				},
+				"paletteTiles": {
+					"type": [
+						"array",
+						"null"
+					],
+					"items": {
+						"type": "integer"
+					}
+				},
+				"transitions": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"sourceGroup": {
+								"type": "string"
+							},
+							"sourceGroups": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "string"
+								}
+							},
+							"targetGroups": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"baseTile": {
+								"type": "integer"
+							},
+							"priority": {
+								"type": "integer"
+							},
+							"renderer": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"width",
+				"height",
+				"texture",
+				"id"
+			]
+		},
+		{
+			"properties": {
+				"type": {
+					"const": "tileRenderer"
+				},
+				"shaderPath": {
+					"type": "string"
+				},
+				"useZoom": {
+					"type": "boolean"
+				},
+				"useTime": {
+					"type": "boolean"
+				},
+				"uniforms": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"enum": [
+									"float",
+									"int",
+									"bool",
+									"vec2",
+									"vec3",
+									"vec4",
+									"mat3",
+									"mat4",
+									"sampler2D"
+								]
+							},
+							"value": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "number"
+								}
+							},
+							"texture": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"type"
+						]
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"shaderPath",
+				"id"
+			]
+		},
+		{
+			"properties": {
+				"type": {
+					"const": "entity"
+				},
+				"enableCollision": {
+					"type": "boolean"
+				},
+				"radius": {
+					"type": "integer"
+				},
+				"maxHealth": {
+					"type": "integer"
+				},
+				"initHealth": {
+					"type": "number"
+				},
+				"texture": {
+					"type": "string"
+				},
+				"placementMask": {
+					"type": [
+						"string",
+						"integer"
+					]
+				},
+				"defaultLayer": {
+					"type": [
+						"string",
+						"integer",
+						"null"
+					]
+				},
+				"traits": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"type"
+						],
+						"anyOf": [
+							{
+								"properties": {
+									"type": {
+										"const": "buildingTrait"
+									},
+									"construction": {
+										"type": "object",
+										"properties": {
+											"left": {
+												"type": "integer"
+											},
+											"up": {
+												"type": "integer"
+											},
+											"right": {
+												"type": "integer"
+											},
+											"down": {
+												"type": "integer"
+											}
+										}
+									},
+									"collision": {
+										"type": "object",
+										"properties": {
+											"left": {
+												"type": "integer"
+											},
+											"up": {
+												"type": "integer"
+											},
+											"right": {
+												"type": "integer"
+											},
+											"down": {
+												"type": "integer"
+											}
+										}
+									},
+									"occupiedLayers": {
+										"type": [
+											"string",
+											"integer",
+											"null"
+										]
+									}
+								}
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "movementTrait"
+									},
+									"maxVelocity": {
+										"type": "number"
+									},
+									"acceleration": {
+										"type": "number"
+									},
+									"rotationalVelocity": {
+										"type": "number"
+									},
+									"alignBeforeTurn": {
+										"type": "boolean"
+									},
+									"passage": {
+										"type": [
+											"string",
+											"integer"
+										]
+									},
+									"defaultLayer": {
+										"type": [
+											"string",
+											"integer",
+											"null"
+										]
+									},
+									"autoTrackSurfaceLayer": {
+										"type": "boolean"
+									},
+									"initialMode": {
+										"type": [
+											"string",
+											"null"
+										]
+									},
+									"modes": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"passage": {
+													"type": [
+														"string",
+														"integer"
+													]
+												},
+												"layer": {
+													"type": [
+														"string",
+														"integer"
+													]
+												},
+												"targetAltitude": {
+													"type": [
+														"number",
+														"null"
+													]
+												},
+												"altitudeRate": {
+													"type": "number"
+												},
+												"maxVelocity": {
+													"type": [
+														"number",
+														"null"
+													]
+												},
+												"acceleration": {
+													"type": [
+														"number",
+														"null"
+													]
+												},
+												"rotationalVelocity": {
+													"type": [
+														"number",
+														"null"
+													]
+												},
+												"alignBeforeTurn": {
+													"type": [
+														"boolean",
+														"null"
+													]
+												},
+												"canMove": {
+													"type": "boolean"
+												},
+												"requiresClearTile": {
+													"type": "boolean"
+												},
+												"autoTrackSurfaceLayer": {
+													"type": "boolean"
+												}
+											}
+										}
+									}
+								},
+								"required": [
+									"maxVelocity",
+									"rotationalVelocity"
+								]
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "turretsTrait"
+									},
+									"turrets": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"offset": {
+													"type": "array",
+													"prefixItems": [
+														{
+															"type": "number"
+														},
+														{
+															"type": "number"
+														}
+													],
+													"minItems": 2,
+													"maxItems": 2
+												},
+												"muzzleOffset": {
+													"type": "array",
+													"prefixItems": [
+														{
+															"type": "number"
+														},
+														{
+															"type": "number"
+														}
+													],
+													"minItems": 2,
+													"maxItems": 2
+												},
+												"initialRotation": {
+													"type": "number"
+												},
+												"texture": {
+													"type": "string"
+												},
+												"projectile": {
+													"type": [
+														"object",
+														"null"
+													],
+													"properties": {
+														"directDamage": {
+															"type": "integer"
+														},
+														"texture": {
+															"type": "string"
+														},
+														"targetLayers": {
+															"type": [
+																"string",
+																"integer",
+																"null"
+															]
+														},
+														"friendlyFire": {
+															"type": "boolean"
+														},
+														"delivery": {
+															"type": "object",
+															"required": [
+																"type"
+															],
+															"anyOf": [
+																{
+																	"properties": {
+																		"type": {
+																			"const": "flight"
+																		},
+																		"speed": {
+																			"type": "number"
+																		},
+																		"turnSpeed": {
+																			"type": "number"
+																		},
+																		"lifetime": {
+																			"type": "number"
+																		},
+																		"hitRadius": {
+																			"type": "number"
+																		},
+																		"explodeOnExpire": {
+																			"type": "boolean"
+																		},
+																		"collideAlongPath": {
+																			"type": "boolean"
+																		}
+																	}
+																},
+																{
+																	"properties": {
+																		"type": {
+																			"const": "instant"
+																		},
+																		"beamWidth": {
+																			"type": "number"
+																		},
+																		"beamDuration": {
+																			"type": "number"
+																		}
+																	}
+																},
+																{
+																	"properties": {
+																		"type": {
+																			"const": "arc"
+																		},
+																		"radius": {
+																			"type": "number"
+																		},
+																		"arcAngle": {
+																			"type": "number"
+																		},
+																		"maxTargets": {
+																			"type": "integer"
+																		},
+																		"effectDuration": {
+																			"type": "number"
+																		}
+																	}
+																},
+																{
+																	"properties": {
+																		"type": {
+																			"const": "verticalMissile"
+																		},
+																		"speed": {
+																			"type": "number"
+																		},
+																		"launchSpeed": {
+																			"type": "number"
+																		},
+																		"turnSpeed": {
+																			"type": "number"
+																		},
+																		"ascentDuration": {
+																			"type": "number"
+																		},
+																		"diveDistance": {
+																			"type": "number"
+																		},
+																		"lifetime": {
+																			"type": "number"
+																		},
+																		"hitRadius": {
+																			"type": "number"
+																		},
+																		"explodeOnExpire": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															]
+														},
+														"trail": {
+															"type": [
+																"object",
+																"null"
+															],
+															"properties": {
+																"texture": {
+																	"type": "string"
+																},
+																"frameWidth": {
+																	"type": "integer"
+																},
+																"frameHeight": {
+																	"type": "integer"
+																},
+																"columns": {
+																	"type": "integer"
+																},
+																"frameCount": {
+																	"type": "integer"
+																},
+																"offset": {
+																	"type": "array",
+																	"prefixItems": [
+																		{
+																			"type": "number"
+																		},
+																		{
+																			"type": "number"
+																		}
+																	],
+																	"minItems": 2,
+																	"maxItems": 2
+																},
+																"emitInterval": {
+																	"type": "number"
+																},
+																"lifetime": {
+																	"type": "number"
+																},
+																"lifetimeVariance": {
+																	"type": "number"
+																},
+																"startScale": {
+																	"type": "number"
+																},
+																"endScale": {
+																	"type": "number"
+																},
+																"startColor": {
+																	"type": "string"
+																},
+																"endColor": {
+																	"type": "string"
+																},
+																"initialSpeed": {
+																	"type": "number"
+																},
+																"spreadSpeed": {
+																	"type": "number"
+																},
+																"drag": {
+																	"type": "number"
+																},
+																"positionJitter": {
+																	"type": "number"
+																},
+																"angularVelocity": {
+																	"type": "number"
+																},
+																"randomInitialRotation": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"traits": {
+															"type": "array",
+															"items": {
+																"type": "object",
+																"required": [
+																	"type"
+																],
+																"anyOf": [
+																	{
+																		"properties": {
+																			"type": {
+																				"const": "pierce"
+																			},
+																			"maxHits": {
+																				"type": "integer"
+																			},
+																			"damageFalloff": {
+																				"type": "number"
+																			},
+																			"falloffMode": {
+																				"enum": [
+																					"none",
+																					"multiplicative",
+																					"exponential"
+																				]
+																			},
+																			"rehitCooldown": {
+																				"type": "number"
+																			},
+																			"postHitStraightTime": {
+																				"type": "number"
+																			}
+																		}
+																	},
+																	{
+																		"properties": {
+																			"type": {
+																				"const": "areaDamage"
+																			},
+																			"damage": {
+																				"type": "integer"
+																			},
+																			"radius": {
+																				"type": "number"
+																			},
+																			"edgeDamageRatio": {
+																				"type": "number"
+																			},
+																			"friendlyFire": {
+																				"type": "boolean"
+																			},
+																			"excludeDirectTarget": {
+																				"type": "boolean"
+																			},
+																			"targetLayers": {
+																				"type": [
+																					"string",
+																					"integer",
+																					"null"
+																				]
+																			}
+																		}
+																	},
+																	{
+																		"properties": {
+																			"type": {
+																				"const": "split"
+																			},
+																			"trigger": {
+																				"type": [
+																					"string",
+																					"integer"
+																				]
+																			},
+																			"count": {
+																				"type": "integer"
+																			},
+																			"spreadAngle": {
+																				"type": "number"
+																			},
+																			"inheritTarget": {
+																				"type": "boolean"
+																			},
+																			"projectile": {
+																				"type": [
+																					"object",
+																					"null"
+																				],
+																				"properties": {
+																					"directDamage": {
+																						"type": "integer"
+																					},
+																					"texture": {
+																						"type": "string"
+																					},
+																					"targetLayers": {
+																						"type": [
+																							"string",
+																							"integer",
+																							"null"
+																						]
+																					},
+																					"friendlyFire": {
+																						"type": "boolean"
+																					},
+																					"delivery": {
+																						"$ref": "#/anyOf/3/properties/traits/items/anyOf/2/properties/turrets/items/properties/projectile/properties/delivery"
+																					},
+																					"trail": {
+																						"$ref": "#/anyOf/3/properties/traits/items/anyOf/2/properties/turrets/items/properties/projectile/properties/trail"
+																					},
+																					"traits": {
+																						"$ref": "#/anyOf/3/properties/traits/items/anyOf/2/properties/turrets/items/properties/projectile/properties/traits"
+																					}
+																				}
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												},
+												"targetLayers": {
+													"type": [
+														"string",
+														"integer",
+														"null"
+													]
+												},
+												"allowedHostLayers": {
+													"type": [
+														"string",
+														"integer"
+													]
+												},
+												"lockToHost": {
+													"type": "boolean"
+												},
+												"canFireWhileMoving": {
+													"type": "boolean"
+												},
+												"turnSpeed": {
+													"type": "number"
+												},
+												"range": {
+													"type": "number"
+												},
+												"warmupTime": {
+													"type": "number"
+												},
+												"delay": {
+													"type": "number"
+												}
+											},
+											"required": [
+												"range",
+												"delay"
+											]
+										}
+									}
+								}
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "animationTrait"
+									},
+									"frameWidth": {
+										"type": "integer"
+									},
+									"frameHeight": {
+										"type": "integer"
+									},
+									"columns": {
+										"type": "integer"
+									},
+									"spacingX": {
+										"type": "integer"
+									},
+									"spacingY": {
+										"type": "integer"
+									},
+									"clips": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "object",
+											"properties": {
+												"frames": {
+													"type": "array",
+													"items": {
+														"type": "integer"
+													}
+												},
+												"frameDuration": {
+													"type": "number"
+												},
+												"loop": {
+													"type": "boolean"
+												}
+											},
+											"required": [
+												"frames"
+											]
+										}
+									}
+								},
+								"required": [
+									"frameWidth",
+									"frameHeight"
+								]
+							},
+							{
+								"properties": {
+									"type": {
+										"const": "visionTrait"
+									},
+									"range": {
+										"type": "number"
+									}
+								}
+							}
+						]
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"maxHealth",
+				"texture",
+				"id"
+			]
+		},
+		{
+			"properties": {
+				"type": {
+					"const": "faction"
+				},
+				"flag": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"ui": {
+					"type": [
+						"object",
+						"null"
+					],
+					"properties": {
+						"theme": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"hud": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"hudXml": {
+							"type": [
+								"string",
+								"null"
+							]
+						}
+					}
+				},
+				"baseUnit": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"builderUnit": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"lowTierUnit": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"highTierUnit": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id"
+			]
+		},
+		{
+			"properties": {
+				"type": {
+					"const": "resource"
+				},
+				"isGlobal": {
+					"type": "boolean"
+				},
+				"canBeNegative": {
+					"type": "boolean"
+				},
+				"storageLimit": {
+					"type": "number"
+				},
+				"id": {
+					"type": "string"
+				},
+				"$schema": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id"
+			]
+		}
+	],
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Edge of Plain Content Definition"
+}

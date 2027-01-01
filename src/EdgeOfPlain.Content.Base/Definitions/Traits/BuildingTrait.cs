@@ -8,4 +8,5 @@ public class BuildingTrait : TraitDef
 {
 	public Footprint Construction { get; set; }
 	public Footprint Collision { get; set; }
+	public SpatialLayer? OccupiedLayers { get; set; }
 }

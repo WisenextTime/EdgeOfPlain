@@ -784,9 +784,9 @@ public sealed class UnitSpatialIndex
 				enableCollision = false;
 			}
 
-			var moveType = entity.TryGet<MoveTypeComponent>(out var moveTypeComponent)
-				? moveTypeComponent.Type
-				: PassageMask.Ground;
+			var layer = entity.TryGet<SpatialLayerComponent>(out var layerComponent)
+				? layerComponent.CurrentLayer
+				: SpatialLayer.Ground;
 
 			gameWorld.Units.TryGet(entity, out var unitId);
 			gameWorld.TryGetStableId(entity, out var stableId);
@@ -798,7 +798,7 @@ public sealed class UnitSpatialIndex
 				transform.Position,
 				radius,
 				owner.PlayerId,
-				moveType,
+				layer,
 				enableCollision));
 		}
 	}

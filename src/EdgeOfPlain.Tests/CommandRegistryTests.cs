@@ -157,11 +157,13 @@ public sealed class CommandRegistryTests
 		using var context = new ModContext(mod, content, io.Reader);
 		mod.InitMod(context);
 
-		Assert.Equal(3, content.Commands.ApplierCount);
+		Assert.Equal(5, content.Commands.ApplierCount);
 		Assert.NotNull(content.Commands.FindApplier(typeof(SpawnEntityCommand)));
 		Assert.NotNull(content.Commands.FindApplier(typeof(DeleteEntityCommand)));
+		Assert.NotNull(content.Commands.FindApplier(typeof(SetFogOfWarCommand)));
+		Assert.NotNull(content.Commands.FindApplier(typeof(SetLocomotionModeCommand)));
 		Assert.Equal(1, content.Systems.QueueCount);
-		Assert.Equal(9, content.Systems.FrameSystemCount);
+		Assert.Equal(12, content.Systems.FrameSystemCount);
 
 		content.Icons.Seal();
 		context.Return();

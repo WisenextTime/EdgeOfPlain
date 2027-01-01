@@ -68,6 +68,7 @@ public sealed class CombatProjectileTests
 		content.Components.Register<TurretAimComponent>();
 		content.Components.Register<TurretWeaponComponent>();
 		content.Components.Register<ProjectileComponent>();
+		content.Components.Register<VerticalMissileComponent>();
 		content.Components.Register<PierceComponent>();
 		content.Components.Register<AreaDamageComponent>();
 		content.Components.Register<BeamEffectComponent>();
@@ -166,7 +167,7 @@ public sealed class CombatProjectileTests
 	}
 
 	[Fact]
-	public void ExtendedTurretAndProjectileDefinitionsDeserializeFromToml()
+	public void ExtendedTurretAndProjectileDefinitionsDeserializeFromJson()
 	{
 		_content.Schema.RegisterType(typeof(EntityDef));
 		_content.Schema.RegisterType(typeof(TurretsTrait));
@@ -179,62 +180,72 @@ public sealed class CombatProjectileTests
 		_content.Schema.RegisterConverter(new Fixed64Converter());
 		_content.Schema.RegisterConverter(new Vector2DConverter());
 
-		var toml = """
-		           type = "entity"
-		           id = "warrior"
-		           maxHealth = 200
-		           texture = "Textures/Units/warrior"
-
-		           [[traits]]
-		           type = "turretsTrait"
-
-		           [[traits.turrets]]
-		           muzzleOffset = [12, -4]
-		           lockToHost = true
-		           canFireWhileMoving = true
-		           range = 60.0
-		           delay = 1.0
-
-		           [traits.turrets.projectile]
-		           directDamage = 35
-		           friendlyFire = true
-
-		           [traits.turrets.projectile.delivery]
-		           type = "arc"
-		           radius = 55.0
-		           arcAngle = 1.57
-		           maxTargets = 3
-		           effectDuration = 0.2
-
-		           [[traits.turrets.projectile.traits]]
-		           type = "split"
-		           trigger = "OnDetonate"
-		           count = 3
-		           spreadAngle = 1.0
-		           inheritTarget = false
-
-		           [traits.turrets.projectile.traits.projectile]
-		           directDamage = 15
-
-		           [traits.turrets.projectile.traits.projectile.delivery]
-		           type = "flight"
-		           speed = 250.0
-		           turnSpeed = 4.0
-		           lifetime = 1.5
-		           hitRadius = 4.0
-		           explodeOnExpire = true
-		           collideAlongPath = false
-
-		           [[traits.turrets.projectile.traits.projectile.traits]]
-		           type = "pierce"
-		           maxHits = 4
-		           damageFalloff = 0.75
-		           falloffMode = "Exponential"
-		           rehitCooldown = 0.5
-		           postHitStraightTime = 0.4
+		var json = """
+		           {
+		           	"type": "entity",
+		           	"id": "warrior",
+		           	"maxHealth": 200,
+		           	"texture": "Textures/Units/warrior",
+		           	"traits": [
+		           		{
+		           			"type": "turretsTrait",
+		           			"turrets": [
+		           				{
+		           					"muzzleOffset": [12, -4],
+		           					"lockToHost": true,
+		           					"canFireWhileMoving": true,
+		           					"range": 60.0,
+		           					"delay": 1.0,
+		           					"projectile": {
+		           						"directDamage": 35,
+		           						"friendlyFire": true,
+		           						"delivery": {
+		           							"type": "arc",
+		           							"radius": 55.0,
+		           							"arcAngle": 1.57,
+		           							"maxTargets": 3,
+		           							"effectDuration": 0.2
+		           						},
+		           						"traits": [
+		           							{
+		           								"type": "split",
+		           								"trigger": "OnDetonate",
+		           								"count": 3,
+		           								"spreadAngle": 1.0,
+		           								"inheritTarget": false,
+		           								"projectile": {
+		           									"directDamage": 15,
+		           									"delivery": {
+		           										"type": "flight",
+		           										"speed": 250.0,
+		           										"turnSpeed": 4.0,
+		           										"lifetime": 1.5,
+		           										"hitRadius": 4.0,
+		           										"explodeOnExpire": true,
+		           										"collideAlongPath": false
+		           									},
+		           									"traits": [
+		           										{
+		           											"type": "pierce",
+		           											"maxHits": 4,
+		           											"damageFalloff": 0.75,
+		           											"falloffMode": "Exponential",
+		           											"rehitCooldown": 0.5,
+		           											"postHitStraightTime": 0.4
+		           										}
+		           									]
+		           								}
+		           							}
+		           						]
+		           					}
+		           				}
+		           			]
+		           		}
+		           	]
+		           }
 		           """;
 
-		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, _content.Schema));
+		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(json, _content.Schema));
 		var trait = Assert.Single(entity.Traits.OfType<TurretsTrait>());
 		var turretDef = trait.Turrets[0];
 		var proj = turretDef.Projectile!;
@@ -915,7 +926,7 @@ public sealed class CombatProjectileTests
 		var slashId = projectiles.Register("test:slash", new ProjectileDef
 		{
 			DirectDamage = 30,
-			TargetMask = PassageMask.Ground,
+			TargetLayers = SpatialLayer.Ground,
 			Delivery = new ArcDeliveryDef
 			{
 				Radius = (Fixed64)80,
@@ -941,7 +952,7 @@ public sealed class CombatProjectileTests
 		var singleSlashId = projectiles.Register("test:slash1", new ProjectileDef
 		{
 			DirectDamage = 10,
-			TargetMask = PassageMask.Ground,
+			TargetLayers = SpatialLayer.Ground,
 			Delivery = new ArcDeliveryDef { Radius = (Fixed64)80, ArcAngle = Fixed64.Pi / (Fixed64)2, MaxTargets = 1 },
 		});
 		ProjectileExecutor.FireArc(
@@ -1113,6 +1124,242 @@ public sealed class CombatProjectileTests
 
 		using var target = new GameCore(content);
 		target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(1, 1), content));
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Equal(hashBefore, GameSnapshot.ComputeStateHash(target));
+
+		source.Resume();
+		target.Resume();
+		for (var i = 0; i < 20; i++)
+		{
+			source.Step((Fixed64)0.1);
+			target.Step((Fixed64)0.1);
+		}
+
+		source.Pause();
+		target.Pause();
+		Assert.Equal(GameSnapshot.ComputeStateHash(source), GameSnapshot.ComputeStateHash(target));
+	}
+
+	[Fact]
+	public void VerticalMissileDeliveryDeserializesFromJson()
+	{
+		_content.Schema.RegisterType(typeof(EntityDef));
+		_content.Schema.RegisterType(typeof(TurretsTrait));
+		_content.Schema.RegisterType(typeof(VerticalMissileDeliveryDef));
+		_content.Schema.RegisterType(typeof(AreaDamageProjectileTrait));
+		_content.Schema.RegisterConverter(new Fixed64Converter());
+		_content.Schema.RegisterConverter(new Vector2DConverter());
+
+		var json = """
+		           {
+		           	"type": "entity",
+		           	"id": "vlsCrawler",
+		           	"maxHealth": 500,
+		           	"texture": "Textures/Units/crawler",
+		           	"traits": [
+		           		{
+		           			"type": "turretsTrait",
+		           			"turrets": [
+		           				{
+		           					"offset": [-16, 0],
+		           					"range": 280.0,
+		           					"delay": 2.0,
+		           					"projectile": {
+		           						"directDamage": 40,
+		           						"texture": "Textures/Bullets/bullets#missile",
+		           						"delivery": {
+		           							"type": "verticalMissile",
+		           							"speed": 260.0,
+		           							"launchSpeed": 16.0,
+		           							"turnSpeed": 6.5,
+		           							"ascentDuration": 0.35,
+		           							"diveDistance": 72.0,
+		           							"lifetime": 3.5,
+		           							"hitRadius": 6.0,
+		           							"explodeOnExpire": true
+		           						}
+		           					}
+		           				}
+		           			]
+		           		}
+		           	]
+		           }
+		           """;
+
+		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(json, _content.Schema));
+		var turret = Assert.Single(Assert.Single(entity.Traits.OfType<TurretsTrait>()).Turrets);
+		var delivery = Assert.IsType<VerticalMissileDeliveryDef>(turret.Projectile!.Delivery);
+		Assert.Equal((Fixed64)260, delivery.Speed);
+		Assert.Equal((Fixed64)16, delivery.LaunchSpeed);
+		Assert.Equal((Fixed64)6.5, delivery.TurnSpeed);
+		Assert.Equal((Fixed64)0.35, delivery.AscentDuration);
+		Assert.Equal((Fixed64)72, delivery.DiveDistance);
+		Assert.Equal((Fixed64)3.5, delivery.Lifetime);
+		Assert.Equal((Fixed64)6, delivery.HitRadius);
+		Assert.True(delivery.ExplodeOnExpire);
+	}
+
+	[Fact]
+	public void VerticalMissileLaunchesOmnidirectionallySkipsBlockerAndHitsLockedTarget()
+	{
+		using var core = CreateCombatCore(out var world, out _);
+		var launcherDef = CreateTurretedUnit("vls", new TurretDef
+		{
+			Offset = Vector2d.Zero,
+			MuzzleOffset = Vector2d.Zero,
+			LockToHost = false,
+			CanFireWhileMoving = true,
+			TurnSpeed = Fixed64.Zero,
+			Range = (Fixed64)320,
+			Delay = (Fixed64)5.0,
+			Projectile = new ProjectileDef
+			{
+				DirectDamage = 40,
+				Delivery = new VerticalMissileDeliveryDef
+				{
+					Speed = (Fixed64)260,
+					LaunchSpeed = (Fixed64)16,
+					TurnSpeed = (Fixed64)10,
+					AscentDuration = (Fixed64)0.3,
+					DiveDistance = (Fixed64)70,
+					Lifetime = (Fixed64)3.0,
+					HitRadius = (Fixed64)6,
+					ExplodeOnExpire = true,
+				},
+			},
+		});
+		var dummyDef = new EntityDef("dummy") { MaxHealth = 100, Radius = 12, Texture = "unit" };
+
+		// Launcher faces +X (0 rad). Enemy target is behind at -X (180 deg) with a blocker directly between them.
+		var launcher = world.SpawnEntity(launcherDef, At(300, 100), 1);
+		var blocker = world.SpawnEntity(dummyDef, At(200, 100), 2);
+		var target = world.SpawnEntity(dummyDef, At(100, 100), 2);
+
+		// Lock target explicitly so we test non-blocking flight right past the closer blocker.
+		Assert.True(world.Units.TryGet(target, out var targetUnitId));
+		var turret = Assert.Single(TurretHierarchy.GetOrCreate(world).GetChildren(world, launcher));
+		var aim = turret.Get<TurretAimComponent>();
+		aim.Target = ProjectileTarget.FromUnit(targetUnitId, target.Get<TransformComponent>().Position);
+		turret.Set(aim);
+
+		core.Step((Fixed64)0.1);
+
+		// Hull must NOT rotate to aim; missile spawns straight out of VLS.
+		Assert.Equal(Fixed64.Zero, launcher.Get<TransformComponent>().Rotation);
+		Assert.Equal(Fixed64.Zero, turret.Get<TransformComponent>().Rotation);
+
+		var missileQuery = new QueryDescription().WithAll<ProjectileComponent, VerticalMissileComponent>();
+		Assert.Equal(1, world.World.CountEntities(in missileQuery));
+
+		// Step forward through ascent -> cruise -> dive -> impact.
+		for (var i = 0; i < 30; i++)
+			core.Step((Fixed64)0.1);
+
+		Assert.Equal(100, blocker.Get<HealthComponent>().Health);
+		Assert.Equal(60, target.Get<HealthComponent>().Health);
+	}
+
+	[Fact]
+	public void VerticalMissileDetonatesAreaDamageAtLastKnownPositionWhenTargetDiesMidFlight()
+	{
+		using var core = CreateCombatCore(out var world, out var catalog);
+		var missileId = catalog.Register("vls:deadTarget", new ProjectileDef
+		{
+			DirectDamage = 40,
+			Delivery = new VerticalMissileDeliveryDef
+			{
+				Speed = (Fixed64)200,
+				LaunchSpeed = (Fixed64)16,
+				TurnSpeed = (Fixed64)10,
+				AscentDuration = (Fixed64)0.2,
+				DiveDistance = (Fixed64)60,
+				Lifetime = (Fixed64)3.0,
+				HitRadius = (Fixed64)6,
+			},
+			Traits =
+			[
+				new AreaDamageProjectileTrait
+				{
+					Damage = 20,
+					Radius = (Fixed64)40,
+					EdgeDamageRatio = Fixed64.One,
+					FriendlyFire = false,
+				},
+			],
+		});
+
+		var dummyDef = new EntityDef("dummy") { MaxHealth = 100, Radius = 10, Texture = "unit" };
+		var target = world.SpawnEntity(dummyDef, At(200, 100), 2);
+		var bystander = world.SpawnEntity(dummyDef, At(210, 100), 2);
+
+		Assert.True(world.Units.TryGet(target, out var targetUnitId));
+		catalog.Get(missileId).CreateVerticalMissileEntity(
+			world.World,
+			new Vector2d((Fixed64)100, (Fixed64)100),
+			Fixed64.Zero,
+			ownerPlayerId: 1,
+			sourceUnitId: UnitId.Invalid,
+			ProjectileTarget.FromUnit(targetUnitId, target.Get<TransformComponent>().Position),
+			world.AllocateSimulationId());
+
+		// Advance one tick so missile begins ascending, then kill target mid-flight.
+		core.Step((Fixed64)0.1);
+		target.Set(new HealthComponent { Health = 0 });
+
+		for (var i = 0; i < 20; i++)
+			core.Step((Fixed64)0.1);
+
+		Assert.Equal(80, bystander.Get<HealthComponent>().Health);
+	}
+
+	[Fact]
+	public async Task VerticalMissileSnapshotRoundTripPreservesStateHashAndFlightTrajectory()
+	{
+		var content = TestBlueprints.CreateAndSeal();
+		var catalog = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		RegisterCombatSystems(content);
+
+		var missileId = catalog.Register("vls:snapshot", new ProjectileDef
+		{
+			DirectDamage = 40,
+			Delivery = new VerticalMissileDeliveryDef
+			{
+				Speed = (Fixed64)240,
+				LaunchSpeed = (Fixed64)16,
+				TurnSpeed = (Fixed64)8,
+				AscentDuration = (Fixed64)0.35,
+				DiveDistance = (Fixed64)72,
+				Lifetime = (Fixed64)3.5,
+				HitRadius = (Fixed64)6,
+			},
+		});
+
+		using var source = new GameCore(content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), content));
+		var dummyDef = new EntityDef("dummy") { MaxHealth = 100, Radius = 10, Texture = "unit" };
+		var targetUnit = sourceWorld.SpawnEntity(dummyDef, At(260, 140), 2);
+
+		Assert.True(sourceWorld.Units.TryGet(targetUnit, out var targetUnitId));
+		catalog.Get(missileId).CreateVerticalMissileEntity(
+			sourceWorld.World,
+			new Vector2d((Fixed64)80, (Fixed64)100),
+			Fixed64.Zero,
+			ownerPlayerId: 1,
+			sourceUnitId: UnitId.Invalid,
+			ProjectileTarget.FromUnit(targetUnitId, targetUnit.Get<TransformComponent>().Position),
+			sourceWorld.AllocateSimulationId());
+
+		// Capture mid-ascent.
+		source.Step((Fixed64)0.2);
+		source.Pause();
+		var hashBefore = GameSnapshot.ComputeStateHash(source);
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, content, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(content);
+		target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), content));
 		target.Pause();
 		snapshot.Apply(target);
 

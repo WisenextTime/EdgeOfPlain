@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Drawing;
 using System.Threading;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Framework.IO;
 using EdgeOfPlain.Core.Game.Blueprints;
 using EdgeOfPlain.Core.Game.Components;
@@ -15,9 +18,22 @@ using Zio;
 
 namespace EdgeOfPlain.Content.Base.Turrets;
 
+public sealed class ProjectileTrailBlueprint(
+	ParticleTrailDef definition,
+	UPath? texturePath,
+	SpriteAnimation? animation)
+{
+	public ParticleTrailDef Definition { get; } = definition;
+
+	public UPath? TexturePath { get; } = texturePath;
+
+	public SpriteAnimation? Animation { get; } = animation;
+}
+
 public sealed class ProjectileBlueprint
 {
 	private readonly Signature _flightSignature;
+	private readonly Signature _verticalMissileSignature;
 	private readonly Signature _beamSignature;
 	private readonly Signature _arcSignature;
 	private readonly ICompiledProjectileAction[] _actions;
@@ -28,17 +44,24 @@ public sealed class ProjectileBlueprint
 		ProjectileDef definition,
 		ProjectileCatalog catalog,
 		int depth,
-		UPath? texturePath)
+		UPath? texturePath,
+		ProjectileTrailBlueprint? trail = null,
+		SpatialLayer defaultTargetLayers = SpatialLayer.Surface)
 	{
 		Id = id;
 		Key = key;
 		Definition = definition;
+		EffectiveTargetLayers = definition.TargetLayers ?? defaultTargetLayers;
 		TexturePath = texturePath;
+		Trail = trail;
 
 		switch (definition.Delivery)
 		{
 			case FlightDeliveryDef flight:
 				FlightDelivery = flight;
+				break;
+			case VerticalMissileDeliveryDef verticalMissile:
+				VerticalMissileDelivery = verticalMissile;
 				break;
 			case InstantDeliveryDef instant:
 				InstantDelivery = instant;
@@ -95,6 +118,20 @@ public sealed class ProjectileBlueprint
 			if (AreaDamage is not null) types.Add(EntityBlueprintBuilder.RegisterComponent<AreaDamageComponent>());
 			_flightSignature = new Signature([.. types]);
 		}
+		else if (VerticalMissileDelivery is not null)
+		{
+			var types = new List<ComponentType>(7)
+			{
+				EntityBlueprintBuilder.RegisterComponent<TransformComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<OwnerComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<ProjectileComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<VerticalMissileComponent>(),
+				EntityBlueprintBuilder.RegisterComponent<SimulationIdComponent>(),
+			};
+			if (Pierce is not null) types.Add(EntityBlueprintBuilder.RegisterComponent<PierceComponent>());
+			if (AreaDamage is not null) types.Add(EntityBlueprintBuilder.RegisterComponent<AreaDamageComponent>());
+			_verticalMissileSignature = new Signature([.. types]);
+		}
 		else if (InstantDelivery is not null)
 		{
 			_beamSignature = new Signature(
@@ -112,11 +149,15 @@ public sealed class ProjectileBlueprint
 	public int Id { get; }
 	public string Key { get; }
 	public ProjectileDef Definition { get; }
+	public SpatialLayer EffectiveTargetLayers { get; }
 	public UPath? TexturePath { get; }
+	public ProjectileTrailBlueprint? Trail { get; }
 	public bool IsFlight => FlightDelivery is not null;
+	public bool IsVerticalMissile => VerticalMissileDelivery is not null;
 	public bool IsInstant => InstantDelivery is not null;
 	public bool IsArc => ArcDelivery is not null;
 	public FlightDeliveryDef? FlightDelivery { get; }
+	public VerticalMissileDeliveryDef? VerticalMissileDelivery { get; }
 	public InstantDeliveryDef? InstantDelivery { get; }
 	public ArcDeliveryDef? ArcDelivery { get; }
 	public PierceProjectileTrait? Pierce { get; }
@@ -130,12 +171,15 @@ public sealed class ProjectileBlueprint
 		int ownerPlayerId,
 		UnitId sourceUnitId,
 		ProjectileTarget target,
-		long simulationId = 0)
+		long simulationId = 0,
+		SpatialLayer? targetLayersOverride = null)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		if (FlightDelivery is null)
 			throw new InvalidOperationException(
 				$"Projectile '{Key}' uses {Definition.Delivery.GetType().Name} delivery and cannot create a flight entity.");
+
+		var effectiveLayers = targetLayersOverride ?? EffectiveTargetLayers;
 
 		var entity = world.Create(_flightSignature);
 		entity.Set(new SimulationIdComponent(simulationId));
@@ -159,7 +203,7 @@ public sealed class ProjectileBlueprint
 			RemainingLifetime = FlightDelivery.Lifetime,
 			HitRadius = FlightDelivery.HitRadius,
 			HomingDelayRemaining = Fixed64.Zero,
-			TargetMask = Definition.TargetMask,
+			TargetLayers = effectiveLayers,
 			FriendlyFire = Definition.FriendlyFire,
 			ExplodeOnExpire = FlightDelivery.ExplodeOnExpire,
 			CollideAlongPath = FlightDelivery.CollideAlongPath,
@@ -184,6 +228,90 @@ public sealed class ProjectileBlueprint
 				Damage = AreaDamage.Damage,
 				Radius = AreaDamage.Radius,
 				EdgeDamageRatio = AreaDamage.EdgeDamageRatio,
+				TargetLayers = AreaDamage.TargetLayers ?? effectiveLayers,
+				FriendlyFire = AreaDamage.FriendlyFire,
+				ExcludeDirectTarget = AreaDamage.ExcludeDirectTarget,
+			});
+		}
+
+		return entity;
+	}
+
+	public Entity CreateVerticalMissileEntity(
+		World world,
+		Vector2d position,
+		Fixed64 rotation,
+		int ownerPlayerId,
+		UnitId sourceUnitId,
+		ProjectileTarget target,
+		long simulationId = 0,
+		SpatialLayer? targetLayersOverride = null)
+	{
+		ArgumentNullException.ThrowIfNull(world);
+		if (VerticalMissileDelivery is null)
+			throw new InvalidOperationException(
+				$"Projectile '{Key}' uses {Definition.Delivery.GetType().Name} delivery and cannot create a vertical missile entity.");
+
+		var effectiveLayers = targetLayersOverride ?? EffectiveTargetLayers;
+
+		var entity = world.Create(_verticalMissileSignature);
+		entity.Set(new SimulationIdComponent(simulationId));
+		entity.Set(new TransformComponent
+		{
+			Position = position,
+			Rotation = rotation,
+			PreviousPosition = position,
+			PreviousRotation = rotation,
+		});
+		entity.Set(new OwnerComponent(ownerPlayerId));
+		entity.Set(new ProjectileComponent
+		{
+			Source = sourceUnitId,
+			ProjectileId = Id,
+			Target = target,
+			DirectDamage = Definition.DirectDamage,
+			BaseDirectDamage = Definition.DirectDamage,
+			Speed = VerticalMissileDelivery.LaunchSpeed,
+			TurnSpeed = VerticalMissileDelivery.TurnSpeed,
+			RemainingLifetime = VerticalMissileDelivery.Lifetime,
+			HitRadius = VerticalMissileDelivery.HitRadius,
+			HomingDelayRemaining = VerticalMissileDelivery.AscentDuration,
+			TargetLayers = effectiveLayers,
+			FriendlyFire = Definition.FriendlyFire,
+			ExplodeOnExpire = VerticalMissileDelivery.ExplodeOnExpire,
+			CollideAlongPath = false,
+		});
+		entity.Set(new VerticalMissileComponent
+		{
+			LaunchSpeed = VerticalMissileDelivery.LaunchSpeed,
+			CruiseSpeed = VerticalMissileDelivery.Speed,
+			AscentDuration = VerticalMissileDelivery.AscentDuration,
+			AscentRemaining = VerticalMissileDelivery.AscentDuration,
+			DiveDistance = VerticalMissileDelivery.DiveDistance,
+			Altitude = Fixed64.Zero,
+			PreviousAltitude = Fixed64.Zero,
+		});
+
+		if (Pierce is not null)
+		{
+			entity.Set(new PierceComponent
+			{
+				RemainingHits = Pierce.MaxHits == 0 ? PierceComponent.UnlimitedHits : Pierce.MaxHits,
+				DamageFalloff = Pierce.DamageFalloff,
+				FalloffMode = Pierce.FalloffMode,
+				RehitCooldown = Pierce.RehitCooldown,
+				PostHitStraightTime = Pierce.PostHitStraightTime,
+			});
+		}
+
+		if (AreaDamage is not null)
+		{
+			entity.Set(new AreaDamageComponent
+			{
+				Damage = AreaDamage.Damage,
+				Radius = AreaDamage.Radius,
+				EdgeDamageRatio = AreaDamage.EdgeDamageRatio,
+				TargetLayers = AreaDamage.TargetLayers ?? effectiveLayers,
 				FriendlyFire = AreaDamage.FriendlyFire,
 				ExcludeDirectTarget = AreaDamage.ExcludeDirectTarget,
 			});
@@ -252,6 +380,7 @@ public sealed class ProjectileCatalog
 	private readonly Dictionary<string, int> _idByKey = new(StringComparer.Ordinal);
 	private readonly Dictionary<Type, IProjectileTraitCompiler> _traitCompilers = [];
 	private Func<string, UPath?>? _activeTextureResolver;
+	private SpatialLayer _activeDefaultTargetLayers = SpatialLayer.Surface;
 
 	public ProjectileCatalog()
 	{
@@ -275,14 +404,19 @@ public sealed class ProjectileCatalog
 		}
 	}
 
-	public int Register(string key, ProjectileDef definition, Func<string, UPath?>? textureResolver = null)
-		=> RegisterInternal(key, definition, depth: 0, textureResolver);
+	public int Register(
+		string key,
+		ProjectileDef definition,
+		Func<string, UPath?>? textureResolver = null,
+		SpatialLayer defaultTargetLayers = SpatialLayer.Surface)
+		=> RegisterInternal(key, definition, depth: 0, textureResolver, defaultTargetLayers);
 
 	internal int RegisterInternal(
 		string key,
 		ProjectileDef definition,
 		int depth,
-		Func<string, UPath?>? textureResolver = null)
+		Func<string, UPath?>? textureResolver = null,
+		SpatialLayer? defaultTargetLayers = null)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(key);
 		ArgumentNullException.ThrowIfNull(definition);
@@ -296,8 +430,12 @@ public sealed class ProjectileCatalog
 			if (_idByKey.TryGetValue(key, out var existingId)) return existingId;
 
 			var previousResolver = _activeTextureResolver;
+			var previousLayers = _activeDefaultTargetLayers;
 			var effectiveResolver = textureResolver ?? previousResolver;
+			var effectiveDefaultLayers = defaultTargetLayers ?? previousLayers;
+			var inheritedLayers = definition.TargetLayers ?? effectiveDefaultLayers;
 			_activeTextureResolver = effectiveResolver;
+			_activeDefaultTargetLayers = inheritedLayers;
 
 			var id = _byId.Count + 1;
 			// Reserve slot before compiling nested traits so id matches deterministic registration order.
@@ -307,7 +445,9 @@ public sealed class ProjectileCatalog
 			try
 			{
 				var texturePath = ResolveTexturePath(definition.Texture, effectiveResolver);
-				var blueprint = new ProjectileBlueprint(id, key, definition, this, depth, texturePath);
+				var trail = BuildTrailBlueprint(definition.Trail, effectiveResolver);
+				var blueprint = new ProjectileBlueprint(
+					id, key, definition, this, depth, texturePath, trail, effectiveDefaultLayers);
 				_byId[id - 1] = blueprint;
 				return id;
 			}
@@ -320,8 +460,30 @@ public sealed class ProjectileCatalog
 			finally
 			{
 				_activeTextureResolver = previousResolver;
+				_activeDefaultTargetLayers = previousLayers;
 			}
 		}
+	}
+
+	private static ProjectileTrailBlueprint? BuildTrailBlueprint(
+		ParticleTrailDef? trailDef,
+		Func<string, UPath?>? resolver)
+	{
+		if (trailDef is null) return null;
+
+		var texturePath = ResolveTexturePath(trailDef.Texture, resolver);
+		SpriteAnimation? animation = null;
+		if (trailDef.FrameCount > 1 && trailDef.FrameWidth > 0 && trailDef.FrameHeight > 0)
+		{
+			animation = SpriteAnimation.FromGrid(
+				new Rectangle(0, 0, trailDef.FrameWidth, trailDef.FrameHeight),
+				Math.Max(1, trailDef.Columns),
+				trailDef.FrameCount,
+				trailDef.Lifetime / trailDef.FrameCount,
+				loop: false);
+		}
+
+		return new ProjectileTrailBlueprint(trailDef, texturePath, animation);
 	}
 
 	private static UPath? ResolveTexturePath(string texture, Func<string, UPath?>? resolver)

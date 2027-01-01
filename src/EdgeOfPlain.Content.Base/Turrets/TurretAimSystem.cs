@@ -6,6 +6,7 @@ using EdgeOfPlain.Content.Base.Animations;
 using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Systems;
@@ -48,6 +49,9 @@ public sealed class TurretAimSystem : IFrameSystem
 
 		var hierarchy = TurretHierarchy.GetOrCreate(gameWorld);
 		var spatial = UnitSpatialIndex.GetOrCreate(gameWorld);
+		var fog = gameWorld.TryGetService<FogOfWarService>(out var foundFog) && foundFog.Enabled
+			? foundFog
+			: null;
 
 		for (var i = 0; i < _turrets.Count; i++)
 		{
@@ -70,10 +74,29 @@ public sealed class TurretAimSystem : IFrameSystem
 			    !catalog.TryGet(weapon.ProjectileId, out var blueprint))
 				continue;
 
-			if (aim.Target.Kind == ProjectileTargetKind.Unit)
+			var hostLayer = parent.TryGet<SpatialLayerComponent>(out var hostLayerComp)
+				? hostLayerComp.CurrentLayer
+				: SpatialLayer.Ground;
+			if ((weapon.AllowedHostLayers & hostLayer) == SpatialLayer.None)
+			{
+				aim.Target = ProjectileTarget.None;
+				continue;
+			}
+
+			var targetLayers = weapon.TargetLayers;
+
+			if (parent.TryGet<CombatOrderComponent>(out var order) &&
+			    order.Kind == CombatOrderKind.AttackUnit &&
+			    order.TargetUnit.IsValid &&
+			    ValidateUnitTarget(gameWorld, order.TargetUnit, turretTransform.Position, aim.Range,
+				    targetLayers, parentOwner.PlayerId, mount.Parent, fog, out var orderedPos))
+			{
+				aim.Target = ProjectileTarget.FromUnit(order.TargetUnit, orderedPos);
+			}
+			else if (aim.Target.Kind == ProjectileTargetKind.Unit)
 			{
 				if (!ValidateUnitTarget(gameWorld, aim.Target.Unit, turretTransform.Position, aim.Range,
-					    blueprint.Definition.TargetMask, parentOwner.PlayerId, mount.Parent, out var targetPos))
+					    targetLayers, parentOwner.PlayerId, mount.Parent, fog, out var targetPos))
 				{
 					aim.Target = ProjectileTarget.None;
 				}
@@ -87,16 +110,17 @@ public sealed class TurretAimSystem : IFrameSystem
 			{
 				var filter = new UnitHitFilter(
 					gameWorld,
-					blueprint.Definition.TargetMask,
+					targetLayers,
 					parentOwner.PlayerId,
 					mount.Parent,
-					friendlyFire: false);
+					friendlyFire: false,
+					fogOfWar: fog);
 
 				if (spatial.TryFindNearest(turretTransform.Position, aim.Range, in filter, out var nearest, includeTargetRadius: true))
 					aim.Target = ProjectileTarget.FromUnit(nearest.UnitId, nearest.Position);
 			}
 
-			if (aim.Target.IsValid && delta > Fixed64.Zero)
+			if (aim.Target.IsValid && delta > Fixed64.Zero && !blueprint.IsVerticalMissile)
 			{
 				var deltaPos = aim.Target.Position - turretTransform.Position;
 				if (deltaPos.MagnitudeSquared > Fixed64.Zero)
@@ -169,9 +193,10 @@ public sealed class TurretAimSystem : IFrameSystem
 		UnitId targetUnit,
 		Vector2d origin,
 		Fixed64 range,
-		PassageMask targetMask,
+		SpatialLayer targetLayers,
 		int ownerPlayerId,
 		UnitId sourceUnitId,
+		FogOfWarService? fog,
 		out Vector2d targetPosition)
 	{
 		targetPosition = default;
@@ -183,10 +208,12 @@ public sealed class TurretAimSystem : IFrameSystem
 		    !targetEntity.TryGet<OwnerComponent>(out var targetOwner) ||
 		    targetHealth.Health <= 0)
 			return false;
+		if (fog is not null && !fog.IsUnitVisibleTo(gameWorld, ownerPlayerId, targetEntity))
+			return false;
 
-		var moveType = targetEntity.TryGet<MoveTypeComponent>(out var moveTypeComponent)
-			? moveTypeComponent.Type
-			: PassageMask.Ground;
+		var layer = targetEntity.TryGet<SpatialLayerComponent>(out var layerComponent)
+			? layerComponent.CurrentLayer
+			: SpatialLayer.Ground;
 		var radius = targetEntity.TryGet<CollisionComponent>(out var collision)
 			? (Fixed64)Math.Max(0, collision.Radius)
 			: Fixed64.Zero;
@@ -198,10 +225,10 @@ public sealed class TurretAimSystem : IFrameSystem
 			targetTransform.Position,
 			radius,
 			targetOwner.PlayerId,
-			moveType,
+			layer,
 			collision.EnableCollision);
 
-		if (!CombatDamage.CanHitUnit(gameWorld, in entry, targetMask, ownerPlayerId, sourceUnitId, friendlyFire: false))
+		if (!CombatDamage.CanHitUnit(gameWorld, in entry, targetLayers, ownerPlayerId, sourceUnitId, friendlyFire: false))
 			return false;
 
 		var limitRaw = (Int128)range.m_rawValue + radius.m_rawValue;

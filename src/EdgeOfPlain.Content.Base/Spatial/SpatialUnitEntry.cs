@@ -13,7 +13,7 @@ public readonly record struct SpatialUnitEntry(
 	Vector2d Position,
 	Fixed64 Radius,
 	int OwnerPlayerId,
-	PassageMask MoveType,
+	SpatialLayer Layer,
 	bool EnableCollision);
 
 public readonly record struct SegmentHit(
@@ -38,9 +38,9 @@ public readonly struct PredicateUnitFilter(Func<SpatialUnitEntry, bool> predicat
 	public bool Matches(in SpatialUnitEntry entry) => _predicate(entry);
 }
 
-public readonly struct TargetMaskUnitFilter(PassageMask targetMask, UnitId excludeUnit = default) : ISpatialUnitFilter
+public readonly struct SpatialLayerUnitFilter(SpatialLayer targetLayers, UnitId excludeUnit = default) : ISpatialUnitFilter
 {
 	public bool Matches(in SpatialUnitEntry entry)
-		=> (entry.MoveType & targetMask) != PassageMask.None &&
+		=> (entry.Layer & targetLayers) != SpatialLayer.None &&
 		   (!excludeUnit.IsValid || entry.UnitId != excludeUnit);
 }

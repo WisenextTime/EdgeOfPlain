@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using EdgeOfPlain.Content.Base.Animations;
 using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Locomotion;
 using EdgeOfPlain.Content.Base.TraitBinders;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game;
 using FixedMathSharp;
@@ -22,23 +25,30 @@ internal static class TestBlueprints
 	public static void StageAndSeal(GameContent content)
 	{
 		content.Components.Register<VelocityComponent>();
+		content.Components.Register<LocomotionStateComponent>();
 		content.Components.Register<BuildingComponent>();
+		content.Components.Register<VisionComponent>();
+		content.Components.Register<CombatOrderComponent>();
 		content.Components.Register<TurretHostComponent>();
 		content.Components.Register<TurretMountComponent>();
 		content.Components.Register<TurretAimComponent>();
 		content.Components.Register<TurretWeaponComponent>();
 		content.Components.Register<ProjectileComponent>();
+		content.Components.Register<VerticalMissileComponent>();
 		content.Components.Register<PierceComponent>();
 		content.Components.Register<AreaDamageComponent>();
 		content.Components.Register<BeamEffectComponent>();
 		content.Components.Register<ArcEffectComponent>();
 		content.Components.Register<AnimationComponent>();
 
+		var locomotion = content.GetOrAddExtension(static () => new LocomotionCatalog());
 		var projectiles = content.GetOrAddExtension(static () => new ProjectileCatalog());
+		var turretVisuals = content.GetOrAddExtension(static () => new TurretVisualCatalog());
 		var animations = content.GetOrAddExtension(static () => new AnimationCatalog());
-		content.Blueprints.StageBinder(new MovementTraitBinder(), "test");
+		content.Blueprints.StageBinder(new MovementTraitBinder(locomotion), "test");
 		content.Blueprints.StageBinder(new BuildingTraitBinder(), "test");
-		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles), "test");
+		content.Blueprints.StageBinder(new VisionTraitBinder(), "test");
+		content.Blueprints.StageBinder(new TurretsTraitBinder(projectiles, turretVisuals), "test");
 		content.Blueprints.StageBinder(new AnimationTraitBinder(animations), "test");
 		content.Blueprints.Seal();
 	}
@@ -52,12 +62,17 @@ internal static class TestBlueprints
 		bool alignBeforeTurn = false,
 		PassageMask moveType = PassageMask.Ground,
 		int radius = EntityDef.DefaultCollisionRadius,
-		bool enableCollision = true)
+		bool enableCollision = true,
+		SpatialLayer? defaultLayer = null,
+		List<LocomotionModeDef>? modes = null,
+		string? initialMode = null,
+		bool autoTrackSurfaceLayer = true)
 		=> new(id)
 		{
 			MaxHealth = maxHealth,
 			Texture = "unit",
-			MoveType = moveType,
+			PlacementMask = moveType,
+			DefaultLayer = defaultLayer,
 			Radius = radius,
 			EnableCollision = enableCollision,
 			Traits =
@@ -68,6 +83,11 @@ internal static class TestBlueprints
 					Acceleration = (Fixed64)acceleration,
 					RotationalVelocity = (Fixed64)rotationalVelocity,
 					AlignBeforeTurn = alignBeforeTurn,
+					Passage = moveType,
+					DefaultLayer = defaultLayer,
+					AutoTrackSurfaceLayer = autoTrackSurfaceLayer,
+					InitialMode = initialMode,
+					Modes = modes ?? [],
 				},
 			],
 		};
@@ -78,11 +98,16 @@ internal static class TestBlueprints
 		Footprint? construction = null,
 		Footprint? collision = null,
 		int radius = EntityDef.DefaultCollisionRadius,
-		bool enableCollision = true)
+		bool enableCollision = true,
+		PassageMask placementMask = PassageMask.Ground,
+		SpatialLayer? defaultLayer = null,
+		SpatialLayer? occupiedLayers = null)
 		=> new(id)
 		{
 			MaxHealth = maxHealth,
 			Texture = "building",
+			PlacementMask = placementMask,
+			DefaultLayer = defaultLayer,
 			Radius = radius,
 			EnableCollision = enableCollision,
 			Traits =
@@ -91,6 +116,7 @@ internal static class TestBlueprints
 				{
 					Construction = construction ?? default,
 					Collision = collision ?? default,
+					OccupiedLayers = occupiedLayers,
 				},
 			],
 		};

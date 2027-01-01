@@ -16,7 +16,7 @@ public struct ProjectileComponent
 	public Fixed64 RemainingLifetime;
 	public Fixed64 HitRadius;
 	public Fixed64 HomingDelayRemaining;
-	public PassageMask TargetMask;
+	public SpatialLayer TargetLayers;
 	public bool FriendlyFire;
 	public bool ExplodeOnExpire;
 	public bool CollideAlongPath;

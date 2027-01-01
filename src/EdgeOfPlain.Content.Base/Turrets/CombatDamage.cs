@@ -4,6 +4,7 @@ using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -13,33 +14,47 @@ namespace EdgeOfPlain.Content.Base.Turrets;
 
 internal readonly struct UnitHitFilter(
 	GameWorld gameWorld,
-	PassageMask targetMask,
+	SpatialLayer targetLayers,
 	int ownerPlayerId,
 	UnitId sourceUnitId,
 	bool friendlyFire,
 	UnitId excludeUnit = default,
-	UnitId explicitTargetUnit = default) : ISpatialUnitFilter
+	UnitId explicitTargetUnit = default,
+	FogOfWarService? fogOfWar = null) : ISpatialUnitFilter
 {
 	public bool Matches(in SpatialUnitEntry entry)
 	{
 		if (excludeUnit.IsValid && entry.UnitId == excludeUnit) return false;
+		if (fogOfWar is { Enabled: true } && !fogOfWar.IsUnitVisibleTo(gameWorld, ownerPlayerId, entry.Entity))
+			return false;
 		return CombatDamage.CanHitUnit(
-			gameWorld, in entry, targetMask, ownerPlayerId, sourceUnitId, friendlyFire, explicitTargetUnit);
+			gameWorld, in entry, targetLayers, ownerPlayerId, sourceUnitId, friendlyFire, explicitTargetUnit);
 	}
 }
 
 internal static class CombatDamage
 {
+	public static SpatialLayer ResolveShotTargetLayers(SpatialLayer allowedLayers, SpatialLayer targetLayer)
+	{
+		if (targetLayer == SpatialLayer.Air)
+			return allowedLayers & SpatialLayer.Air;
+		if (targetLayer == SpatialLayer.Underwater)
+			return allowedLayers & SpatialLayer.Underwater;
+		if ((targetLayer & SpatialLayer.Surface) != SpatialLayer.None)
+			return allowedLayers & SpatialLayer.Surface;
+		return allowedLayers;
+	}
+
 	public static bool CanHitUnit(
 		GameWorld gameWorld,
 		in SpatialUnitEntry entry,
-		PassageMask targetMask,
+		SpatialLayer targetLayers,
 		int ownerPlayerId,
 		UnitId sourceUnitId,
 		bool friendlyFire,
 		UnitId explicitTargetUnit = default)
 	{
-		if ((entry.MoveType & targetMask) == PassageMask.None) return false;
+		if ((entry.Layer & targetLayers) == SpatialLayer.None) return false;
 		if (sourceUnitId.IsValid && entry.UnitId == sourceUnitId) return false;
 		if (!entry.Entity.IsAlive() ||
 		    !entry.Entity.TryGet<HealthComponent>(out var health) ||
@@ -101,17 +116,18 @@ internal static class CombatDamage
 		UnitSpatialIndex spatial,
 		Vector2d center,
 		in AreaDamageComponent area,
-		PassageMask targetMask,
+		SpatialLayer fallbackTargetLayers,
 		int ownerPlayerId,
 		UnitId directHitUnit,
 		List<SpatialUnitEntry> buffer)
 	{
 		if (area.Damage <= 0 || area.Radius < Fixed64.Zero) return;
 
+		var effectiveLayers = area.TargetLayers != SpatialLayer.None ? area.TargetLayers : fallbackTargetLayers;
 		var excludeUnit = area.ExcludeDirectTarget ? directHitUnit : UnitId.Invalid;
 		var filter = new UnitHitFilter(
 			gameWorld,
-			targetMask,
+			effectiveLayers,
 			ownerPlayerId,
 			sourceUnitId: UnitId.Invalid,
 			area.FriendlyFire,
@@ -140,11 +156,12 @@ internal static class CombatDamage
 		}
 	}
 
-	public static AreaDamageComponent ToAreaComponent(AreaDamageProjectileTrait trait) => new()
+	public static AreaDamageComponent ToAreaComponent(AreaDamageProjectileTrait trait, SpatialLayer fallbackTargetLayers) => new()
 	{
 		Damage = trait.Damage,
 		Radius = trait.Radius,
 		EdgeDamageRatio = trait.EdgeDamageRatio,
+		TargetLayers = trait.TargetLayers ?? fallbackTargetLayers,
 		FriendlyFire = trait.FriendlyFire,
 		ExcludeDirectTarget = trait.ExcludeDirectTarget,
 	};

@@ -19,11 +19,17 @@ public sealed class BuildingTraitBinder : ITraitBinder<BuildingTrait>
 		});
 
 		var collisionFootprint = traitDef.Collision;
+		var configuredOccupiedLayers = traitDef.OccupiedLayers;
 		components.OnSpawn(context =>
 		{
 			if (!context.Definition.EnableCollision) return;
 			if (!context.Entity.TryGet<CollisionComponent>(out var collision) || !collision.EnableCollision) return;
 			if (!context.Entity.TryGet<TransformComponent>(out var transform)) return;
+
+			var occupiedLayers = configuredOccupiedLayers ??
+			                     (context.Entity.TryGet<SpatialLayerComponent>(out var layer)
+				                     ? layer.CollisionLayer
+				                     : SpatialLayer.Ground);
 
 			var pathfinding = context.World.Pathfinding;
 			pathfinding.Occupancy.Add(
@@ -31,7 +37,8 @@ public sealed class BuildingTraitBinder : ITraitBinder<BuildingTrait>
 				collisionFootprint,
 				transform.Position,
 				collision.Radius,
-				pathfinding.Map);
+				pathfinding.Map,
+				occupiedLayers);
 		});
 	}
 }

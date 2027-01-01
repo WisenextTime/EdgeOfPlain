@@ -1,6 +1,7 @@
 using System;
+using System.Text.Json.Serialization;
+using EdgeOfPlain.Core.Definitions;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Definitions.Turrets;
 
@@ -16,6 +17,10 @@ public class TurretDef
 
 	public ProjectileDef? Projectile { get; set; }
 
+	public SpatialLayer? TargetLayers { get; set; }
+
+	public SpatialLayer AllowedHostLayers { get; set; } = SpatialLayer.All;
+
 	public bool LockToHost { get; set; }
 
 	public bool CanFireWhileMoving { get; set; }
@@ -30,7 +35,7 @@ public class TurretDef
 		}
 	}
 
-	[TomlRequired]
+	[JsonRequired]
 	public Fixed64 Range
 	{
 		get;
@@ -51,7 +56,7 @@ public class TurretDef
 		}
 	} = (Fixed64)0;
 
-	[TomlRequired]
+	[JsonRequired]
 	public Fixed64 Delay
 	{
 		get;

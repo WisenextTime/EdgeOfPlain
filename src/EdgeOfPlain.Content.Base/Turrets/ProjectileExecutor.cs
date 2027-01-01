@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.MathLib;
 using FixedMathSharp;
@@ -30,7 +31,8 @@ internal static class ProjectileExecutor
 		Fixed64 range,
 		int ownerPlayerId,
 		UnitId sourceUnitId,
-		ProjectileTarget target)
+		ProjectileTarget target,
+		SpatialLayer? targetLayersOverride = null)
 	{
 		var instant = blueprint.InstantDelivery!;
 		var effectiveRange = range > Fixed64.Zero
@@ -38,6 +40,7 @@ internal static class ProjectileExecutor
 			: (target.IsValid ? (target.Position - start).Magnitude : (Fixed64)200);
 		if (effectiveRange < Fixed64.Zero) effectiveRange = Fixed64.Zero;
 
+		var effectiveLayers = targetLayersOverride ?? blueprint.EffectiveTargetLayers;
 		var dir = new Vector2d(FixedMath.Cos(rotation), FixedMath.Sin(rotation));
 		var end = start + dir * effectiveRange;
 
@@ -45,7 +48,7 @@ internal static class ProjectileExecutor
 		var explicitTarget = target.Kind == ProjectileTargetKind.Unit ? target.Unit : UnitId.Invalid;
 		var filter = new UnitHitFilter(
 			gameWorld,
-			blueprint.Definition.TargetMask,
+			effectiveLayers,
 			ownerPlayerId,
 			sourceUnitId,
 			blueprint.Definition.FriendlyFire,
@@ -57,7 +60,7 @@ internal static class ProjectileExecutor
 
 		var beamEnd = end;
 		var segmentDelta = end - start;
-		var area = blueprint.AreaDamage is not null ? CombatDamage.ToAreaComponent(blueprint.AreaDamage) : default;
+		var area = blueprint.AreaDamage is not null ? CombatDamage.ToAreaComponent(blueprint.AreaDamage, effectiveLayers) : default;
 
 		if (blueprint.Pierce is null)
 		{
@@ -86,7 +89,7 @@ internal static class ProjectileExecutor
 				if (blueprint.AreaDamage is not null)
 					CombatDamage.ApplyAreaDamage(
 						gameWorld, spatial, impactPos, in area,
-						blueprint.Definition.TargetMask, ownerPlayerId, hit.Entry.UnitId, aoeBuffer!);
+						effectiveLayers, ownerPlayerId, hit.Entry.UnitId, aoeBuffer!);
 
 				ExecuteActions(new ProjectileActionContext
 				{
@@ -112,7 +115,7 @@ internal static class ProjectileExecutor
 				if (blueprint.AreaDamage is not null)
 					CombatDamage.ApplyAreaDamage(
 						gameWorld, spatial, beamEnd, in area,
-						blueprint.Definition.TargetMask, ownerPlayerId, UnitId.Invalid, aoeBuffer!);
+						effectiveLayers, ownerPlayerId, UnitId.Invalid, aoeBuffer!);
 
 				ExecuteActions(new ProjectileActionContext
 				{
@@ -175,7 +178,7 @@ internal static class ProjectileExecutor
 				if (blueprint.AreaDamage is not null)
 					CombatDamage.ApplyAreaDamage(
 						gameWorld, spatial, impactPos, in area,
-						blueprint.Definition.TargetMask, ownerPlayerId, hit.Entry.UnitId, aoeBuffer!);
+						effectiveLayers, ownerPlayerId, hit.Entry.UnitId, aoeBuffer!);
 
 				lastImpactPos = impactPos;
 				lastHitUnit = hit.Entry.UnitId;
@@ -214,17 +217,19 @@ internal static class ProjectileExecutor
 		Fixed64 range,
 		int ownerPlayerId,
 		UnitId sourceUnitId,
-		ProjectileTarget target)
+		ProjectileTarget target,
+		SpatialLayer? targetLayersOverride = null)
 	{
 		var arc = blueprint.ArcDelivery!;
 		var effectiveRadius = arc.Radius > Fixed64.Zero ? arc.Radius : range;
 		if (effectiveRadius < Fixed64.Zero) effectiveRadius = Fixed64.Zero;
 
+		var effectiveLayers = targetLayersOverride ?? blueprint.EffectiveTargetLayers;
 		var spatial = UnitSpatialIndex.GetOrCreate(gameWorld);
 		var explicitTarget = target.Kind == ProjectileTargetKind.Unit ? target.Unit : UnitId.Invalid;
 		var filter = new UnitHitFilter(
 			gameWorld,
-			blueprint.Definition.TargetMask,
+			effectiveLayers,
 			ownerPlayerId,
 			sourceUnitId,
 			blueprint.Definition.FriendlyFire,
@@ -290,7 +295,7 @@ internal static class ProjectileExecutor
 		}
 
 		var aoeBuffer = blueprint.AreaDamage is not null ? new List<SpatialUnitEntry>() : null;
-		var area = blueprint.AreaDamage is not null ? CombatDamage.ToAreaComponent(blueprint.AreaDamage) : default;
+		var area = blueprint.AreaDamage is not null ? CombatDamage.ToAreaComponent(blueprint.AreaDamage, effectiveLayers) : default;
 
 		for (var i = 0; i < matched.Count; i++)
 		{
@@ -314,7 +319,7 @@ internal static class ProjectileExecutor
 			if (blueprint.AreaDamage is not null)
 				CombatDamage.ApplyAreaDamage(
 					gameWorld, spatial, entry.Position, in area,
-					blueprint.Definition.TargetMask, ownerPlayerId, entry.UnitId, aoeBuffer!);
+					effectiveLayers, ownerPlayerId, entry.UnitId, aoeBuffer!);
 		}
 
 		ExecuteActions(new ProjectileActionContext

@@ -3,6 +3,7 @@ using EdgeOfPlain.Content.Base.Animations;
 using EdgeOfPlain.Content.Base.Animations.Components;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Components;
+using EdgeOfPlain.Content.Base.Locomotion;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.TraitBinders;
@@ -10,6 +11,7 @@ using EdgeOfPlain.Content.Base.Triggers.Actions;
 using EdgeOfPlain.Content.Base.Triggers.Conditions;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;
+using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
@@ -33,9 +35,11 @@ public class BaseMod : Mod
 		typeof(MovementTrait),
 		typeof(TurretsTrait),
 		typeof(AnimationTrait),
+		typeof(VisionTrait),
 		typeof(FlightDeliveryDef),
 		typeof(InstantDeliveryDef),
 		typeof(ArcDeliveryDef),
+		typeof(VerticalMissileDeliveryDef),
 		typeof(PierceProjectileTrait),
 		typeof(AreaDamageProjectileTrait),
 		typeof(SplitProjectileTrait),
@@ -69,12 +73,19 @@ public class BaseMod : Mod
 		context.AddApplier(new SpawnEntityApplier());
 		context.AddApplier(new DeleteEntityApplier());
 		context.AddApplier(new WaypointCommandApplier());
+		context.AddApplier(new SetLocomotionModeCommandApplier());
+		context.AddApplier(new SetFogOfWarCommandApplier());
 		context.AddEntityLifecycle(new TurretLifecycleListener());
+		context.AddEntityLifecycle(new FogOfWarLifecycleListener());
+		context.AddSnapshotParticipant(new FogOfWarSnapshotParticipant());
 
 		context.AddFrameSystem(new PreviousTransformFrameSystem());
+		context.AddFrameSystem(new LocomotionSystem());
+		context.AddFrameSystem(new AttackOrderSystem());
 		context.AddFrameSystem(static _ => new MovementSystem());
 		context.AddFrameSystem(new TurretTransformSystem());
 		context.AddFrameSystem(new UnitSpatialIndexSystem());
+		context.AddFrameSystem(new FogOfWarSystem());
 		context.AddFrameSystem(new TurretAimSystem());
 		context.AddFrameSystem(new AnimationSystem());
 		context.AddFrameSystem(new TurretFireSystem());
@@ -85,23 +96,30 @@ public class BaseMod : Mod
 	private static void RegisterTraits(ModContext context)
 	{
 		context.RegisterComponent<VelocityComponent>();
+		context.RegisterComponent<LocomotionStateComponent>();
 		context.RegisterComponent<BuildingComponent>();
+		context.RegisterComponent<VisionComponent>();
+		context.RegisterComponent<CombatOrderComponent>();
 		context.RegisterComponent<TurretHostComponent>();
 		context.RegisterComponent<TurretMountComponent>();
 		context.RegisterComponent<TurretAimComponent>();
 		context.RegisterComponent<TurretWeaponComponent>();
 		context.RegisterComponent<ProjectileComponent>();
+		context.RegisterComponent<VerticalMissileComponent>();
 		context.RegisterComponent<PierceComponent>();
 		context.RegisterComponent<AreaDamageComponent>();
 		context.RegisterComponent<BeamEffectComponent>();
 		context.RegisterComponent<ArcEffectComponent>();
 		context.RegisterComponent<AnimationComponent>();
 
+		var locomotion = context.Content.GetOrAddExtension(static () => new LocomotionCatalog());
 		var projectiles = context.Content.GetOrAddExtension(static () => new ProjectileCatalog());
+		var turretVisuals = context.Content.GetOrAddExtension(static () => new TurretVisualCatalog());
 		var animations = context.Content.GetOrAddExtension(static () => new AnimationCatalog());
-		context.AddTraitBinder(new MovementTraitBinder());
+		context.AddTraitBinder(new MovementTraitBinder(locomotion));
 		context.AddTraitBinder(new BuildingTraitBinder());
-		context.AddTraitBinder(new TurretsTraitBinder(projectiles));
+		context.AddTraitBinder(new VisionTraitBinder());
+		context.AddTraitBinder(new TurretsTraitBinder(projectiles, turretVisuals));
 		context.AddTraitBinder(new AnimationTraitBinder(animations));
 	}
 }

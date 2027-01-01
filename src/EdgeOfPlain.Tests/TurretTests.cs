@@ -30,7 +30,7 @@ public sealed class TurretTests
 	private ProjectileCatalog Projectiles => _content.GetOrAddExtension(static () => new ProjectileCatalog());
 
 	[Fact]
-	public void TurretsTraitWithFlightAndInstantProjectilesDeserializesFromToml()
+	public void TurretsTraitWithFlightAndInstantProjectilesDeserializesFromJson()
 	{
 		_content.Schema.RegisterType(typeof(EntityDef));
 		_content.Schema.RegisterType(typeof(TurretsTrait));
@@ -41,66 +41,76 @@ public sealed class TurretTests
 		_content.Schema.RegisterConverter(new Fixed64Converter());
 		_content.Schema.RegisterConverter(new Vector2DConverter());
 
-		var toml = """
-		           type = "entity"
-		           id = "tank"
-		           maxHealth = 150
-		           texture = "Textures/Units/tank#hull"
-
-		           [[traits]]
-		           type = "turretsTrait"
-
-		           [[traits.turrets]]
-		           offset = [8, 0]
-		           initialRotation = 0.5
-		           texture = "Textures/Units/tank#mainTurret"
-		           turnSpeed = 3.0
-		           range = 120.0
-		           warmupTime = 0.25
-		           delay = 1.5
-
-		           [traits.turrets.projectile]
-		           directDamage = 25
-		           texture = "Textures/Projectiles/shell"
-
-		           [traits.turrets.projectile.delivery]
-		           type = "flight"
-		           speed = 300.0
-		           turnSpeed = 2.0
-		           lifetime = 2.0
-		           hitRadius = 4.0
-
-		           [[traits.turrets.projectile.traits]]
-		           type = "areaDamage"
-		           damage = 15
-		           radius = 32.0
-		           edgeDamageRatio = 0.5
-		           friendlyFire = false
-		           excludeDirectTarget = true
-
-		           [[traits.turrets]]
-		           offset = [-4, 6]
-		           texture = "Textures/Units/tank#laser"
-		           turnSpeed = 6.0
-		           range = 200.0
-		           delay = 1.0
-
-		           [traits.turrets.projectile]
-		           directDamage = 40
-		           texture = "Textures/Projectiles/beam"
-
-		           [traits.turrets.projectile.delivery]
-		           type = "instant"
-		           beamWidth = 3.5
-		           beamDuration = 0.15
-
-		           [[traits.turrets.projectile.traits]]
-		           type = "pierce"
-		           maxHits = 3
-		           damageFalloff = 0.8
+		var json = """
+		           {
+		           	"type": "entity",
+		           	"id": "tank",
+		           	"maxHealth": 150,
+		           	"texture": "Textures/Units/tank#hull",
+		           	"traits": [
+		           		{
+		           			"type": "turretsTrait",
+		           			"turrets": [
+		           				{
+		           					"offset": [8, 0],
+		           					"initialRotation": 0.5,
+		           					"texture": "Textures/Units/tank#mainTurret",
+		           					"turnSpeed": 3.0,
+		           					"range": 120.0,
+		           					"warmupTime": 0.25,
+		           					"delay": 1.5,
+		           					"projectile": {
+		           						"directDamage": 25,
+		           						"texture": "Textures/Projectiles/shell",
+		           						"delivery": {
+		           							"type": "flight",
+		           							"speed": 300.0,
+		           							"turnSpeed": 2.0,
+		           							"lifetime": 2.0,
+		           							"hitRadius": 4.0
+		           						},
+		           						"traits": [
+		           							{
+		           								"type": "areaDamage",
+		           								"damage": 15,
+		           								"radius": 32.0,
+		           								"edgeDamageRatio": 0.5,
+		           								"friendlyFire": false,
+		           								"excludeDirectTarget": true
+		           							}
+		           						]
+		           					}
+		           				},
+		           				{
+		           					"offset": [-4, 6],
+		           					"texture": "Textures/Units/tank#laser",
+		           					"turnSpeed": 6.0,
+		           					"range": 200.0,
+		           					"delay": 1.0,
+		           					"projectile": {
+		           						"directDamage": 40,
+		           						"texture": "Textures/Projectiles/beam",
+		           						"delivery": {
+		           							"type": "instant",
+		           							"beamWidth": 3.5,
+		           							"beamDuration": 0.15
+		           						},
+		           						"traits": [
+		           							{
+		           								"type": "pierce",
+		           								"maxHits": 3,
+		           								"damageFalloff": 0.8
+		           							}
+		           						]
+		           					}
+		           				}
+		           			]
+		           		}
+		           	]
+		           }
 		           """;
 
-		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(toml, _content.Schema));
+		var entity = Assert.IsType<EntityDef>(ContentSerializer.Deserialize<ContentDef>(json, _content.Schema));
 		var trait = Assert.Single(entity.Traits.OfType<TurretsTrait>());
 		Assert.Equal(2, trait.Turrets.Count);
 
@@ -248,7 +258,7 @@ public sealed class TurretTests
 		var rocketId = Projectiles.Register("test:rocket", new ProjectileDef
 		{
 			DirectDamage = 50,
-			TargetMask = PassageMask.Ground | PassageMask.Air,
+			TargetLayers = SpatialLayer.Ground | SpatialLayer.Air,
 			Delivery = new FlightDeliveryDef
 			{
 				Speed = (Fixed64)240,
@@ -296,7 +306,7 @@ public sealed class TurretTests
 		Assert.Equal(Fixed64.Zero, proj.TurnSpeed);
 		Assert.Equal((Fixed64)3, proj.RemainingLifetime);
 		Assert.Equal((Fixed64)6, proj.HitRadius);
-		Assert.Equal(PassageMask.Ground | PassageMask.Air, proj.TargetMask);
+		Assert.Equal(SpatialLayer.Ground | SpatialLayer.Air, proj.TargetLayers);
 
 		var area = rocket.Get<AreaDamageComponent>();
 		Assert.Equal(35, area.Damage);
@@ -650,6 +660,53 @@ public sealed class TurretTests
 		Assert.Equal(2, restoredWorld.World.Size);
 		Assert.Equal(0, hierarchy.ParentCount);
 		Assert.Equal(0, hierarchy.TurretCount);
+	}
+
+	[Fact]
+	public async Task TurretVisualIdRegistersInCatalogAndRoundTripsInSnapshot()
+	{
+		var visuals = _content.GetOrAddExtension(static () => new TurretVisualCatalog());
+		var def = CreateTurretedUnit("visualTank", new TurretDef
+		{
+			Offset = new Vector2d((Fixed64)2, Fixed64.Zero),
+			MuzzleOffset = new Vector2d((Fixed64)25, Fixed64.Zero),
+			Texture = "Textures/Units/Test/test#circle",
+			TurnSpeed = (Fixed64)2.4,
+			Range = (Fixed64)220,
+			Delay = (Fixed64)1.6,
+		});
+
+		using var source = new GameCore(_content);
+		var sourceWorld = source.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), _content));
+		var parent = sourceWorld.SpawnEntity(def, new TransformComponent
+		{
+			Position = new Vector2d((Fixed64)128, (Fixed64)128),
+		});
+
+		var sourceTurret = Assert.Single(TurretHierarchy.GetOrCreate(sourceWorld).GetChildren(sourceWorld, parent));
+		var sourceVisualId = sourceTurret.Get<TurretMountComponent>().VisualId;
+		Assert.NotEqual(TurretVisualCatalog.NoneId, sourceVisualId);
+		Assert.True(visuals.TryGet(sourceVisualId, out var blueprint));
+		Assert.Equal("/assets/base/Textures/Units/Test/test#circle", blueprint.TexturePath?.FullName);
+
+		source.Pause();
+		var hashBefore = GameSnapshot.ComputeStateHash(source);
+		var bytes = await GameSnapshot.CaptureAsync(source, TestContext.Current.CancellationToken);
+		var snapshot = await GameSnapshot.DecodeAsync(bytes, _content, TestContext.Current.CancellationToken);
+
+		using var target = new GameCore(_content);
+		var restoredWorld = target.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), _content));
+		target.Pause();
+		snapshot.Apply(target);
+
+		Assert.Equal(hashBefore, GameSnapshot.ComputeStateHash(target));
+		var restoredTurretQuery = new QueryDescription().WithAll<TurretMountComponent>();
+		var restoredVisualId = TurretVisualCatalog.NoneId;
+		restoredWorld.World.Query(in restoredTurretQuery, (ref TurretMountComponent mount) =>
+		{
+			restoredVisualId = mount.VisualId;
+		});
+		Assert.Equal(sourceVisualId, restoredVisualId);
 	}
 
 	private static EntityDef CreateTurretedUnit(string id, params TurretDef[] turrets)

@@ -1,11 +1,11 @@
 using System;
 using EdgeOfPlain.Core.Definitions;
+using EdgeOfPlain.Core.Framework.Serialization;
 using FixedMathSharp;
-using Tomlyn.Serialization;
 
 namespace EdgeOfPlain.Content.Base.Definitions.Turrets;
 
-[TomlPolymorphic]
+[PolymorphicType]
 public abstract class ProjectileDeliveryDef;
 
 [ContentTypeName("flight")]
@@ -122,4 +122,80 @@ public class ArcDeliveryDef : ProjectileDeliveryDef
 			field = value;
 		}
 	}
+}
+
+[ContentTypeName("verticalMissile")]
+public class VerticalMissileDeliveryDef : ProjectileDeliveryDef
+{
+	public Fixed64 Speed
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	}
+
+	public Fixed64 LaunchSpeed
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	} = (Fixed64)16;
+
+	public Fixed64 TurnSpeed
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	}
+
+	public Fixed64 AscentDuration
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	} = (Fixed64)0.35;
+
+	public Fixed64 DiveDistance
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	} = (Fixed64)72;
+
+	public Fixed64 Lifetime
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	}
+
+	public Fixed64 HitRadius
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, Fixed64.Zero);
+			field = value;
+		}
+	} = (Fixed64)6;
+
+	public bool ExplodeOnExpire { get; set; } = true;
 }

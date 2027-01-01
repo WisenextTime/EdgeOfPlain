@@ -135,6 +135,17 @@ internal sealed class SplitProjectileAction(
 					childTarget,
 					context.World.AllocateSimulationId());
 			}
+			else if (subBlueprint.IsVerticalMissile)
+			{
+				subBlueprint.CreateVerticalMissileEntity(
+					context.World.World,
+					context.Position,
+					angle,
+					context.OwnerPlayerId,
+					context.SourceUnitId,
+					childTarget,
+					context.World.AllocateSimulationId());
+			}
 			else if (subBlueprint.IsInstant)
 			{
 				ProjectileExecutor.FireInstant(

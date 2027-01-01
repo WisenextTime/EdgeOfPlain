@@ -62,8 +62,34 @@ public sealed class ProjectileSystem : IFrameSystem
 
 			var hasPierce = entity.TryGet<PierceComponent>(out var pierce);
 			var hasArea = entity.TryGet<AreaDamageComponent>(out var area);
+			var hasVerticalMissile = entity.TryGet<VerticalMissileComponent>(out var verticalMissile);
+			var isAscending = false;
 
 			if (hasPierce) pierce.TickLockouts(delta);
+
+			if (hasVerticalMissile)
+			{
+				verticalMissile.PreviousAltitude = verticalMissile.Altitude;
+				isAscending = verticalMissile.AscentRemaining > Fixed64.Zero;
+				if (isAscending)
+				{
+					var nextAscent = verticalMissile.AscentRemaining - delta;
+					verticalMissile.AscentRemaining = nextAscent > Fixed64.Zero ? nextAscent : Fixed64.Zero;
+					proj.Speed = verticalMissile.LaunchSpeed;
+
+					var progress = verticalMissile.AscentDuration > Fixed64.Zero
+						? FixedMath.Clamp(
+							Fixed64.One - verticalMissile.AscentRemaining / verticalMissile.AscentDuration,
+							Fixed64.Zero,
+							Fixed64.One)
+						: Fixed64.One;
+					verticalMissile.Altitude = progress * ((Fixed64)2 - progress);
+				}
+				else
+				{
+					proj.Speed = verticalMissile.CruiseSpeed;
+				}
+			}
 
 			var targetUnitAlive = false;
 			if (proj.Target.Kind == ProjectileTargetKind.Unit &&
@@ -73,8 +99,19 @@ public sealed class ProjectileSystem : IFrameSystem
 			    targetHealth.Health > 0 &&
 			    targetEntity.TryGet<TransformComponent>(out var targetTransform))
 			{
-				proj.Target.Position = targetTransform.Position;
-				targetUnitAlive = true;
+				var targetLayer = targetEntity.TryGet<SpatialLayerComponent>(out var layerComp)
+					? layerComp.CurrentLayer
+					: SpatialLayer.Ground;
+				if ((targetLayer & proj.TargetLayers) == SpatialLayer.None)
+				{
+					// Target transitioned out of hittable layers (e.g. submerged or landed); drop lock and fly straight.
+					proj.Target = ProjectileTarget.None;
+				}
+				else
+				{
+					proj.Target.Position = targetTransform.Position;
+					targetUnitAlive = true;
+				}
 			}
 
 			if (proj.HomingDelayRemaining > Fixed64.Zero)
@@ -103,6 +140,7 @@ public sealed class ProjectileSystem : IFrameSystem
 			var arrivedAtTarget = false;
 
 			var isArrivalMode = !hasPierce &&
+			                    !isAscending &&
 			                    (proj.Target.Kind == ProjectileTargetKind.Ground ||
 			                     (proj.Target.Kind == ProjectileTargetKind.Unit &&
 			                      !targetUnitAlive &&
@@ -128,20 +166,23 @@ public sealed class ProjectileSystem : IFrameSystem
 			var explicitTarget = proj.Target.Kind == ProjectileTargetKind.Unit ? proj.Target.Unit : UnitId.Invalid;
 			var filter = new UnitHitFilter(
 				gameWorld,
-				proj.TargetMask,
+				proj.TargetLayers,
 				owner.PlayerId,
 				proj.Source,
 				proj.FriendlyFire,
 				explicitTargetUnit: explicitTarget);
 
 			_hitBuffer.Clear();
-			if (proj.CollideAlongPath)
+			if (!isAscending)
 			{
-				spatial.QuerySegment(prevPos, segmentEnd, proj.HitRadius, in filter, _hitBuffer, includeTargetRadius: true);
-			}
-			else if (targetUnitAlive && proj.Target.Kind == ProjectileTargetKind.Unit)
-			{
-				TestExplicitTargetOnly(gameWorld, prevPos, segmentEnd, proj, owner.PlayerId, in filter, _hitBuffer);
+				if (proj.CollideAlongPath)
+				{
+					spatial.QuerySegment(prevPos, segmentEnd, proj.HitRadius, in filter, _hitBuffer, includeTargetRadius: true);
+				}
+				else if (targetUnitAlive && proj.Target.Kind == ProjectileTargetKind.Unit)
+				{
+					TestExplicitTargetOnly(gameWorld, prevPos, segmentEnd, proj, owner.PlayerId, in filter, _hitBuffer);
+				}
 			}
 
 			var destroyed = false;
@@ -173,7 +214,7 @@ public sealed class ProjectileSystem : IFrameSystem
 					if (hasArea)
 						CombatDamage.ApplyAreaDamage(
 							gameWorld, spatial, impactPos, in area,
-							proj.TargetMask, owner.PlayerId, hit.Entry.UnitId, _aoeBuffer);
+							proj.TargetLayers, owner.PlayerId, hit.Entry.UnitId, _aoeBuffer);
 
 					ProjectileExecutor.ExecuteActions(new ProjectileActionContext
 					{
@@ -189,7 +230,7 @@ public sealed class ProjectileSystem : IFrameSystem
 						DirectHitUnitId = hit.Entry.UnitId,
 					});
 
-					MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, impactPos, hit.ImpactT);
+					MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, hasVerticalMissile, ref verticalMissile, impactPos, hit.ImpactT);
 					destroyed = true;
 				}
 				else if (arrivedAtTarget)
@@ -199,7 +240,7 @@ public sealed class ProjectileSystem : IFrameSystem
 					if (hasArea)
 						CombatDamage.ApplyAreaDamage(
 							gameWorld, spatial, segmentEnd, in area,
-							proj.TargetMask, owner.PlayerId, UnitId.Invalid, _aoeBuffer);
+							proj.TargetLayers, owner.PlayerId, UnitId.Invalid, _aoeBuffer);
 
 					ProjectileExecutor.ExecuteActions(new ProjectileActionContext
 					{
@@ -217,7 +258,7 @@ public sealed class ProjectileSystem : IFrameSystem
 					var arrivalAlpha = stepDist > Fixed64.Zero
 						? (segmentEnd - prevPos).Magnitude / stepDist
 						: Fixed64.Zero;
-					MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, segmentEnd, arrivalAlpha);
+					MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, hasVerticalMissile, ref verticalMissile, segmentEnd, arrivalAlpha);
 					destroyed = true;
 				}
 			}
@@ -270,7 +311,7 @@ public sealed class ProjectileSystem : IFrameSystem
 					if (hasArea)
 						CombatDamage.ApplyAreaDamage(
 							gameWorld, spatial, impactPos, in area,
-							proj.TargetMask, owner.PlayerId, hit.Entry.UnitId, _aoeBuffer);
+							proj.TargetLayers, owner.PlayerId, hit.Entry.UnitId, _aoeBuffer);
 
 					if (pierce is { IsUnlimited: false, RemainingHits: 0 })
 					{
@@ -289,7 +330,7 @@ public sealed class ProjectileSystem : IFrameSystem
 							DirectHitUnitId = hit.Entry.UnitId,
 						});
 
-						MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, impactPos, hit.ImpactT);
+						MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, hasVerticalMissile, ref verticalMissile, impactPos, hit.ImpactT);
 						destroyed = true;
 						break;
 					}
@@ -299,6 +340,21 @@ public sealed class ProjectileSystem : IFrameSystem
 			if (destroyed) continue;
 
 			transform.Position = segmentEnd;
+			if (hasVerticalMissile && !isAscending)
+			{
+				if (verticalMissile.DiveDistance > Fixed64.Zero && proj.Target.IsValid)
+				{
+					var distToTarget = (proj.Target.Position - segmentEnd).Magnitude;
+					verticalMissile.Altitude = distToTarget < verticalMissile.DiveDistance
+						? FixedMath.Clamp(distToTarget / verticalMissile.DiveDistance, Fixed64.Zero, Fixed64.One)
+						: Fixed64.One;
+				}
+				else
+				{
+					verticalMissile.Altitude = Fixed64.One;
+				}
+			}
+
 			var remainingBefore = proj.RemainingLifetime;
 			proj.RemainingLifetime -= delta;
 
@@ -315,7 +371,7 @@ public sealed class ProjectileSystem : IFrameSystem
 					if (hasArea)
 						CombatDamage.ApplyAreaDamage(
 							gameWorld, spatial, expirePos, in area,
-							proj.TargetMask, owner.PlayerId, UnitId.Invalid, _aoeBuffer);
+							proj.TargetLayers, owner.PlayerId, UnitId.Invalid, _aoeBuffer);
 
 					ProjectileExecutor.ExecuteActions(new ProjectileActionContext
 					{
@@ -344,13 +400,14 @@ public sealed class ProjectileSystem : IFrameSystem
 					Target = proj.Target,
 				});
 
-				MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, expirePos, expireAlpha);
+				MarkImpacted(entity, ref transform, ref proj, hasPierce, in pierce, hasVerticalMissile, ref verticalMissile, expirePos, expireAlpha);
 				continue;
 			}
 
 			entity.Set(transform);
 			entity.Set(proj);
 			if (hasPierce) entity.Set(pierce);
+			if (hasVerticalMissile) entity.Set(verticalMissile);
 		}
 	}
 
@@ -360,6 +417,8 @@ public sealed class ProjectileSystem : IFrameSystem
 		ref ProjectileComponent proj,
 		bool hasPierce,
 		in PierceComponent pierce,
+		bool hasVerticalMissile,
+		ref VerticalMissileComponent verticalMissile,
 		Vector2d impactPos,
 		Fixed64 impactAlpha)
 	{
@@ -369,6 +428,11 @@ public sealed class ProjectileSystem : IFrameSystem
 		entity.Set(transform);
 		entity.Set(proj);
 		if (hasPierce) entity.Set(pierce);
+		if (hasVerticalMissile)
+		{
+			verticalMissile.Altitude = Fixed64.Zero;
+			entity.Set(verticalMissile);
+		}
 	}
 
 	private static void TestExplicitTargetOnly(
@@ -386,9 +450,9 @@ public sealed class ProjectileSystem : IFrameSystem
 		    !targetEntity.TryGet<OwnerComponent>(out var targetOwner))
 			return;
 
-		var moveType = targetEntity.TryGet<MoveTypeComponent>(out var moveTypeComponent)
-			? moveTypeComponent.Type
-			: PassageMask.Ground;
+		var layer = targetEntity.TryGet<SpatialLayerComponent>(out var layerComponent)
+			? layerComponent.CurrentLayer
+			: SpatialLayer.Ground;
 		var radius = targetEntity.TryGet<CollisionComponent>(out var collision)
 			? (Fixed64)Math.Max(0, collision.Radius)
 			: Fixed64.Zero;
@@ -400,7 +464,7 @@ public sealed class ProjectileSystem : IFrameSystem
 			targetTransform.Position,
 			radius,
 			targetOwner.PlayerId,
-			moveType,
+			layer,
 			collision.EnableCollision);
 
 		if (!filter.Matches(in entry)) return;

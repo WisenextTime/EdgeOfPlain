@@ -110,7 +110,7 @@ public sealed class UnitSpatialIndexTests
 
 		var airEntry = results.Single(e => e.Entity == air);
 		Assert.False(airEntry.EnableCollision);
-		Assert.Equal(PassageMask.Air, airEntry.MoveType);
+		Assert.Equal(SpatialLayer.Air, airEntry.Layer);
 		Assert.Equal(2, airEntry.OwnerPlayerId);
 	}
 
@@ -139,8 +139,8 @@ public sealed class UnitSpatialIndexTests
 		index.QueryCircle(new Vector2d((Fixed64)100, (Fixed64)100), (Fixed64)25, results, includeTargetRadius: false);
 		Assert.Equal([id1, id3], results.Select(static e => e.UnitId).ToArray());
 
-		// TargetMaskUnitFilter with excludeUnit
-		var filter = new TargetMaskUnitFilter(PassageMask.Ground, excludeUnit: id1);
+		// SpatialLayerUnitFilter with excludeUnit
+		var filter = new SpatialLayerUnitFilter(SpatialLayer.Ground, excludeUnit: id1);
 		index.QueryCircle(new Vector2d((Fixed64)100, (Fixed64)100), (Fixed64)50, in filter, results);
 		Assert.Equal([id2], results.Select(static e => e.UnitId).ToArray());
 

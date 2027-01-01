@@ -17,11 +17,13 @@ public class ProjectileDef
 	}
 	public string Texture { get; set; } = "";
 
-	public PassageMask TargetMask { get; set; } = PassageMask.Ground;
+	public SpatialLayer? TargetLayers { get; set; }
 
 	public bool FriendlyFire { get; set; }
 
 	public ProjectileDeliveryDef Delivery { get; set; } = new FlightDeliveryDef();
+
+	public ParticleTrailDef? Trail { get; set; }
 
 	public List<ProjectileTraitDef> Traits { get; set; } = [];
 }

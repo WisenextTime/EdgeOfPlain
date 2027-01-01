@@ -78,12 +78,25 @@ public sealed class MovementSystem : IFrameSystem
 				continue;
 			}
 
-			var moveMask = entity.TryGet<MoveTypeComponent>(out var moveType) ? moveType.Type : PassageMask.Ground;
+			var hasNav = entity.TryGet<NavigationMaskComponent>(out var nav);
+			if (!hasNav || !nav.CanMove || nav.ActivePassage == PassageMask.None)
+			{
+				velocity.Velocity = Fixed64.Zero;
+				entity.Set(velocity);
+				path.StuckFrames = 0;
+				path.BestGoalDistance = Fixed64.MaxValue;
+				continue;
+			}
+
+			var moveMask = nav.ActivePassage;
+			var collisionLayer = entity.TryGet<SpatialLayerComponent>(out var layerComp)
+				? layerComp.CollisionLayer
+				: SpatialLayer.Ground;
 			var enableCollision = entity.TryGet<CollisionComponent>(out var collision) && collision.EnableCollision;
 			var effectiveRadius = enableCollision ? Math.Max(0, collision.Radius) : 0;
 
 			while (path.Index + 1 < path.Waypoints.Count &&
-			       state.HasLineOfSight(transform.Position, path.Waypoints[path.Index + 1], moveMask, effectiveRadius, enableCollision))
+			       state.HasLineOfSight(transform.Position, path.Waypoints[path.Index + 1], moveMask, collisionLayer, effectiveRadius, enableCollision))
 			{
 				path.Index++;
 			}
@@ -94,14 +107,14 @@ public sealed class MovementSystem : IFrameSystem
 
 			var desired = direction.MagnitudeSquared > Fixed64.Zero ? direction.Normalized : Vector2d.Zero;
 			var (avoidance, avoidanceStrength) = enableCollision
-				? SteerAroundObstacles(entity, selfStableId, transform.Position, desired, effectiveRadius, moveMask)
+				? SteerAroundObstacles(entity, selfStableId, transform.Position, desired, effectiveRadius, collisionLayer)
 				: (Vector2d.Zero, Fixed64.Zero);
 			var avoidanceActive = avoidance.MagnitudeSquared > (Fixed64)0.01;
 
 			if (avoidanceActive)
 			{
 				var wallNormal = state.ComputeWallNormal(
-					transform.Position, moveMask, effectiveRadius, _wallProbeMargin, enableCollision);
+					transform.Position, moveMask, collisionLayer, effectiveRadius, _wallProbeMargin, enableCollision);
 				if (wallNormal.MagnitudeSquared > Fixed64.Zero)
 				{
 					var intoWall = Vector2d.Dot(avoidance, wallNormal);
@@ -179,11 +192,12 @@ public sealed class MovementSystem : IFrameSystem
 				heading = new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation));
 				var displacement = heading * velocity.Velocity * delta;
 				transform.Position = state.MoveWithTerrainCollision(
-					transform.Position, displacement, moveMask, effectiveRadius, enableCollision);
+					transform.Position, displacement, moveMask, collisionLayer, effectiveRadius, enableCollision);
 			}
 
 			entity.Set(transform);
 			entity.Set(velocity);
+			LocomotionSystem.SyncSurfaceLayerIfNeeded(gameWorld, entity, transform.Position);
 
 			if (enableCollision)
 			{
@@ -227,7 +241,7 @@ public sealed class MovementSystem : IFrameSystem
 			}
 		}
 
-		SeparateOverlappingUnits(state);
+		SeparateOverlappingUnits(gameWorld, state);
 
 		foreach (var handle in _arrived) state.ClearPath(handle);
 
@@ -249,8 +263,8 @@ public sealed class MovementSystem : IFrameSystem
 			acceleration * delta);
 	}
 
-	private static bool SharesCollisionLayer(PassageMask a, PassageMask b)
-		=> (a & b) != PassageMask.None;
+	private static bool SharesCollisionLayer(SpatialLayer a, SpatialLayer b)
+		=> (a & b) != SpatialLayer.None;
 
 	private (Vector2d Avoidance, Fixed64 Strength) SteerAroundObstacles(
 		Entity self,
@@ -258,7 +272,7 @@ public sealed class MovementSystem : IFrameSystem
 		Vector2d position,
 		Vector2d desired,
 		int selfRadius,
-		PassageMask selfMask)
+		SpatialLayer selfLayer)
 	{
 		var avoidance = Vector2d.Zero;
 		var strength = Fixed64.Zero;
@@ -272,7 +286,7 @@ public sealed class MovementSystem : IFrameSystem
 		{
 			ref readonly var other = ref _grid.GetEntry(_neighborBuffer[i]);
 			if (other.Entity == self) continue;
-			if (!SharesCollisionLayer(selfMask, other.MoveType)) continue;
+			if (!SharesCollisionLayer(selfLayer, other.CollisionLayer)) continue;
 
 			var combinedRadius = (long)selfRadius + other.Radius;
 			if (combinedRadius == 0) continue;
@@ -328,7 +342,7 @@ public sealed class MovementSystem : IFrameSystem
 		return (avoidance, strength);
 	}
 
-	private void SeparateOverlappingUnits(WorldPathfinding state)
+	private void SeparateOverlappingUnits(GameWorld gameWorld, WorldPathfinding state)
 	{
 		if (_activeMovers.Count == 0) return;
 
@@ -357,7 +371,7 @@ public sealed class MovementSystem : IFrameSystem
 
 					ref var otherEntry = ref _grid.GetEntry(otherIndex);
 					if (!otherEntry.Entity.IsAlive()) continue;
-					if (!SharesCollisionLayer(selfEntry.MoveType, otherEntry.MoveType)) continue;
+					if (!SharesCollisionLayer(selfEntry.CollisionLayer, otherEntry.CollisionLayer)) continue;
 
 					var combinedRadius = (long)selfEntry.Radius + otherEntry.Radius;
 					if (combinedRadius == 0) continue;
@@ -390,9 +404,9 @@ public sealed class MovementSystem : IFrameSystem
 					{
 						var push = FixedMath.Min(overlap * Fixed64.Half, _maxSeparationPush);
 						var newSelfPos = state.MoveWithTerrainCollision(
-							selfEntry.Position, -direction * push, selfEntry.MoveType, selfEntry.Radius);
+							selfEntry.Position, -direction * push, selfEntry.ActivePassage, selfEntry.CollisionLayer, selfEntry.Radius);
 						var newOtherPos = state.MoveWithTerrainCollision(
-							otherEntry.Position, direction * push, otherEntry.MoveType, otherEntry.Radius);
+							otherEntry.Position, direction * push, otherEntry.ActivePassage, otherEntry.CollisionLayer, otherEntry.Radius);
 
 						if (newSelfPos != selfEntry.Position)
 						{
@@ -400,6 +414,7 @@ public sealed class MovementSystem : IFrameSystem
 							var selfTransform = self.Get<TransformComponent>();
 							selfTransform.Position = newSelfPos;
 							self.Set(selfTransform);
+							LocomotionSystem.SyncSurfaceLayerIfNeeded(gameWorld, self, newSelfPos);
 						}
 
 						if (newOtherPos != otherEntry.Position)
@@ -408,13 +423,14 @@ public sealed class MovementSystem : IFrameSystem
 							var otherTransform = otherEntry.Entity.Get<TransformComponent>();
 							otherTransform.Position = newOtherPos;
 							otherEntry.Entity.Set(otherTransform);
+							LocomotionSystem.SyncSurfaceLayerIfNeeded(gameWorld, otherEntry.Entity, newOtherPos);
 						}
 					}
 					else
 					{
 						var push = FixedMath.Min(overlap, _maxSeparationPush);
 						var newSelfPos = state.MoveWithTerrainCollision(
-							selfEntry.Position, -direction * push, selfEntry.MoveType, selfEntry.Radius);
+							selfEntry.Position, -direction * push, selfEntry.ActivePassage, selfEntry.CollisionLayer, selfEntry.Radius);
 
 						if (newSelfPos != selfEntry.Position)
 						{
@@ -422,6 +438,7 @@ public sealed class MovementSystem : IFrameSystem
 							var selfTransform = self.Get<TransformComponent>();
 							selfTransform.Position = newSelfPos;
 							self.Set(selfTransform);
+							LocomotionSystem.SyncSurfaceLayerIfNeeded(gameWorld, self, newSelfPos);
 						}
 					}
 				}
@@ -437,7 +454,8 @@ public sealed class MovementSystem : IFrameSystem
 		public Vector2d Heading;
 		public Fixed64 Speed;
 		public int Radius;
-		public PassageMask MoveType;
+		public PassageMask ActivePassage;
+		public SpatialLayer CollisionLayer;
 		public bool IsMovable;
 	}
 
@@ -569,9 +587,12 @@ public sealed class MovementSystem : IFrameSystem
 				if (radius > MaxRadius) MaxRadius = radius;
 
 				var hasVelocity = entity.TryGet<VelocityComponent>(out var velocity);
-				var moveMask = entity.TryGet<MoveTypeComponent>(out var moveType)
-					? moveType.Type
+				var activePassage = entity.TryGet<NavigationMaskComponent>(out var nav)
+					? nav.ActivePassage
 					: PassageMask.Ground;
+				var collisionLayer = entity.TryGet<SpatialLayerComponent>(out var layerComp)
+					? layerComp.CollisionLayer
+					: SpatialLayer.Ground;
 				var heading = hasVelocity
 					? new Vector2d(FixedMath.Cos(transform.Rotation), FixedMath.Sin(transform.Rotation))
 					: Vector2d.Zero;
@@ -587,7 +608,8 @@ public sealed class MovementSystem : IFrameSystem
 					Heading = heading,
 					Speed = hasVelocity ? velocity.Velocity : Fixed64.Zero,
 					Radius = radius,
-					MoveType = moveMask,
+					ActivePassage = activePassage,
+					CollisionLayer = collisionLayer,
 					IsMovable = hasVelocity && !entity.Has<BuildingComponent>(),
 				});
 			}
