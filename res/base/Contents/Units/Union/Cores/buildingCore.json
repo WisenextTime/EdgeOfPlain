@@ -1,0 +1,41 @@
+{
+	"type": "entity",
+	"id": "nns-buildingCore",
+	"maxHealth": 300,
+	"radius": 14,
+	"texture": "Textures/Units/Union/union#Cores/buildingCore",
+	"placementMask": "ground, water",
+	"traits": [
+		{
+			"type": "movementTrait",
+			"maxVelocity": 30,
+			"acceleration": 14,
+			"rotationalVelocity": 2.4,
+			"alignBeforeTurn": false,
+			"passage": "ground, water",
+			"autoTrackSurfaceLayer": true
+		},
+		{
+			"type": "visionTrait",
+			"range": 256
+		},
+		{
+			"type": "animationTrait",
+			"frameWidth": 32,
+			"frameHeight": 32,
+			"columns": 4,
+			"clips": {
+				"idle": {
+					"frames": [0, 1, 2, 3],
+					"frameDuration": 0.25,
+					"loop": true
+				},
+				"move": {
+					"frames": [0, 1, 2, 3],
+					"frameDuration": 0.1,
+					"loop": true
+				}
+			}
+		}
+	]
+}

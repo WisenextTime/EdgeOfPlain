@@ -59,6 +59,7 @@ public sealed class CoreAssetsTests
 		EntityDef? testUnit = null;
 		EntityDef? baseInfantry = null;
 		EntityDef? mobileBase = null;
+		EntityDef? buildingCore = null;
 		foreach (var file in files)
 		{
 			var text = BaseAssets.Content.ReadAllText(file);
@@ -67,6 +68,7 @@ public sealed class CoreAssetsTests
 			if (definition is EntityDef { Id: "testUnit" } entity) testUnit = entity;
 			else if (definition is EntityDef { Id: "nns-baseInfantry" } infantry) baseInfantry = infantry;
 			else if (definition is EntityDef { Id: "nns-mobileBase" } baseVehicle) mobileBase = baseVehicle;
+			else if (definition is EntityDef { Id: "nns-buildingCore" } core) buildingCore = core;
 		}
 
 		Assert.NotNull(testUnit);
@@ -133,6 +135,30 @@ public sealed class CoreAssetsTests
 		Assert.Equal([0], baseAnimation.Clips["idle"].Frames);
 		Assert.Equal([0, 1, 2, 3], baseAnimation.Clips["move"].Frames);
 		Assert.False(baseAnimation.Clips.ContainsKey("attack"));
+
+		Assert.NotNull(buildingCore);
+		Assert.Equal("Textures/Units/Union/union#Cores/buildingCore", buildingCore.Texture);
+		Assert.Equal(14, buildingCore.Radius);
+		Assert.Equal(300, buildingCore.MaxHealth);
+		Assert.Equal(PassageMask.Ground | PassageMask.Water, buildingCore.PlacementMask);
+
+		var coreMovement = Assert.Single(buildingCore.Traits.OfType<MovementTrait>());
+		Assert.Equal(PassageMask.Ground | PassageMask.Water, coreMovement.Passage);
+		Assert.True(coreMovement.AutoTrackSurfaceLayer);
+		Assert.False(coreMovement.AlignBeforeTurn);
+
+		var coreVision = Assert.Single(buildingCore.Traits.OfType<VisionTrait>());
+		Assert.Equal((Fixed64)256, coreVision.Range);
+		Assert.Empty(buildingCore.Traits.OfType<TurretsTrait>());
+
+		var coreAnimation = Assert.Single(buildingCore.Traits.OfType<AnimationTrait>());
+		Assert.Equal(32, coreAnimation.FrameWidth);
+		Assert.Equal(32, coreAnimation.FrameHeight);
+		Assert.Equal(4, coreAnimation.Columns);
+		Assert.Equal([0, 1, 2, 3], coreAnimation.Clips["idle"].Frames);
+		Assert.Equal([0, 1, 2, 3], coreAnimation.Clips["move"].Frames);
+
+		Assert.Contains("Cores/buildingCore", BaseAssets.Content.ReadAllText(new UPath("/Textures/Units/Union/union.atlas")));
 	}
 
 	[Fact]
