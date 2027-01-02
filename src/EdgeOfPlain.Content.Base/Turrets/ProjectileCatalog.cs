@@ -473,7 +473,7 @@ public sealed class ProjectileCatalog
 
 		var texturePath = ResolveTexturePath(trailDef.Texture, resolver);
 		SpriteAnimation? animation = null;
-		if (trailDef.FrameCount > 1 && trailDef.FrameWidth > 0 && trailDef.FrameHeight > 0)
+		if (trailDef is { FrameCount: > 1, FrameWidth: > 0, FrameHeight: > 0 })
 		{
 			animation = SpriteAnimation.FromGrid(
 				new Rectangle(0, 0, trailDef.FrameWidth, trailDef.FrameHeight),

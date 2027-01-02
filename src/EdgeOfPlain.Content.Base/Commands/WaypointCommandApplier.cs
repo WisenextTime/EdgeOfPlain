@@ -2,7 +2,6 @@ using System;
 using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base.Components;
-using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Vision;
@@ -26,7 +25,7 @@ public sealed class WaypointCommandApplier : ICommandApplier<WaypointCommand>
 			? foundFog
 			: null;
 
-		if (command.Type == WaypointType.Attack && command.Target is UnitTarget attackTarget)
+		if (command is { Type: WaypointType.Attack, Target: UnitTarget attackTarget })
 		{
 			if (!attackTarget.Unit.IsValid || !units.TryResolve(world, attackTarget.Unit, out var targetEntity))
 				return;
@@ -155,6 +154,6 @@ public sealed class WaypointCommandApplier : ICommandApplier<WaypointCommand>
 	private static void ClearCombatOrder(Entity entity)
 	{
 		if (entity.Has<CombatOrderComponent>())
-			entity.Set<CombatOrderComponent>(default);
+			entity.Set<CombatOrderComponent>();
 	}
 }

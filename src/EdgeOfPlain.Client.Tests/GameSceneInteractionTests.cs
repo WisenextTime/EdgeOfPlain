@@ -16,7 +16,6 @@ using EdgeOfPlain.Client.Api.UI.Widgets.Buttons;
 using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Triggers.Actions;
-using EdgeOfPlain.Content.Base.UI;
 using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Framework.Graphics;

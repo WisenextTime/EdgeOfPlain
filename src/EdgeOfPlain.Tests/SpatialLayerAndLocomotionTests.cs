@@ -5,9 +5,7 @@ using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Components;
-using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
-using EdgeOfPlain.Content.Base.Locomotion;
 using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.Turrets;
@@ -344,7 +342,7 @@ public sealed class SpatialLayerAndLocomotionTests
 			At(200, 100), ownerPlayerId: 2);
 
 		Assert.True(world.Units.TryGet(sub, out var subId));
-		Assert.True(world.Units.TryGet(enemyShip, out var shipId));
+		Assert.True(world.Units.TryGet(enemyShip, out _));
 
 		// Submerge sub: deck gun (AllowedHostLayers = Water) must NOT fire; torpedo (Naval) DOES fire.
 		core.Enqueue(new SetLocomotionModeCommand(new UnitGroup([subId]), 1) { WorldKey = WorldKey.Primary, PlayerId = 1 });

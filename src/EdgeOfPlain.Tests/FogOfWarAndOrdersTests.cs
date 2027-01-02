@@ -1,18 +1,13 @@
-using System.Linq;
 using System.Threading.Tasks;
 using Arch.Core.Extensions;
-using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Content.Base.Commands;
 using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
-using EdgeOfPlain.Content.Base.Definitions.Traits;
 using EdgeOfPlain.Content.Base.Turrets;
-using EdgeOfPlain.Content.Base.Turrets.Components;
 using EdgeOfPlain.Content.Base.Vision;
 using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
-using EdgeOfPlain.Core.Game.Pathfinding;
 using EdgeOfPlain.Core.Game.Snapshots;
 using EdgeOfPlain.Core.Game.Waypoints;
 using EdgeOfPlain.Core.Game.Worlds;
@@ -122,10 +117,8 @@ public sealed class FogOfWarAndOrdersTests
 	public void UnitVisionRevealsTilesTransitionsToExploredAndSharesWithAllies()
 	{
 		using var session = LoadBaseSession();
-		using var core = new GameCore(session.Content)
-		{
-			Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false),
-		};
+		using var core = new GameCore(session.Content);
+		core.Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false);
 		core.SetPlayerTeam(0, 0);
 		core.SetPlayerTeam(1, 0); // ally
 		core.SetPlayerTeam(2, 1); // enemy
@@ -170,11 +163,9 @@ public sealed class FogOfWarAndOrdersTests
 		using var session = LoadBaseSession();
 
 		// Non-sandbox match ignores toggle command.
-		using (var normalCore = new GameCore(session.Content)
+		using (var normalCore = new GameCore(session.Content))
 		{
-			Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false),
-		})
-		{
+			normalCore.Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false);
 			var world = normalCore.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), session.Content));
 			var fog = FogOfWarService.GetOrCreate(world);
 			Assert.True(fog.Enabled);
@@ -185,11 +176,9 @@ public sealed class FogOfWarAndOrdersTests
 		}
 
 		// Sandbox match allows live toggle off and back on.
-		using (var sandboxCore = new GameCore(session.Content)
+		using (var sandboxCore = new GameCore(session.Content))
 		{
-			Rules = new MatchRules(FogOfWarEnabled: false, SandboxMode: true),
-		})
-		{
+			sandboxCore.Rules = new MatchRules(FogOfWarEnabled: false, SandboxMode: true);
 			var world = sandboxCore.CreateWorld(WorldKey.Primary, GameMap.Build(new Map(16, 16), session.Content));
 			var fog = FogOfWarService.GetOrCreate(world);
 			Assert.False(fog.Enabled);
@@ -206,10 +195,8 @@ public sealed class FogOfWarAndOrdersTests
 	public void TurretAndAttackOrderRespectFogOfWar()
 	{
 		using var session = LoadBaseSession();
-		using var core = new GameCore(session.Content)
-		{
-			Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false),
-		};
+		using var core = new GameCore(session.Content);
+		core.Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false);
 		core.SetPlayerTeam(0, 0);
 		core.SetPlayerTeam(1, 1);
 
@@ -240,7 +227,7 @@ public sealed class FogOfWarAndOrdersTests
 							Projectile = new()
 							{
 								DirectDamage = 10,
-								Delivery = new Content.Base.Definitions.Turrets.InstantDeliveryDef
+								Delivery = new InstantDeliveryDef
 								{
 									BeamWidth = (Fixed64)2,
 									BeamDuration = (Fixed64)0.1,
@@ -313,10 +300,8 @@ public sealed class FogOfWarAndOrdersTests
 	public void AttackOrderPursuesOutOfRangeEnemyAndCancelsWhenTargetLeavesVision()
 	{
 		using var session = LoadBaseSession();
-		using var core = new GameCore(session.Content)
-		{
-			Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false),
-		};
+		using var core = new GameCore(session.Content);
+		core.Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: false);
 		core.SetPlayerTeam(0, 0);
 		core.SetPlayerTeam(1, 1);
 
@@ -363,10 +348,8 @@ public sealed class FogOfWarAndOrdersTests
 	public async Task SnapshotPreservesMatchRulesVisionFogGridAndCombatOrderWithMatchingHash()
 	{
 		using var session = LoadBaseSession();
-		using var source = new GameCore(session.Content)
-		{
-			Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: true),
-		};
+		using var source = new GameCore(session.Content);
+		source.Rules = new MatchRules(FogOfWarEnabled: true, SandboxMode: true);
 		source.SetPlayerTeam(0, 0);
 		source.SetPlayerTeam(1, 1);
 
@@ -425,10 +408,8 @@ public sealed class FogOfWarAndOrdersTests
 	public void AttackOrderKeepsAdvancingUntilRearOffsetTurretEntersRange()
 	{
 		using var session = LoadBaseSession();
-		using var core = new GameCore(session.Content)
-		{
-			Rules = new MatchRules(FogOfWarEnabled: false, SandboxMode: false),
-		};
+		using var core = new GameCore(session.Content);
+		core.Rules = new MatchRules(FogOfWarEnabled: false, SandboxMode: false);
 		core.SetPlayerTeam(0, 0);
 		core.SetPlayerTeam(1, 1);
 

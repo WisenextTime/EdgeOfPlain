@@ -11,7 +11,6 @@ using EdgeOfPlain.Content.Base.Spatial;
 using EdgeOfPlain.Content.Base.Systems;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;
-using EdgeOfPlain.Core.Definitions;
 using EdgeOfPlain.Core.Game.Components;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Snapshots;

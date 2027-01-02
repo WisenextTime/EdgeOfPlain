@@ -43,11 +43,11 @@ public class GameScene : Scene
 		new QueryDescription().WithAll<TransformComponent, HealthComponent, OwnerComponent>();
 
 	private readonly ClientContext _client;
-	private WorldKey _currentWorld = WorldKey.Invalid;
+	// private WorldKey _currentWorld = WorldKey.Invalid;
 	private readonly MatchSession _session;
 
 	// Coming soon, maybe...
-	private readonly bool _isMultiWorld;
+	// private readonly bool _isMultiWorld;
 
 	private SceneContext? _context;
 	private readonly MatchLoop _loop;
@@ -92,18 +92,17 @@ public class GameScene : Scene
 	private Vector2 _lastUiSize;
 	private bool _handledHudInputThisFrame;
 
-	public GameScene(ClientContext client, MatchSession session, bool multiWorld = false, string? hudKey = null)
+	public GameScene(ClientContext client, MatchSession session, string? hudKey = null)
 	{
-		if (multiWorld) throw new NotImplementedException("The multiworld has not been implemented.");
 		_client = client ?? throw new ArgumentNullException(nameof(client));
 		_session = session ?? throw new ArgumentNullException(nameof(session));
-		_isMultiWorld = multiWorld;
+		// _isMultiWorld = multiWorld;
 		_explicitHudKey = hudKey;
 		_loop = new MatchLoop(_session);
 		_matchView = new MatchSessionHudView(_session, _loop);
 		_selectionRenderer = new WorldSelectionRenderer(_client.RenderTarget);
 		_fogRenderer = new FogOfWarRenderer(_client.RenderTarget);
-		if (_isMultiWorld) _currentWorld = WorldKey.Primary;
+		// if (_isMultiWorld) _currentWorld = WorldKey.Primary;
 	}
 
 	public float MinZoom => ComputeMinZoom(GetViewportSize());
@@ -382,12 +381,11 @@ public class GameScene : Scene
 		}
 	}
 
-	private int PumpMatch(Fixed64 delta)
+	private void PumpMatch(Fixed64 delta)
 	{
 		_loop.Poll();
 		var advanced = _loop.Step(delta);
 		if (advanced > 0) _renderClock.RecordSteps(advanced);
-		return advanced;
 	}
 
 	private void RebuildHud()

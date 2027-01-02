@@ -5,7 +5,6 @@ using EdgeOfPlain.Client.Rendering;
 using EdgeOfPlain.Client.Rendering.Particles;
 using EdgeOfPlain.Client.Resource;
 using EdgeOfPlain.Client.Resource.Textures;
-using EdgeOfPlain.Content.Base;
 using EdgeOfPlain.Content.Base.Definitions.Turrets;
 using EdgeOfPlain.Content.Base.Turrets;
 using EdgeOfPlain.Content.Base.Turrets.Components;

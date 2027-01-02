@@ -105,7 +105,7 @@ public sealed class ProjectileRenderer
 
 		var simId = entity.TryGet<SimulationIdComponent>(out var idComp)
 			? idComp.Id
-			: (long)(uint)entity.Id | ((long)entity.Version << 32);
+			: (uint)entity.Id | (long)entity.Version << 32;
 
 		var ox = (float)def.Offset.X * scaleMul;
 		var oy = (float)def.Offset.Y * scaleMul;
@@ -120,7 +120,7 @@ public sealed class ProjectileRenderer
 		{
 			Texture = trail.TexturePath,
 			Animation = trail.Animation,
-			BaseSize = def.FrameWidth > 0 && def.FrameHeight > 0
+			BaseSize = def is { FrameWidth: > 0, FrameHeight: > 0 }
 				? new Vector2(def.FrameWidth, def.FrameHeight)
 				: Vector2.Zero,
 			Layer = layer > 0 ? layer - 1 : layer,
@@ -202,7 +202,7 @@ public sealed class ProjectileRenderer
 		public ulong LastSeenFrame;
 	}
 
-	private struct DrawProjectileForEach(
+	private readonly struct DrawProjectileForEach(
 		ProjectileRenderer renderer,
 		SpriteBatch sprites,
 		GameWorld world,

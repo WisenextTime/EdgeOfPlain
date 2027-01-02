@@ -86,8 +86,7 @@ public sealed class TurretAimSystem : IFrameSystem
 			var targetLayers = weapon.TargetLayers;
 
 			if (parent.TryGet<CombatOrderComponent>(out var order) &&
-			    order.Kind == CombatOrderKind.AttackUnit &&
-			    order.TargetUnit.IsValid &&
+			    order is { Kind: CombatOrderKind.AttackUnit, TargetUnit.IsValid: true } &&
 			    ValidateUnitTarget(gameWorld, order.TargetUnit, turretTransform.Position, aim.Range,
 				    targetLayers, parentOwner.PlayerId, mount.Parent, fog, out var orderedPos))
 			{

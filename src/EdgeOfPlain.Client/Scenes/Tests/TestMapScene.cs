@@ -180,7 +180,7 @@ public sealed class TestMapScene : Scene
 		_context = null;
 	}
 
-	private bool PumpMatch(Fixed64 delta)
+	private void PumpMatch(Fixed64 delta)
 	{
 		_loop.Poll();
 
@@ -188,17 +188,16 @@ public sealed class TestMapScene : Scene
 		{
 			var reason = _loop.DisconnectReason ?? "连接已断开";
 			_context?.Scenes.Replace(new TestMultiplayerScene(_client, $"对局连接已断开：{reason}"));
-			return false;
+			return;
 		}
 
 		EnsureWorldResources();
 
-		if (!_loop.IsRunning) return false;
+		if (!_loop.IsRunning) return;
 		var advanced = _loop.Step(delta);
-		if (advanced <= 0) return false;
+		if (advanced <= 0) return;
 
 		_renderClock.RecordSteps(advanced);
-		return true;
 	}
 
 	private void EnsureWorldResources()

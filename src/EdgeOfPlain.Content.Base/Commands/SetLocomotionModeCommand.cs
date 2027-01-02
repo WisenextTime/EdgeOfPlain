@@ -1,4 +1,3 @@
-using Arch.Core;
 using Arch.Core.Extensions;
 using EdgeOfPlain.Content.Base.Components;
 using EdgeOfPlain.Content.Base.Locomotion;

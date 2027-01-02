@@ -184,7 +184,7 @@ public sealed class ParticleSystem
 			if (scale <= 0f) continue;
 
 			var animationTime = p.Age;
-			if (p.SyncAnimationToLifetime && p.Animation is { } anim && anim.Duration > 0f)
+			if (p is { SyncAnimationToLifetime: true, Animation: { Duration: > 0f } anim })
 				animationTime = Math.Clamp(t * anim.Duration, 0f, MathF.Max(0f, anim.Duration - 0.0001f));
 
 			Vector2 baseOrigin;
@@ -193,7 +193,7 @@ public sealed class ParticleSystem
 				var frame = animated.Frames[0];
 				baseOrigin = new Vector2(frame.Width * 0.5f, frame.Height * 0.5f);
 			}
-			else if (p.BaseSize.X > 0f && p.BaseSize.Y > 0f)
+			else if (p.BaseSize is { X: > 0f, Y: > 0f })
 			{
 				baseOrigin = p.BaseSize * 0.5f;
 			}
@@ -214,7 +214,7 @@ public sealed class ParticleSystem
 			metadata.Animation = p.Animation;
 			metadata.AnimationTime = animationTime;
 			metadata.NineSlice = null;
-			metadata.Size = p.BaseSize.X > 0f && p.BaseSize.Y > 0f ? p.BaseSize : null;
+			metadata.Size = p.BaseSize is { X: > 0f, Y: > 0f } ? p.BaseSize : null;
 			metadata.Scale = new Vector2(scale);
 			metadata.Rotation = p.Rotation;
 			metadata.Origin = baseOrigin * scale;

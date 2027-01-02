@@ -11,7 +11,6 @@ using EdgeOfPlain.Core.Framework.Graphics;
 using EdgeOfPlain.Core.Game.Maps;
 using EdgeOfPlain.Core.Game.Worlds;
 using EdgeOfPlain.Core.Mods.Loading;
-using FixedMathSharp;
 using SFML.Graphics;
 using SFML.System;
 using Xunit;
@@ -62,7 +61,7 @@ public sealed class ParticleSystemTests : IDisposable
 			StartScale = 1f,
 			EndScale = 2f,
 			StartColor = ColorF.White,
-			EndColor = ColorF.White.WithAlpha((byte)0),
+			EndColor = ColorF.White.WithAlpha(0),
 			Texture = tex,
 			BaseSize = new Vector2(12f, 12f),
 			Layer = ParticleSystem.DefaultParticleLayer,
