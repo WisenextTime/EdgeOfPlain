@@ -23,7 +23,6 @@ error-trigger-player-spawn-region-not-point = { $trigger } 的 playerSpawnPoint 
 
 #factions
 base-faction-nns-name = 北九星联盟
-faction-north-nine-star-motto = 碎星重聚 · 寒原行营
 
 #sandbox
 sandbox-title = 战争沙盒

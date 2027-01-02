@@ -22,8 +22,7 @@ error-trigger-player-spawn-undefined-region = { $trigger } playerSpawnPoint refe
 error-trigger-player-spawn-region-not-point = { $trigger } playerSpawnPoint region "{ $at }" must have the point shape.
 
 #factions
-base-faction-nns-name = Northern Nine-Star League
-faction-north-nine-star-motto = Shattered Stars Reunited · Steppe Command
+base-faction-nns-name = Northern Nine-Star Union
 
 #sandbox
 sandbox-title = War Sandbox

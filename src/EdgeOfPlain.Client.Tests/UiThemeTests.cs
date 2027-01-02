@@ -299,12 +299,11 @@ public sealed class UiThemeTests
 	}
 
 	[Theory]
-	[InlineData("zh-CN", "北九星联盟", "碎星重聚 · 寒原行营")]
-	[InlineData("en", "Northern Nine-Star League", "Shattered Stars Reunited · Steppe Command")]
+	[InlineData("zh-CN", "北九星联盟")]
+	[InlineData("en", "Northern Nine-Star Union")]
 	public void NorthNineStarThemeLoadsAllSpritesCustomVariantsAndLocalizedStrings(
 		string language,
-		string expectedName,
-		string expectedMotto)
+		string expectedName)
 	{
 		using var catalog = new ClientAssetCatalog();
 		var themes = new UiThemeRegistry();
@@ -349,13 +348,11 @@ public sealed class UiThemeTests
 			<Ui theme="base:northNineStar">
 				<Panel name="crest" texture="$nineStarCrest" size="64,64">
 					<Label name="name" text="$theme:displayName" color="$accent" />
-					<Label name="motto" text="$theme:motto" color="$textMuted" />
 				</Panel>
 			</Ui>
 			""");
 
 		Assert.Equal(expectedName, root.Find<Label>("name")!.Text);
-		Assert.Equal(expectedMotto, root.Find<Label>("motto")!.Text);
 	}
 
 	private static EngineSession LoadBaseExampleSession(
