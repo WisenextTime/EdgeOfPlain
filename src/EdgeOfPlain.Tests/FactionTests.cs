@@ -180,7 +180,7 @@ public sealed class FactionTests
 
 	[Theory]
 	[InlineData("zh-CN", "北九星联盟")]
-	[InlineData("en", "Northern Nine-Star League")]
+	[InlineData("en", "Northern Nine-Star Union")]
 	public void BaseModLoadsNorthNineStarFactionDefinition(string language, string expectedName)
 	{
 		using var session = EngineHost.Load(new EngineHostOptions
